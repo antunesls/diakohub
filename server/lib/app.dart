@@ -4639,7 +4639,7 @@ class Servidor {
   Future<Response> _linkConvidado(Request req, String id) async {
     if (!_podeAlgumaEscala(req)) return _semPermissaoEscala(null);
     final atual = store.buscar('convidados', id);
-    if (atual == null) return _erro(404, 'Convidado não encontrado.');
+    if (atual == null) return _erro(410, 'Convidado não encontrado.');
     final cultos = _cultosDoConvidado(id);
     if (cultos.isEmpty) return _erro(400, 'Salve a escala com o convidado antes de gerar o link.');
     final ultimo = DateTime.parse(cultos.map((c) => c.data).reduce((a, b) => a.compareTo(b) >= 0 ? a : b));
@@ -4660,10 +4660,10 @@ class Servidor {
   Future<Response> _escalaDoConvidado(Request req) async {
     if (!_limiteLgpd.permitir(_ip(req))) return _erro(429, 'Muitas tentativas. Aguarde alguns minutos.');
     final token = (await _corpo(req))['token'];
-    if (token is! String || token.length < 20 || token.length > 100) return _erro(404, 'Link inválido.');
+    if (token is! String || token.length < 20 || token.length > 100) return _erro(400, 'Link incompleto. Abra de novo o link que você recebeu.');
     final hash = hashTokenLgpd(token);
     final doc = store.listar('convidados').where((d) => d['link'] is Map && (d['link'] as Map)['hash'] == hash).firstOrNull;
-    if (doc == null) return _erro(404, 'Este link não vale mais. Peça um novo a quem montou a escala.');
+    if (doc == null) return _erro(410, 'Este link não vale mais. Peça um novo a quem montou a escala.');
     final expira = DateTime.tryParse((doc['link'] as Map)['expiraEm'] as String? ?? '');
     if (expira == null || !expira.isAfter(_agora())) return _erro(410, 'Este link expirou. Peça um novo a quem montou a escala.');
     final id = doc['id'] as String;

@@ -900,7 +900,7 @@ void main() {
 
       // Gerar de novo troca o link; o anterior para de abrir. Depois da validade, expira.
       final (_, novo) = await chamar('POST', '/api/convidados/$marcos/link', token: comissao);
-      expect((await chamar('POST', '/api/public/convidado', json: {'token': token})).$1, 404);
+      expect((await chamar('POST', '/api/public/convidado', json: {'token': token})).$1, 410);
       final tokenNovo = (novo['link'] as String).split('#').last;
       expect((await chamar('POST', '/api/public/convidado', json: {'token': tokenNovo})).$1, 200);
       agora = DateTime(2026, 11, 10, 0, 1);
