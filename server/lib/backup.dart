@@ -11,6 +11,7 @@ import 'cartazes.dart';
 import 'anexos_casa.dart';
 import 'fotos_membros.dart';
 import 'lgpd.dart';
+import 'limpeza_escalas.dart' show prefixoConvidado;
 import 'artes_qr.dart';
 import 'fundos_tv.dart';
 import 'galeria.dart';
@@ -432,6 +433,11 @@ class Restauracao {
               CultoEscala.fromJson(doc);
             case 'indisponibilidades':
               Indisponibilidade.fromJson(doc);
+            case 'convidados':
+              if (doc['id'] is! String || !(doc['id'] as String).startsWith(prefixoConvidado) ||
+                  doc['nome'] is! String || (doc['nome'] as String).trim().isEmpty) {
+                throw const FormatException('Convidado da escala inválido.');
+              }
             case 'linksEscala':
               if (doc['id'] is! String || doc['hash'] is! String) throw const FormatException('Link de escala inválido.');
             case 'repertorio':

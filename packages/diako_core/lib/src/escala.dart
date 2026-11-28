@@ -415,6 +415,14 @@ String nomeCurto(String nome) {
   return p.length <= 2 ? p.join(' ') : '${p.first} ${p.last}';
 }
 
+/// Só o primeiro nome, como a escala mostra ("Ana Maria Souza" → "Ana"). Título de ministério
+/// fica junto ("Pr. João Silva" → "Pr. João").
+String primeiroNomeEscala(String nome) {
+  final p = nome.trim().split(RegExp(r'\s+'));
+  final titulo = RegExp(r'^(pr|pra|pb|dc|dca|ev|miss|ap)\.?$', caseSensitive: false);
+  return p.length > 1 && titulo.hasMatch(p.first) ? '${p[0]} ${p[1]}' : p.first;
+}
+
 /// Texto da escala do mês para o grupo do WhatsApp (o envio é feito pela pessoa).
 /// [primeiraNota] devolve a nota em que a voz entra (já no tom do culto) ou '' quando não há.
 String textoEscalaWhatsapp(List<CultoEscala> cultos, TipoEscala tipo, int mes, String Function(String membroId) nomeDe,

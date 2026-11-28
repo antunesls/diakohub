@@ -351,6 +351,7 @@
   .escala-celula .pessoa.indisponivel { background: #fbebeb; color: var(--texto); }
   .escala-celula .pessoa small { font-size: 12px; font-weight: 600; color: #8a3b12; }
   .escala-celula .pessoa.indisponivel small { color: var(--perigo); }
+  .escala-celula .pessoa.convidado { background: var(--superficie); border: 1px dashed var(--primaria); }
   .escala-celula .vaga { display: inline-flex; align-items: center; min-height: 34px; padding: 0 12px; border-radius: 17px; border: 1px dashed var(--borda); font-size: 13px; color: var(--suave); }
   .escala-celula .musicas { font-size: 14px; color: var(--primaria); font-weight: 600; text-decoration: underline; }
   .escala-avisos { display: flex; flex-direction: column; gap: 10px; }
@@ -369,6 +370,11 @@
   .escalar-lista .situacao { display: block; font-size: 13px; color: var(--suave); }
   .escalar-lista .situacao.conflito { color: #8a3b12; font-weight: 500; }
   .escalar-lista .situacao.indisponivel { color: var(--perigo); font-weight: 500; }
+  .escalar-lista .situacao.convidado { color: var(--primaria-escura); font-weight: 500; }
+  .escalar-convidado { margin-top: 12px; }
+  .escalar-convidado .linha-convidado { display: flex; gap: 8px; }
+  .escalar-convidado .linha-convidado input { flex: 1; min-width: 0; }
+  #escalar-link { display: flex; flex-direction: column; gap: 8px; margin-top: 12px; padding: 12px; border-radius: 14px; background: var(--primaria-suave); }
   #dlg-lista-indisponibilidades { width: min(740px, calc(100vw - 32px)); max-height: 90dvh; overflow-y: auto; }
   #lista-indisponibilidades { display: flex; flex-direction: column; gap: 10px; margin: 14px 0; }
   .aviso-indisponibilidade { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 14px; border: 1px solid var(--linha); border-radius: 12px; }
@@ -1126,6 +1132,11 @@
     <div class="campo" style="margin-bottom:10px"><label for="escalar-busca" id="escalar-pergunta"></label><input type="search" id="escalar-busca" placeholder="Buscar pelo nome" autocomplete="off"></div>
     <div class="campo" style="margin-bottom:10px"><label class="marcar"><input type="checkbox" id="escalar-todos"><span>Mostrar todos os membros ativos</span></label></div>
     <div class="escalar-lista" id="escalar-lista" role="group" aria-labelledby="escalar-pergunta"></div>
+    <div class="campo escalar-convidado">
+      <label for="escalar-convidado">Convidado de fora da igreja (sem cadastro)</label>
+      <div class="linha-convidado"><input id="escalar-convidado" maxlength="60" placeholder="Nome do convidado" autocomplete="off"><button type="button" class="botao secundario" id="escalar-convidado-adicionar">Adicionar</button></div>
+    </div>
+    <div id="escalar-link" hidden></div>
     <p class="dica" id="escalar-dica" style="margin:10px 0 0"></p>
     <p class="erro" id="erro-escalar" hidden></p>
     <div class="dialogo-acoes">
@@ -1573,6 +1584,6 @@
 <script src="/escala-impressao.js?v=3"></script>
 <script src="/horarios-escalas.js?v=2"></script>
 <script src="/aviso-whatsapp.js?v=2"></script>
-<script src="/escalas.js?v=19"></script>
+<script src="/escalas.js?v=20"></script>
 </body>
 </html>

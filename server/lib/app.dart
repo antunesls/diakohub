@@ -262,6 +262,9 @@ class Servidor {
       // LGPD: autorização pelo link (token no #, nunca na URL) e cadastro de visitante pelo QR.
       ..get('/autorizar', (Request _) => _pagina('autorizar.html'))
       ..get('/minha-escala', (Request _) => _pagina('minha-escala.html'))
+      // Convidado escalado pelo nome: link temporário (token no #, nunca na URL).
+      ..get('/convidado', (Request _) => _pagina('convidado.html'))
+      ..post('/api/public/convidado', _escalaDoConvidado)
       ..get('/recepcao', (Request _) => _pagina('recepcao.html'))
       ..get('/visitante', (Request _) => cfg?.visitanteQrAtivo == false ? _paginaDesligada() : _pagina('visitante.html'))
       ..get('/cadastro', (Request _) => _pagina('cadastro.html'))
@@ -574,6 +577,8 @@ class Servidor {
       ..put('/api/escalas/<id>', _atualizarCulto)
       ..delete('/api/escalas/<id>', _excluirCulto)
       ..get('/api/minha-escala', _minhaEscala)
+      ..post('/api/convidados', _criarConvidado)
+      ..post('/api/convidados/<id>/link', _linkConvidado)
       ..put('/api/minha-escala/cultos/<id>/musicas', _musicasDoMinistro)
       ..post('/api/minha-escala/indisponivel', _minhaIndisponibilidade)
       ..post('/api/minha-escala/indisponivel/remover', _removerMinhaIndisponibilidade)
@@ -4085,7 +4090,13 @@ class Servidor {
 
   Map<String, Membro> _membrosPorId() => {for (final m in _membros()) m.id: m};
 
-  static String Function(String) _nomeDe(Map<String, Membro> membros) => (id) => membros[id]?.nome ?? '(pessoa removida)';
+  /// Quem pode aparecer numa escala: membros (pelo cadastro) e convidados escritos pelo nome.
+  Map<String, String> _nomesEscala() => {
+        for (final d in store.listar('convidados')) d['id'] as String: d['nome'] as String,
+        for (final m in _membros()) m.id: m.nome,
+      };
+
+  static String Function(String) _nomeDe(Map<String, String> nomes) => (id) => nomes[id] ?? '(pessoa removida)';
 
   static Permissao _permissaoVer(TipoEscala tipo) => switch (tipo) {
         TipoEscala.pastoral => Permissao.verPastoral,
@@ -4132,7 +4143,7 @@ class Servidor {
 
   /// Culto como o painel e o tablet mostram: nomes e avisos já resolvidos por função, só nas
   /// escalas [visiveis] (as outras nem aparecem no JSON).
-  Map<String, dynamic> _cultoParaTela(CultoEscala original, Map<String, Membro> membros, List<Indisponibilidade> ind,
+  Map<String, dynamic> _cultoParaTela(CultoEscala original, Map<String, String> nomes, List<Indisponibilidade> ind,
       {required Set<TipoEscala> visiveis, Map<String, RepertorioMusica>? repertorio}) {
     final c = original.soComEscalas(visiveis);
     return {
@@ -4151,7 +4162,8 @@ class Servidor {
                 for (final id in c.da(t)[f] ?? const <String>[])
                   {
                     'id': id,
-                    'nome': membros[id]?.nome ?? '(pessoa removida)',
+                    'nome': nomes[id] ?? '(pessoa removida)',
+                    if (id.startsWith(prefixoConvidado)) 'convidado': true,
                     if (avisoDaPessoa(c, t, f, id, ind) case final aviso?) 'aviso': aviso,
                   },
               ],
@@ -4166,8 +4178,9 @@ class Servidor {
     final mes = _mesDe(req.url.queryParameters['mes']) ?? (ano: agora.year, mes: agora.month);
     final prefixo = _prefixoMes(mes.ano, mes.mes);
     final membros = _membrosPorId();
+    final nomes = _nomesEscala();
     final ind = _indisponibilidades();
-    final nome = _nomeDe(membros);
+    final nome = _nomeDe(nomes);
     final visiveis = _escalasVisiveis(req);
     final cultosDoMes = _cultosVisiveis().where((c) => c.data.startsWith(prefixo)).toList();
     // Avisos de conflito ("também na porta") só entre as escalas que a conta vê.
@@ -4181,7 +4194,7 @@ class Servidor {
       'horariosConfigurados': horariosDosCultos(cfg?.siteCultos ?? '').isNotEmpty,
       // Controle do DiakoPlayer: o painel mostra "Abrir no DiakoPlayer" nas músicas do louvor.
       if ((cfg?.diakoPlayerUrl ?? '').isNotEmpty) 'diakoPlayerUrl': cfg!.diakoPlayerUrl,
-      'cultos': [for (final c in cultos) _cultoParaTela(c, membros, ind, visiveis: visiveis, repertorio: repertorio)],
+      'cultos': [for (final c in cultos) _cultoParaTela(c, nomes, ind, visiveis: visiveis, repertorio: repertorio)],
       'avisos': {
         for (final t in TipoEscala.values)
           if (visiveis.contains(t))
@@ -4199,6 +4212,10 @@ class Servidor {
           ? ([
               for (final m in membros.values)
                 if (m.ativo) {'id': m.id, 'nome': m.nome, for (final t in monta) t.name: podeServir(m, t)},
+              // Convidados já escalados no mês, para continuar marcados (ou sair) no seletor.
+              for (final id in {for (final c in cultos) for (final s in c.servindo) s.membroId})
+                if (id.startsWith(prefixoConvidado) && nomes[id] != null)
+                  {'id': id, 'nome': nomes[id], 'convidado': true, for (final t in monta) t.name: true},
             ]..sort((a, b) => (a['nome'] as String).compareTo(b['nome'] as String)))
           : const [],
       'indisponibilidades': [
@@ -4234,7 +4251,7 @@ class Servidor {
       final proximo = cultos.where((c) => c.data.compareTo(hoje) > 0 && c.data.compareTo(limite) <= 0).firstOrNull;
       lista = [if (proximo != null) ...cultos.where((c) => c.data == proximo.data)];
     }
-    final membros = _membrosPorId();
+    final nomes = _nomesEscala();
     final ind = _indisponibilidades();
     final modelos = _modelosRoteiro();
     final padrao = modelos.where((m) => m.padrao).firstOrNull;
@@ -4243,7 +4260,7 @@ class Servidor {
       'cultos': [
         for (final c in lista)
           {
-            ..._cultoParaTela(c, membros, ind, visiveis: _escalasVisiveis(req)),
+            ..._cultoParaTela(c, nomes, ind, visiveis: _escalasVisiveis(req)),
             // Modelo de roteiro do Modo Culto (o do culto, senão o padrão; sem nenhum, o do sistema).
             if (modeloDoCulto(modelos, c.nome) case final m?) 'roteiro': [for (final i in m.itens) i.toJson()],
           },
@@ -4264,7 +4281,7 @@ class Servidor {
     }
     if (!_escalasVisiveis(req).contains(tipo)) return _erro(403, 'Seu perfil não pode ver a ${tipo.titulo.toLowerCase()}.');
     final prefixo = _prefixoMes(mes.ano, mes.mes);
-    final membros = _membrosPorId();
+    final nomes = _nomesEscala();
     final repertorio = _repertorioPorId();
     final cultos = _cultosVisiveis()
         .where((c) =>
@@ -4285,7 +4302,7 @@ class Servidor {
             funcoes: [
               for (final f in c.funcoes(tipo))
                 FuncaoEscalaPdf(f, [
-                  for (final id in c.da(tipo)[f] ?? const <String>[]) membros[id]?.nome ?? '(pessoa removida)',
+                  for (final id in c.da(tipo)[f] ?? const <String>[]) nomes[id] ?? '(pessoa removida)',
                 ]),
             ],
             musicas: [for (final m in c.musicas) MusicaEscalaPdf(m.titulo, m.tom, _primeiraNota(m, repertorio))],
@@ -4385,7 +4402,7 @@ class Servidor {
     await store.salvar('escalas', culto.toJson());
     await _auditar(req, tipo: 'escala', acao: 'culto-criado', alvo: _alvoCulto(culto.toJson()),
         detalhe: 'Culto extra criado (${culto.nome}${culto.ceia ? ', com Santa Ceia' : ''})');
-    return _json(_cultoParaTela(culto, _membrosPorId(), _indisponibilidades(), visiveis: _escalasVisiveis(req)), status: 201);
+    return _json(_cultoParaTela(culto, _nomesEscala(), _indisponibilidades(), visiveis: _escalasVisiveis(req)), status: 201);
   }
 
   /// PUT /api/escalas/<id> — {tipo, funcao, membros: [ids]} (quem serve numa função), {musicas} (louvor)
@@ -4404,13 +4421,13 @@ class Servidor {
       if (!_podeEscala(req, tipo)) return _semPermissaoEscala(tipo);
       if (!participacao.participa(tipo)) return _erro(400, 'Este culto não participa desta escala. Altere em Administração → Página inicial.');
       final membros = corpo['membros'];
-      final existentes = _membrosPorId();
+      final existentes = _nomesEscala();
       if (membros is! List || membros.any((m) => !existentes.containsKey(m))) return _erro(400, 'Pessoa não encontrada no cadastro.');
       final funcao = corpo['funcao'] as String;
       doc[tipo.name] = {...Map<String, dynamic>.from(doc[tipo.name] as Map? ?? const {}), funcao: membros};
       final detalhe = Auditoria.diffFuncao(funcao,
-          [for (final i in ((atual[tipo.name] as Map?)?[funcao] as List? ?? const []).cast<String>()) existentes[i]?.nome ?? '(pessoa removida)'],
-          [for (final i in membros.cast<String>()) existentes[i]?.nome ?? '(pessoa removida)']);
+          [for (final i in ((atual[tipo.name] as Map?)?[funcao] as List? ?? const []).cast<String>()) existentes[i] ?? '(pessoa removida)'],
+          [for (final i in membros.cast<String>()) existentes[i] ?? '(pessoa removida)']);
       if (detalhe != null) eventos.add((tipo: 'escala', acao: 'funcao-alterada', detalhe: detalhe));
     }
     if (corpo.containsKey('musicas')) {
@@ -4458,7 +4475,7 @@ class Servidor {
     for (final e in eventos) {
       await _auditar(req, tipo: e.tipo, acao: e.acao, alvo: _alvoCulto(atual), detalhe: e.detalhe);
     }
-    return _json(_cultoParaTela(culto, _membrosPorId(), _indisponibilidades(), visiveis: _escalasVisiveis(req)));
+    return _json(_cultoParaTela(culto, _nomesEscala(), _indisponibilidades(), visiveis: _escalasVisiveis(req)));
   }
 
   Future<Response> _excluirCulto(Request req, String id) async {
@@ -4583,6 +4600,126 @@ class Servidor {
     } on FormatException catch (e) {
       return _erro(400, e.message);
     }
+  }
+
+  // ---------- Convidados (nome livre na escala) ----------
+
+  /// Nome do convidado: só o texto, sem quebras, até 60 letras.
+  static String? _nomeConvidado(Object? v) {
+    final nome = (v is String ? v : '').replaceAll(RegExp(r'\s+'), ' ').trim();
+    return nome.isEmpty || nome.length > 60 ? null : nome;
+  }
+
+  /// POST /api/convidados {nome} — alguém de fora da igreja para escalar pelo nome (pregador,
+  /// músico convidado). O mesmo nome reaproveita o convidado que já existe.
+  Future<Response> _criarConvidado(Request req) async {
+    if (!_podeAlgumaEscala(req)) return _semPermissaoEscala(null);
+    final nome = _nomeConvidado((await _corpo(req))['nome']);
+    if (nome == null) return _erro(400, 'Escreva o nome do convidado (até 60 letras).');
+    final chave = nome.toLowerCase();
+    final existente = store.listar('convidados').where((d) => (d['nome'] as String).toLowerCase() == chave).firstOrNull;
+    if (existente != null) return _json({'id': existente['id'], 'nome': existente['nome']});
+    final doc = {'id': '$prefixoConvidado${novoId()}', 'nome': nome, 'criadoEm': _agora().toIso8601String()};
+    await store.salvar('convidados', doc);
+    return _json({'id': doc['id'], 'nome': nome}, status: 201);
+  }
+
+  /// Cultos de hoje em diante em que o convidado está escalado.
+  List<CultoEscala> _cultosDoConvidado(String id) {
+    final hoje = diaEscala(_agora());
+    return [
+      for (final c in _cultosVisiveis())
+        if (c.data.compareTo(hoje) >= 0 && c.servindo.any((s) => s.membroId == id)) c,
+    ];
+  }
+
+  /// POST /api/convidados/<id>/link — link temporário para o convidado ver os cultos dele, a equipe
+  /// e as músicas. Vale até o fim do dia seguinte ao último culto em que está escalado; gerar de
+  /// novo troca o link (o anterior deixa de abrir).
+  Future<Response> _linkConvidado(Request req, String id) async {
+    if (!_podeAlgumaEscala(req)) return _semPermissaoEscala(null);
+    final atual = store.buscar('convidados', id);
+    if (atual == null) return _erro(404, 'Convidado não encontrado.');
+    final cultos = _cultosDoConvidado(id);
+    if (cultos.isEmpty) return _erro(400, 'Salve a escala com o convidado antes de gerar o link.');
+    final ultimo = DateTime.parse(cultos.map((c) => c.data).reduce((a, b) => a.compareTo(b) >= 0 ? a : b));
+    final validoAte = DateTime(ultimo.year, ultimo.month, ultimo.day + 1);
+    final expira = DateTime(ultimo.year, ultimo.month, ultimo.day + 2);
+    final token = novoTokenLgpd();
+    await store.salvar('convidados', {
+      ...atual,
+      'link': {'hash': hashTokenLgpd(token), 'expiraEm': expira.toIso8601String(), 'criadoEm': _agora().toIso8601String()},
+    });
+    await _auditar(req, tipo: 'escala', acao: 'link-convidado', alvo: atual['nome'] as String,
+        detalhe: 'Link do convidado válido até ${diaIso(validoAte)}');
+    return _json({'link': '$_urlBase/convidado#$token', 'validoAte': diaIso(validoAte), 'nome': atual['nome']});
+  }
+
+  /// POST /api/public/convidado {token} — a página /convidado: cultos do convidado, a equipe de cada
+  /// escala em que ele está (só o primeiro nome) e, no louvor, as músicas.
+  Future<Response> _escalaDoConvidado(Request req) async {
+    if (!_limiteLgpd.permitir(_ip(req))) return _erro(429, 'Muitas tentativas. Aguarde alguns minutos.');
+    final token = (await _corpo(req))['token'];
+    if (token is! String || token.length < 20 || token.length > 100) return _erro(404, 'Link inválido.');
+    final hash = hashTokenLgpd(token);
+    final doc = store.listar('convidados').where((d) => d['link'] is Map && (d['link'] as Map)['hash'] == hash).firstOrNull;
+    if (doc == null) return _erro(404, 'Este link não vale mais. Peça um novo a quem montou a escala.');
+    final expira = DateTime.tryParse((doc['link'] as Map)['expiraEm'] as String? ?? '');
+    if (expira == null || !expira.isAfter(_agora())) return _erro(410, 'Este link expirou. Peça um novo a quem montou a escala.');
+    final id = doc['id'] as String;
+    final nomes = _nomesEscala();
+    final repertorio = _repertorioPorId();
+    String? youtube(String repertorioId) => switch (idVideoYoutube(repertorio[repertorioId]?.referencia ?? '')) {
+          final video? => 'https://www.youtube.com/watch?v=$video',
+          null => null,
+        };
+    final cultos = _cultosDoConvidado(id);
+    return _json({
+      'igreja': _termo.igreja,
+      'nome': primeiroNomeEscala(doc['nome'] as String),
+      'validoAte': diaIso(expira.subtract(const Duration(days: 1))),
+      'cultos': [
+        for (final c in cultos)
+          {
+            'id': c.id,
+            'data': c.data,
+            'hora': c.hora,
+            'rotulo': rotuloDia(c.data),
+            'horaTexto': horaCurtaEscala(c.hora),
+            'nome': c.nome,
+            'ceia': c.ceia,
+            'funcoes': [for (final s in c.servindo) if (s.membroId == id) {'tipo': s.tipo.name, 'funcao': s.funcao}],
+            'equipes': [
+              for (final t in TipoEscala.values)
+                if (c.servindo.any((s) => s.membroId == id && s.tipo == t))
+                  {
+                    'tipo': t.name,
+                    'titulo': t.titulo,
+                    'funcoes': [
+                      for (final f in c.funcoes(t))
+                        if ((c.da(t)[f] ?? const <String>[]).isNotEmpty)
+                          {
+                            'funcao': f,
+                            'pessoas': [
+                              for (final p in c.da(t)[f]!)
+                                {'nome': primeiroNomeEscala(nomes[p] ?? '(pessoa removida)'), if (p == id) 'voce': true},
+                            ],
+                          },
+                    ],
+                  },
+            ],
+            'musicas': [
+              if (c.escalaLouvor && c.servindo.any((s) => s.membroId == id && s.tipo == TipoEscala.louvor))
+                for (final m in c.musicas)
+                  {
+                    ...m.toJson(),
+                    if (_primeiraNota(m, repertorio) case final nota when nota.isNotEmpty) 'primeiraNota': nota,
+                    if (youtube(m.repertorioId) case final link?) 'youtube': link,
+                  },
+            ],
+          },
+      ],
+    });
   }
 
   /// GET /api/minha-escala — os cultos da pessoa nos próximos 60 dias (só os dela).

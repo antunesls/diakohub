@@ -1,0 +1,169 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta name="robots" content="noindex">
+<title>Sua escala</title>
+<link rel="stylesheet" href="/estilo.css?v=5">
+<link rel="stylesheet" href="/ensaio-player.css?v=1">
+<style>
+  /* Página do convidado (link temporário): os cultos dele, a equipe e as músicas. Mesmo visual da Minha Escala. */
+  .cabeca-me { margin-bottom: 16px; text-align: left; }
+  .cabeca-me h1, .cabeca-me .sobretitulo, .cabeca-me .intro { text-align: left; }
+  .cabeca-me h1 { margin: 0 0 4px; }
+  .cabeca-me .intro { margin: 0; }
+  .culto-cartao { border-radius: 22px; padding: 18px; display: grid; gap: 12px; margin-bottom: 16px; background: var(--superficie); border: 1px solid var(--linha); }
+  .culto-cartao.destaque { background: var(--primaria); color: #fff; border-color: var(--primaria); }
+  .culto-cartao .quando { font-size: 12.5px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--suave); }
+  .culto-cartao .data { font-family: var(--fonte-titulo); font-size: 25px; font-weight: 600; line-height: 1.1; }
+  .destaque .quando { color: rgb(255 255 255 / .82); }
+  .destaque .data { font-size: 27px; }
+  .chips-funcao { display: flex; flex-wrap: wrap; gap: 6px; }
+  .chip { display: inline-flex; align-items: center; padding: 4px 10px; border-radius: 13px; font-size: 13px; font-weight: 600; background: var(--primaria-suave); color: var(--primaria-escura); }
+  .chip.ceia { background: #fbefe2; color: #6b3d00; }
+  .destaque .chip { background: rgb(255 255 255 / .16); color: #fff; }
+  .secao-titulo { margin: 0 0 6px; font-family: var(--fonte); font-size: 12.5px; font-weight: 700; letter-spacing: .1em; text-transform: uppercase; color: var(--suave); }
+  .destaque .secao-titulo { color: rgb(255 255 255 / .75); }
+  .equipe { margin: 0; display: grid; grid-template-columns: auto 1fr; gap: 4px 12px; font-size: 14.5px; }
+  .equipe dt { color: var(--suave); }
+  .equipe dd { margin: 0; font-weight: 600; overflow-wrap: anywhere; }
+  .equipe .voce { text-decoration: underline; text-underline-offset: 3px; }
+  .destaque .equipe dt { color: rgb(255 255 255 / .75); }
+  .musicas { margin: 0; padding: 0; list-style: none; display: grid; gap: 8px; counter-reset: m; }
+  .musicas li { display: flex; gap: 10px; align-items: baseline; counter-increment: m; }
+  .musicas li::before { content: counter(m); width: 20px; height: 20px; flex: none; border-radius: 50%; display: grid; place-items: center; font-size: 11.5px; font-weight: 700; background: var(--neutro); color: var(--suave); }
+  .musicas .t { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+  .musicas small { display: block; font-size: 13px; color: var(--suave); }
+  .musicas a { font-size: 13.5px; font-weight: 600; white-space: nowrap; }
+  .destaque .musicas li::before { background: rgb(255 255 255 / .16); color: #fff; }
+  .destaque .musicas small { color: rgb(255 255 255 / .82); }
+  .destaque .musicas a { color: #fff; }
+  .botao.claro { background: #fff; color: var(--primaria-escura); }
+  .botao.claro:hover { background: var(--primaria-suave); color: var(--primaria-escura); }
+</style>
+</head>
+<body class="publico">
+<main>
+  <header><img src="/logo.png" alt=""></header>
+  <section id="carregando" class="cartao"><p>Carregando…</p></section>
+
+  <section id="invalido" class="cartao" hidden>
+    <h2>Não foi possível abrir</h2>
+    <p id="invalido-texto"></p>
+  </section>
+
+  <section id="conteudo" hidden>
+    <div class="cabeca-me">
+      <p class="sobretitulo" id="igreja"></p>
+      <h1 id="ola"></h1>
+      <p class="intro" id="resumo"></p>
+    </div>
+    <div id="cultos"></div>
+    <p class="dica" style="text-align:center;margin-top:18px" id="validade"></p>
+  </section>
+</main>
+<script src="/ensaio-player.js?v=1"></script>
+<script>
+  const $ = (id) => document.getElementById(id);
+  // O token vem no # (não vai para o servidor nem para o histórico de quem compartilha a URL).
+  // Fica nesta aba para recarregar a página sem perder o acesso.
+  const CHAVE = 'diako_convidado';
+  let token = location.hash.slice(1);
+  try {
+    if (token) sessionStorage.setItem(CHAVE, token);
+    else token = sessionStorage.getItem(CHAVE) || '';
+  } catch (_) { /* sem armazenamento: vale só o # */ }
+  if (location.hash) history.replaceState(null, '', location.pathname);
+
+  /** Cria um elemento: props vão como propriedades (on* viram eventos); filhos nulos são ignorados. */
+  function criar(tag, props = {}, ...filhos) {
+    const e = document.createElement(tag);
+    for (const [k, v] of Object.entries(props)) {
+      if (v === null || v === undefined || v === false) continue;
+      if (k.startsWith('on')) e.addEventListener(k.slice(2), v);
+      else e[k] = v;
+    }
+    e.append(...filhos.flat(Infinity).filter((f) => f !== null && f !== undefined && f !== false && f !== ''));
+    return e;
+  }
+
+  const ddmm = (iso) => iso.slice(8, 10) + '/' + iso.slice(5, 7);
+  const MINISTERIO_ESCALA = { louvor: 'louvor', infantil: 'infantil', recepcao: 'recepção' };
+  const nomeFuncao = (f) => MINISTERIO_ESCALA[f.tipo] ? `${f.funcao} · ${MINISTERIO_ESCALA[f.tipo]}` : f.funcao;
+  const detalheMusica = (m) => [m.tom && `tom ${m.tom}`, m.primeiraNota && `1ª nota ${m.primeiraNota}`].filter(Boolean).join(' · ');
+  const hojeIso = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
+  function quando(c) {
+    const dias = Math.round((new Date(c.data + 'T12:00:00') - new Date(hojeIso() + 'T12:00:00')) / 86400000);
+    return dias <= 0 ? 'hoje' : dias === 1 ? 'amanhã' : `daqui a ${dias} dias`;
+  }
+  function dataLonga(c) {
+    const semana = new Date(c.data + 'T12:00:00').toLocaleDateString('pt-BR', { weekday: 'long' });
+    return semana.charAt(0).toUpperCase() + semana.slice(1).replace('-feira', '') + ', ' + ddmm(c.data);
+  }
+
+  function equipe(e, varias) {
+    return criar('div', {},
+      criar('h2', { className: 'secao-titulo', textContent: varias ? e.titulo : 'Equipe' }),
+      criar('dl', { className: 'equipe' }, e.funcoes.map((f) => [
+        criar('dt', { textContent: f.funcao }),
+        criar('dd', {}, f.pessoas.map((p, i) => [i ? ', ' : '', p.voce
+          ? criar('span', { className: 'voce', textContent: p.nome + ' (você)' })
+          : p.nome])),
+      ])));
+  }
+
+  function musicas(c) {
+    if (!c.musicas.length) return null;
+    return criar('div', {},
+      criar('h2', { className: 'secao-titulo', textContent: 'Músicas' }),
+      criar('ol', { className: 'musicas' }, c.musicas.map((m) => criar('li', {},
+        criar('span', { className: 't' }, m.titulo, detalheMusica(m) ? criar('small', { textContent: detalheMusica(m) }) : null),
+        m.youtube ? criar('a', { href: m.youtube, target: '_blank', rel: 'noopener noreferrer', textContent: 'Ouvir ↗' }) : null))));
+  }
+
+  function cartao(c, destaque) {
+    return criar('article', { className: 'culto-cartao' + (destaque ? ' destaque' : '') },
+      criar('span', { className: 'quando', textContent: (destaque ? 'Próximo · ' : '') + quando(c) }),
+      criar('span', { className: 'data', textContent: `${dataLonga(c)} · ${c.horaTexto}` }),
+      criar('div', { className: 'chips-funcao' },
+        c.funcoes.map((f) => criar('span', { className: 'chip', textContent: nomeFuncao(f) })),
+        c.nome && c.nome !== 'Culto' ? criar('span', { className: 'chip', textContent: c.nome }) : null,
+        c.ceia ? criar('span', { className: 'chip ceia', textContent: 'Santa Ceia' }) : null),
+      c.equipes.map((e) => equipe(e, c.equipes.length > 1)),
+      musicas(c),
+      EnsaioPlayer.botaoEnsaio(`${dataLonga(c)} · ${c.horaTexto}`, c.musicas, destaque ? 'botao claro ensaiar' : 'botao ensaiar'));
+  }
+
+  function invalido(texto) {
+    $('carregando').hidden = true;
+    $('invalido').hidden = false;
+    $('invalido-texto').textContent = texto;
+  }
+
+  async function carregar() {
+    if (token.length < 20) return invalido('Link incompleto. Abra de novo o link que você recebeu.');
+    let dados;
+    try {
+      const r = await fetch('/api/public/convidado', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ token }) });
+      dados = await r.json().catch(() => ({}));
+      if (!r.ok) return invalido(dados.erro || 'Não foi possível carregar. Tente de novo.');
+    } catch (_) {
+      return invalido('Sem conexão. Tente de novo em instantes.');
+    }
+    $('carregando').hidden = true;
+    $('conteudo').hidden = false;
+    $('igreja').textContent = dados.igreja || '';
+    $('ola').textContent = 'Olá, ' + dados.nome;
+    const n = dados.cultos.length;
+    $('resumo').textContent = n === 0 ? 'Você não está mais na escala. Se for engano, fale com quem te convidou.'
+      : n === 1 ? 'Obrigado por servir conosco! Aqui estão o dia, a equipe e as músicas.'
+        : `Obrigado por servir conosco! Você está em ${n} cultos.`;
+    $('cultos').replaceChildren(...dados.cultos.map((c, i) => cartao(c, i === 0)));
+    $('validade').textContent = `Este link vale até ${ddmm(dados.validoAte)}.`;
+  }
+  carregar();
+</script>
+</body>
+</html>

@@ -30,11 +30,15 @@ Future<int> tirarDasEscalas(Store store, bool Function(String membroId) sai) asy
   return alterados.length;
 }
 
+/// Prefixo do id de quem foi escalado pelo nome, sem ficha (convidado de fora da igreja).
+const prefixoConvidado = 'convidado-';
+
 /// Limpeza ao iniciar: tira das escalas quem já foi excluído do cadastro antes de a exclusão
 /// fazer isso sozinha (aparecia como "(pessoa removida)"). Sem nenhum membro cadastrado não
 /// faz nada: um data/membros.json vazio ou faltando não pode esvaziar todas as escalas.
+/// Convidados (nome livre) ficam: não têm ficha em membros.
 Future<int> limparEscalasOrfas(Store store) async {
   final membros = {for (final m in store.listar('membros')) '${m['id']}'};
   if (membros.isEmpty) return 0;
-  return tirarDasEscalas(store, (id) => !membros.contains(id));
+  return tirarDasEscalas(store, (id) => !id.startsWith(prefixoConvidado) && !membros.contains(id));
 }

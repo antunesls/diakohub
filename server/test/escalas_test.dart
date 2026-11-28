@@ -9,6 +9,7 @@ import 'package:diako_server/config.dart';
 import 'package:diako_server/configuracoes.dart';
 import 'package:diako_server/historico.dart';
 import 'package:diako_server/holyrics.dart';
+import 'package:diako_server/limpeza_escalas.dart';
 import 'package:diako_server/permissoes.dart';
 import 'package:diako_server/store.dart';
 import 'package:diako_server/usuarios.dart';
@@ -840,6 +841,70 @@ void main() {
           pastaDados: store.pasta, pastaCartazes: p.join(tmp.path, 'cartazes'));
       await restauracao.restaurar(zip);
       expect(store.buscar('repertorio', id)?['titulo'], 'Bondade de Deus');
+    });
+
+    test('convidado pelo nome livre: entra na escala e abre o link temporário só com os cultos dele', () async {
+      await chamar('PUT', '/api/admin/configuracoes', token: admin, json: {'siteCultos': 'Domingo — 19h'});
+      await chamar('POST', '/api/escalas/gerar', token: admin, json: {'mes': '2026-11'});
+      final ana = await membro('Ana Maria Souza', ministerios: ['Louvor']);
+      final abertura = await musica('Abertura', tom: 'G');
+      final comissao = await criarUsuario('comissao', Perfil.comissaoLouvor);
+      final midia = await criarUsuario('midia', Perfil.telao);
+
+      // Só quem monta alguma escala cria convidado; nome vazio não vale; o mesmo nome reaproveita.
+      expect((await chamar('POST', '/api/convidados', token: midia, json: {'nome': 'Marcos Lima'})).$1, 403);
+      expect((await chamar('POST', '/api/convidados', token: comissao, json: {'nome': '  '})).$1, 400);
+      final (st, conv) = await chamar('POST', '/api/convidados', token: comissao, json: {'nome': 'Marcos  Lima'});
+      expect(st, 201);
+      expect(conv['nome'], 'Marcos Lima');
+      final marcos = conv['id'] as String;
+      expect(marcos, startsWith('convidado-'));
+      expect((await chamar('POST', '/api/convidados', token: comissao, json: {'nome': 'marcos lima'})).$2['id'], marcos);
+
+      // Sem estar escalado não há link.
+      expect((await chamar('POST', '/api/convidados/$marcos/link', token: comissao)).$1, 400);
+
+      final dom8 = culto(await mes('2026-11'), '2026-11-08')['id'];
+      final (stPut, c8) = await chamar('PUT', '/api/escalas/$dom8', token: comissao,
+          json: {'tipo': 'louvor', 'funcao': 'Violão', 'membros': [marcos]});
+      expect(stPut, 200, reason: '$c8');
+      expect(c8['louvor']['Violão'].single, {'id': marcos, 'nome': 'Marcos Lima', 'convidado': true});
+      await chamar('PUT', '/api/escalas/$dom8', token: comissao, json: {'tipo': 'louvor', 'funcao': 'Ministro', 'membros': [ana]});
+      await chamar('PUT', '/api/escalas/$dom8', token: comissao, json: {'musicas': [{'repertorioId': abertura, 'tom': 'G'}]});
+
+      // O seletor continua mostrando o convidado do mês; o texto do WhatsApp leva o nome dele.
+      final nov = await mes('2026-11', token: comissao);
+      expect((nov['pessoas'] as List).firstWhere((p) => p['id'] == marcos), containsPair('convidado', true));
+      expect(nov['whatsapp']['louvor'], contains('Marcos Lima'));
+
+      // A limpeza de órfãos ao iniciar não tira o convidado (não tem ficha em membros).
+      expect(await limparEscalasOrfas(store), 0);
+
+      final (stLink, link) = await chamar('POST', '/api/convidados/$marcos/link', token: comissao);
+      expect(stLink, 200);
+      expect(link['validoAte'], '2026-11-09');
+      final token = (link['link'] as String).split('#').last;
+      expect(link['link'], contains('/convidado#'));
+
+      final (stPub, pub) = await chamar('POST', '/api/public/convidado', json: {'token': token});
+      expect(stPub, 200, reason: '$pub');
+      expect(pub['nome'], 'Marcos');
+      final c = (pub['cultos'] as List).single as Map;
+      expect(c['data'], '2026-11-08');
+      expect(c['funcoes'], [{'tipo': 'louvor', 'funcao': 'Violão'}]);
+      final equipe = {for (final f in c['equipes'].single['funcoes'] as List) f['funcao']: f['pessoas']};
+      expect(equipe['Ministro'], [{'nome': 'Ana'}]);
+      expect(equipe['Violão'], [{'nome': 'Marcos', 'voce': true}]);
+      expect(c['equipes'].single['tipo'], 'louvor');
+      expect(c['musicas'].single['titulo'], 'Abertura');
+
+      // Gerar de novo troca o link; o anterior para de abrir. Depois da validade, expira.
+      final (_, novo) = await chamar('POST', '/api/convidados/$marcos/link', token: comissao);
+      expect((await chamar('POST', '/api/public/convidado', json: {'token': token})).$1, 404);
+      final tokenNovo = (novo['link'] as String).split('#').last;
+      expect((await chamar('POST', '/api/public/convidado', json: {'token': tokenNovo})).$1, 200);
+      agora = DateTime(2026, 11, 10, 0, 1);
+      expect((await chamar('POST', '/api/public/convidado', json: {'token': tokenNovo})).$1, 410);
     });
   });
 }
