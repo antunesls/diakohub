@@ -7,19 +7,26 @@ import 'package:qr/qr.dart';
 
 // Página inicial pública (/): PIX, horários dos cultos, links e convite de calendário.
 
-/// "Copia e cola" do PIX estático (BR Code do Banco Central), sem valor definido.
+/// "Copia e cola" do PIX estático (BR Code do Banco Central). Sem [valorCentavos], quem paga
+/// digita o valor; com ele (Bazar), o valor já vem preenchido (campo 54). [txid] identifica o
+/// pagamento no extrato (até 25 letras e números).
 /// [nome] e [cidade] vão sem acento e em maiúsculas (limites de 25 e 15 caracteres do padrão).
-String payloadPix({required String chave, required String nome, required String cidade}) {
+String payloadPix({required String chave, required String nome, required String cidade, int? valorCentavos, String txid = '***'}) {
+  if (valorCentavos != null && (valorCentavos <= 0 || valorCentavos > 99999999999)) {
+    throw ArgumentError('Valor do PIX inválido.');
+  }
+  if (txid != '***' && !RegExp(r'^[A-Za-z0-9]{1,25}$').hasMatch(txid)) throw ArgumentError('Identificador do PIX inválido.');
   String campo(String id, String valor) => '$id${valor.length.toString().padLeft(2, '0')}$valor';
   final conta = campo('00', 'br.gov.bcb.pix') + campo('01', chave.trim());
   final semCrc = campo('00', '01') +
       campo('26', conta) +
       campo('52', '0000') +
       campo('53', '986') +
+      (valorCentavos == null ? '' : campo('54', '${valorCentavos ~/ 100}.${(valorCentavos % 100).toString().padLeft(2, '0')}')) +
       campo('58', 'BR') +
       campo('59', _textoPix(nome, 25)) +
       campo('60', _textoPix(cidade, 15)) +
-      campo('62', campo('05', '***')) +
+      campo('62', campo('05', txid)) +
       '6304';
   return semCrc + crc16Pix(semCrc);
 }

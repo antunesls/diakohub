@@ -7,27 +7,32 @@ const vm = require('node:vm');
 const ler = (f) => fs.readFileSync(path.join(__dirname, '../web', f), 'utf8');
 const menu = require('../web/menu-lateral.js');
 
-test('Bazar tem quatro páginas no painel, no grupo próprio do menu, só para quem tem a permissão', () => {
+test('Bazar tem suas páginas no painel, no grupo próprio do menu, só para quem tem a permissão', () => {
   const html = ler('painel.html');
-  for (const id of ['bazar', 'bazarDoacoes', 'bazarEdicoes', 'bazarEtiquetas']) assert.match(html, new RegExp(`data-painel="${id}"`));
+  for (const id of ['bazar', 'bazarCaixa', 'bazarDoacoes', 'bazarEdicoes', 'bazarEtiquetas']) assert.match(html, new RegExp(`data-painel="${id}"`));
   const grupos = menu.gruposPermitidos(['bazar']);
   assert.deepEqual(grupos.map((g) => g.nome), ['Bazar']);
-  assert.deepEqual(grupos[0].itens.map((i) => i.id), ['bazar', 'bazarDoacoes', 'bazarEdicoes', 'bazarEtiquetas']);
+  assert.deepEqual(grupos[0].itens.map((i) => i.id), ['bazarPdv', 'bazar', 'bazarDoacoes', 'bazarEdicoes', 'bazarEtiquetas']);
+  assert.equal(grupos[0].itens[0].href, '/bazar/pdv');
+  // O caixa só aparece para quem abre e fecha caixa.
+  assert.ok(menu.gruposPermitidos(['bazar', 'bazarCaixa'])[0].itens.some((i) => i.id === 'bazarCaixa'));
   assert.ok(!menu.gruposPermitidos(['painel', 'gestaoCasa']).some((g) => g.nome === 'Bazar'));
   // Cadastro e botões de alteração ficam escondidos para o voluntário (o servidor também recusa).
   assert.match(html, /class="bz-cartao" data-permissao="bazarGerenciar"/);
   assert.match(html, /id="bz-nova-doacao" data-permissao="bazarGerenciar"/);
 });
 
-test('bazar.js carrega depois de painel.js (usa carregar) e registra as quatro abas', () => {
+test('bazar.js carrega depois de painel.js (usa carregar) e registra as abas', () => {
   const html = ler('painel.html');
   const scripts = [...html.matchAll(/<script src="\/([^"?]+)\?v=\d+"><\/script>/g)].map((m) => m[1]);
   assert.ok(scripts.indexOf('bazar.js') > scripts.indexOf('painel.js'));
   assert.match(html, /<link rel="stylesheet" href="\/bazar\.css\?v=\d+">/);
   const js = ler('bazar.js');
-  for (const aba of ['bazar', 'bazarDoacoes', 'bazarEdicoes', 'bazarEtiquetas']) assert.match(js, new RegExp(`carregar\.${aba} = carregarBazar`));
+  for (const aba of ['bazar', 'bazarCaixa', 'bazarDoacoes', 'bazarEdicoes', 'bazarEtiquetas']) assert.ok(js.includes(`carregar.${aba} = carregarBazar`), aba);
   for (const rota of ['/api/bazar/itens', '/baixa', '/ajuste', '/entrada', '/api/bazar/doacoes', '/api/bazar/edicoes',
-    '/api/bazar/etiquetas.pdf', '/api/bazar/etiquetas/impressas']) assert.ok(js.includes(rota), rota);
+    '/api/bazar/etiquetas.pdf', '/api/bazar/etiquetas/impressas', '/api/bazar/caixas', '/movimentos', '/fechar', '/cancelar']) {
+    assert.ok(js.includes(rota), rota);
+  }
 });
 
 test('valores em reais viram centavos inteiros', () => {
@@ -44,4 +49,29 @@ test('valores em reais viram centavos inteiros', () => {
   assert.equal(ctx.centavos('abc'), null);
   assert.equal(ctx.centavos(''), null);
   assert.equal(ctx.reais(318450).replace(/\s/g, ' '), 'R$ 3.184,50');
+});
+
+test('PDV do celular: página própria, mesma sessão do painel, total conferido pelo servidor', () => {
+  const html = ler('bazar-pdv.html');
+  const js = ler('bazar-pdv.js');
+  assert.match(html, /name="viewport"[^>]*width=device-width/);
+  assert.match(html, /<script src="\/bazar-pdv\.js\?v=\d+"><\/script>/);
+  assert.match(html, /<link rel="stylesheet" href="\/bazar-pdv\.css\?v=\d+">/);
+  assert.ok(html.indexOf('primeiro-acesso.js') < html.indexOf('bazar-pdv.js'));
+  assert.match(js, /const CHAVE = 'diako_token'/);
+  for (const rota of ['/api/bazar/pdv', '/api/bazar/vendas', '/api/bazar/pix.png', '/api/bazar/pix?valor=']) assert.ok(js.includes(rota), rota);
+  assert.match(js, /totalEsperado: t/);
+  // Leitura do QR só aparece quando o navegador sabe ler (Chrome no Android); senão, digita o código.
+  assert.match(js, /'BarcodeDetector' in window/);
+});
+
+test('PDV acha o item pelo número, com ou sem BZ e zeros', () => {
+  const js = ler('bazar-pdv.js');
+  const trecho = js.slice(js.indexOf('/** "42"'), js.indexOf('function mostrarErro'));
+  const ctx = { estado: { dados: { itens: [{ numero: 42, codigo: 'BZ-0042' }, { numero: 7, codigo: 'BZ-0007' }] } } };
+  vm.runInNewContext(`${trecho}; this.achar = itemPorCodigo;`, ctx);
+  for (const t of ['42', 'bz-0042', 'BZ0042', ' BZ-42 ', '0042']) assert.equal(ctx.achar(t)?.numero, 42, t);
+  assert.equal(ctx.achar('7')?.codigo, 'BZ-0007');
+  assert.equal(ctx.achar('bolo'), null);
+  assert.equal(ctx.achar('99'), null);
 });

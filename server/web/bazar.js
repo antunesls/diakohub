@@ -31,15 +31,16 @@ const podeGerirBazar = () => pode('bazarGerenciar');
 async function carregarBazar() {
   try {
     dadosBazar = await api('GET', '/api/bazar');
-    renderEstoqueBazar(); renderDoacoesBazar(); renderEdicoesBazar(); renderEtiquetasBazar();
+    renderEstoqueBazar(); renderDoacoesBazar(); renderEdicoesBazar(); renderEtiquetasBazar(); renderCaixaBazar();
   } catch (e) {
-    for (const id of ['bz-resultado', 'bz-doacoes-resultado', 'bz-edicoes-resultado', 'bz-etq-resultado']) mensagem($(id), e.message, false);
+    for (const id of ['bz-resultado', 'bz-doacoes-resultado', 'bz-edicoes-resultado', 'bz-etq-resultado', 'bz-caixa-resultado']) mensagem($(id), e.message, false);
   }
 }
 carregar.bazar = carregarBazar;
 carregar.bazarDoacoes = carregarBazar;
 carregar.bazarEdicoes = carregarBazar;
 carregar.bazarEtiquetas = carregarBazar;
+carregar.bazarCaixa = carregarBazar;
 
 function categoriasBazar() {
   const usadas = dadosBazar.itens.map((i) => i.categoria);
@@ -418,3 +419,174 @@ $('bz-etq-confirmar').addEventListener('click', async () => {
   } catch (e) { mensagem($('bz-etq-resultado'), e.message, false); }
 });
 
+// ---------- Caixa ----------
+
+const FORMAS_BAZAR = { dinheiro: 'Dinheiro', pix: 'PIX', cartao: 'Cartão' };
+const CEDULAS_BAZAR = [20000, 10000, 5000, 2000, 1000, 500, 200, 100, 50, 25, 10, 5];
+const horaBazar = (iso) => new Date(iso).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+const dataHoraBazar = (iso) => new Date(iso).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' });
+const nomeCedula = (c) => c >= 100 ? `R$ ${c / 100}` : `${c} centavos`;
+
+function pillDiferenca(dif) {
+  if (dif === 0) return el('span', { class: 'bz-pill ok' }, 'confere');
+  return el('span', { class: `bz-pill ${Math.abs(dif) <= 500 ? 'aviso' : 'alerta'}` }, `${dif > 0 ? 'sobrou ' : 'faltou '}${reaisBazar(Math.abs(dif))}`);
+}
+
+function linhasResumoCaixa(r) {
+  return el('dl', { class: 'bz-resumo-caixa' },
+    el('dt', {}, 'Vendas'), el('dd', {}, `${r.vendas}${r.canceladas ? ` (${r.canceladas} cancelada${r.canceladas > 1 ? 's' : ''})` : ''}`),
+    ...Object.entries(FORMAS_BAZAR).flatMap(([f, nome]) => [el('dt', {}, nome), el('dd', {}, reaisBazar(r.porForma[f]))]),
+    el('dt', {}, el('b', {}, 'Total vendido')), el('dd', {}, el('b', {}, reaisBazar(r.totalCentavos))),
+    r.sangriasCentavos ? [el('dt', {}, 'Sangrias'), el('dd', {}, '−' + reaisBazar(r.sangriasCentavos))] : null,
+    r.suprimentosCentavos ? [el('dt', {}, 'Suprimentos'), el('dd', {}, reaisBazar(r.suprimentosCentavos))] : null,
+    el('dt', {}, 'Dinheiro na gaveta'), el('dd', {}, reaisBazar(r.dinheiroEsperadoCentavos)));
+}
+
+function renderCaixaBazar() {
+  const aberta = dadosBazar.edicoes.find((e) => e.estado === 'aberta');
+  const caixas = dadosBazar.caixas || [];
+  const gerir = pode('bazarCaixa');
+  $('bz-caixa-sub').textContent = aberta ? `Edição aberta: ${aberta.nome}` : 'Nenhuma edição aberta: abra uma em Bazar › Edições antes de abrir o caixa.';
+  $('bz-abrir-caixa').disabled = !aberta;
+  const abertos = caixas.filter((c) => c.estado === 'aberto');
+  $('bz-caixas-abertos').replaceChildren(...(abertos.length ? abertos.map((c) => el('article', { class: 'bz-edicao aberta' },
+    el('span', {}, el('span', { class: 'bz-pill ok' }, 'Aberto')),
+    el('h3', {}, c.nome),
+    el('p', { class: 'dica' }, `Aberto ${dataHoraBazar(c.abertoEm)} por ${c.abertoPor} · troco ${reaisBazar(c.trocoCentavos)}`),
+    linhasResumoCaixa(c.resumo),
+    el('div', { class: 'bz-acoes' },
+      botao('Vendas', () => detalheCaixaBazar(c)),
+      gerir ? botao('Sangria', () => movimentoCaixaBazar(c, 'sangria')) : null,
+      gerir ? botao('Suprimento', () => movimentoCaixaBazar(c, 'suprimento')) : null,
+      gerir ? botao('Fechar caixa', () => fecharCaixaBazar(c), 'pequeno') : null)))
+    : [el('p', { class: 'bz-vazio' }, aberta ? 'Nenhum caixa aberto.' : 'Sem edição aberta, não há caixa.')]));
+  const fechados = caixas.filter((c) => c.estado === 'fechado');
+  const edicao = (id) => dadosBazar.edicoes.find((e) => e.id === id)?.nome || '';
+  $('bz-caixas-fechados').replaceChildren(...(fechados.length ? fechados.map((c) => el('tr', {},
+    el('td', {}, c.nome, el('small', {}, edicao(c.edicaoId))),
+    el('td', {}, dataHoraBazar(c.abertoEm), el('small', {}, c.abertoPor)),
+    el('td', {}, dataHoraBazar(c.fechamento.em), el('small', {}, c.fechamento.por)),
+    el('td', { class: 'dir' }, reaisBazar(c.fechamento.resumo.totalCentavos), el('small', {}, `${c.fechamento.resumo.vendas} vendas`)),
+    el('td', { class: 'dir' }, reaisBazar(c.fechamento.contadoCentavos)),
+    el('td', {}, pillDiferenca(c.fechamento.diferencaCentavos)),
+    el('td', {}, el('div', { class: 'bz-acoes' }, botao('Ver', () => detalheCaixaBazar(c))))))
+    : [el('tr', {}, el('td', { colspan: '7', class: 'bz-vazio' }, 'Nenhum caixa fechado ainda.'))]));
+}
+
+function abrirCaixaFormBazar() {
+  const abertos = (dadosBazar.caixas || []).filter((c) => c.estado === 'aberto').length;
+  formularioBazar('Abrir caixa', [
+    ['Nome do caixa', 'nome', { valor: `Caixa ${abertos + 1}`, obrigatorio: true, maximo: 40, ajuda: 'Um por mesa ou celular que recebe dinheiro.' }],
+    ['Troco inicial (R$)', 'troco', { valor: '0,00', inputmode: 'decimal', obrigatorio: true, ajuda: 'O dinheiro que já está na gaveta ao abrir.' }],
+  ], async (v) => {
+    const troco = v.troco ? centavosBazar(v.troco) : 0;
+    if (troco == null) throw new Error('Troco inválido. Exemplo: 150,00');
+    await api('POST', '/api/bazar/caixas', { nome: v.nome, trocoCentavos: troco });
+  }, 'Abrir caixa');
+}
+$('bz-abrir-caixa').addEventListener('click', abrirCaixaFormBazar);
+
+function movimentoCaixaBazar(c, tipo) {
+  const sangria = tipo === 'sangria';
+  formularioBazar(`${sangria ? 'Sangria' : 'Suprimento'} · ${c.nome}`, [
+    ['Valor (R$)', 'valor', { inputmode: 'decimal', obrigatorio: true,
+      ajuda: sangria ? `Dinheiro que sai da gaveta (para o cofre). Na gaveta agora: ${reaisBazar(c.resumo.dinheiroEsperadoCentavos)}.`
+        : 'Dinheiro que entra na gaveta para troco.' }],
+    ['Observação', 'observacao', { largo: true, maximo: 200, ajuda: sangria ? 'Ex.: entregue ao tesoureiro' : 'Ex.: moedas do cofre' }],
+  ], async (v) => {
+    const valor = centavosBazar(v.valor);
+    if (!valor) throw new Error('Valor inválido. Exemplo: 100,00');
+    await api('POST', `/api/bazar/caixas/${c.id}/movimentos`, { tipo, valorCentavos: valor, observacao: v.observacao });
+  }, sangria ? 'Registrar sangria' : 'Registrar suprimento');
+}
+
+async function detalheCaixaBazar(c) {
+  const { dlg, corpo } = janelaBazar(`${c.nome}${c.estado === 'fechado' ? ' (fechado)' : ''}`);
+  const erro = el('p', { class: 'erro', role: 'alert' });
+  corpo.append(el('p', { class: 'dica' }, 'Carregando…'));
+  let d;
+  try { d = await api('GET', `/api/bazar/caixas/${c.id}`); } catch (e) { corpo.lastChild.textContent = e.message; return; }
+  corpo.lastChild.remove();
+  const f = d.fechamento;
+  if (f) {
+    corpo.append(el('h3', {}, 'Fechamento'),
+      el('p', {}, `Fechado ${dataHoraBazar(f.em)} por ${f.por}. Esperado ${reaisBazar(f.esperadoCentavos)}, contado ${reaisBazar(f.contadoCentavos)} `, pillDiferenca(f.diferencaCentavos)),
+      el('p', { class: 'dica' }, Object.entries(f.contagem).sort((a, b) => b[0] - a[0]).map(([ced, q]) => `${q} × ${nomeCedula(Number(ced))}`).join(' · ') || 'Gaveta vazia.'),
+      f.observacao ? el('p', {}, f.observacao) : '');
+  }
+  corpo.append(el('h3', {}, 'Resumo'), linhasResumoCaixa(d.resumo));
+  if ((d.movimentos || []).length) {
+    corpo.append(el('h3', {}, 'Sangrias e suprimentos'), el('div', { class: 'bz-historico' }, ...d.movimentos.map((m) => el('div', {},
+      el('time', {}, dataHoraBazar(m.em)), el('span', {}, `${m.tipo === 'sangria' ? 'Sangria' : 'Suprimento'} · ${m.por}${m.observacao ? ' · ' + m.observacao : ''}`),
+      el('b', {}, (m.tipo === 'sangria' ? '−' : '+') + reaisBazar(m.valorCentavos))))));
+  }
+  const podeCancelar = pode('bazarCaixa') && d.estado === 'aberto';
+  corpo.append(el('h3', {}, `Vendas (${d.vendas.length})`), d.vendas.length ? el('div', { class: 'bz-rolagem' }, el('table', { class: 'bz-tabela' },
+    el('thead', {}, el('tr', {}, el('th', {}, 'Nº'), el('th', {}, 'Hora'), el('th', {}, 'Itens'), el('th', {}, 'Forma'), el('th', { class: 'dir' }, 'Total'), el('th', {}))),
+    el('tbody', {}, ...d.vendas.map((v) => {
+      const acoes = el('div', { class: 'bz-acoes' });
+      if (v.cancelada) acoes.append(el('span', { class: 'bz-pill' }, 'cancelada'));
+      else if (podeCancelar) acoes.append(botao('Cancelar', () => {
+        const motivo = el('input', { maxlength: 200, placeholder: 'Motivo (ex.: cliente desistiu)', 'aria-label': 'Motivo do cancelamento' });
+        acoes.replaceChildren(motivo, botao('Confirmar', async () => {
+          try {
+            await api('POST', `/api/bazar/vendas/${v.id}/cancelar`, { motivo: motivo.value.trim() });
+            dlg.close(); await carregarBazar(); detalheCaixaBazar(c);
+          } catch (e) { erro.textContent = e.message; }
+        }, 'pequeno'));
+        motivo.focus();
+      }));
+      return el('tr', {},
+        el('td', {}, String(v.numero)),
+        el('td', {}, horaBazar(v.em), el('small', {}, v.vendedor)),
+        el('td', {}, v.itens.map((i) => `${i.quantidade > 1 ? i.quantidade + '× ' : ''}${i.nome}`).join(', '),
+          v.cancelada ? el('small', {}, `Cancelada por ${v.canceladaPor}: ${v.motivoCancelamento}`) : null),
+        el('td', {}, FORMAS_BAZAR[v.forma], v.trocoCentavos ? el('small', {}, `troco ${reaisBazar(v.trocoCentavos)}`) : null),
+        el('td', { class: 'dir' }, reaisBazar(v.totalCentavos)),
+        el('td', {}, acoes));
+    })))) : el('p', { class: 'dica' }, 'Nenhuma venda neste caixa.'));
+  corpo.append(erro, el('div', { class: 'dialogo-acoes' }, botao('Fechar janela', () => dlg.close(), 'secundario')));
+}
+
+function fecharCaixaBazar(c) {
+  const { dlg, corpo } = janelaBazar(`Fechar ${c.nome}`);
+  const r = c.resumo;
+  const inputs = {};
+  const grade = el('div', { class: 'bz-cedulas' }, ...CEDULAS_BAZAR.map((ced) => {
+    const input = el('input', { type: 'number', min: '0', max: '100000', inputmode: 'numeric', 'aria-label': `Quantidade de ${nomeCedula(ced)}` });
+    input.addEventListener('input', conta);
+    inputs[ced] = input;
+    return el('label', { class: 'bz-cedula' }, el('span', {}, ced >= 100 ? `R$ ${ced / 100}` : `${ced}¢`), input);
+  }));
+  const contado = el('strong'), diferenca = el('span');
+  function soma() { return CEDULAS_BAZAR.reduce((s, ced) => s + ced * (parseInt(inputs[ced].value, 10) || 0), 0); }
+  function conta() {
+    const total = soma();
+    contado.textContent = reaisBazar(total);
+    diferenca.replaceChildren(pillDiferenca(total - r.dinheiroEsperadoCentavos));
+  }
+  const obs = el('textarea', { maxlength: 500, placeholder: 'Ex.: faltou troco de R$ 2,50; PIX conferido no extrato' });
+  const erro = el('p', { class: 'erro', role: 'alert' });
+  corpo.append(
+    el('p', { class: 'dica' }, 'Conte o dinheiro da gaveta e digite quantas notas e moedas de cada valor. A diferença fica registrada.'),
+    grade,
+    el('dl', { class: 'bz-resumo-caixa' },
+      el('dt', {}, 'Dinheiro esperado'), el('dd', {}, reaisBazar(r.dinheiroEsperadoCentavos)),
+      el('dt', {}, 'Contado'), el('dd', {}, contado),
+      el('dt', {}, 'Diferença'), el('dd', {}, diferenca),
+      el('dt', {}, 'PIX (confira no extrato)'), el('dd', {}, reaisBazar(r.porForma.pix)),
+      el('dt', {}, 'Cartão (confira na maquininha)'), el('dd', {}, reaisBazar(r.porForma.cartao))),
+    el('label', {}, 'Observação', obs), erro,
+    el('div', { class: 'dialogo-acoes' }, botao('Voltar', () => dlg.close(), 'secundario'), botao('Fechar caixa', async () => {
+      const contagem = Object.fromEntries(CEDULAS_BAZAR.map((ced) => [String(ced), parseInt(inputs[ced].value, 10) || 0]));
+      const dif = soma() - r.dinheiroEsperadoCentavos;
+      if (!confirm(`Fechar o ${c.nome}? ${dif === 0 ? 'A contagem confere.' : `Diferença de ${reaisBazar(dif)}.`} Depois de fechado, ele não recebe mais vendas.`)) return;
+      try {
+        await api('POST', `/api/bazar/caixas/${c.id}/fechar`, { contagem, observacao: obs.value.trim() });
+        dlg.close(); await carregarBazar();
+        mensagem($('bz-caixa-resultado'), `${c.nome} fechado. ${dif === 0 ? 'A contagem conferiu.' : `Diferença registrada: ${reaisBazar(dif)}.`}`);
+      } catch (e) { erro.textContent = e.message; }
+    }, '')));
+  conta();
+  inputs[CEDULAS_BAZAR[0]].focus();
+}

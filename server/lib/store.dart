@@ -42,7 +42,7 @@ class Store {
     'indisponibilidades', 'linksEscala', 'repertorio', 'palavras', 'roteiros', 'escolhasPalavra', 'gestaoCasa', 'atas',
     'ministerios', 'devocionais', 'assinaturasDevocionais', 'enviosDevocionais', 'trilhasDevocionais', 'configDevocionais',
     'casaisContatos', 'casaisEnvios', 'encontros', 'inscricoes', 'tarefasEncontros', 'materiais', 'tiposMaterial', 'convidados',
-    'bazarEdicoes', 'bazarItens', 'bazarDoacoes'];
+    'bazarEdicoes', 'bazarItens', 'bazarDoacoes', 'bazarCaixas', 'bazarVendas'];
 
   Stream<String> get mudancas => _mudancas.stream;
   Map<String, int> get versoes => Map.unmodifiable(_versoes);

@@ -269,6 +269,7 @@ class Servidor {
       ..get('/convidado', (Request _) => _pagina('convidado.html'))
       ..post('/api/public/convidado', _escalaDoConvidado)
       ..get('/recepcao', (Request _) => _pagina('recepcao.html'))
+      ..get('/bazar/pdv', (Request _) => _pagina('bazar-pdv.html'))
       ..get('/visitante', (Request _) => cfg?.visitanteQrAtivo == false ? _paginaDesligada() : _pagina('visitante.html'))
       ..get('/cadastro', (Request _) => _pagina('cadastro.html'))
       ..get('/devocional', (Request _) => _pagina('devocional.html'))
@@ -467,6 +468,23 @@ class Servidor {
       ..put('/api/casa/rotinas/<id>', _editarRotinaCasa)
       // Bazar: ler pede "bazar"; qualquer alteração pede "bazarGerenciar" (ver permissaoDaRota).
       ..get('/api/bazar', (Request _) => _json(bazar.listar()))
+      ..get('/api/bazar/pdv', (Request req) => _json(bazar.pdv(caixaId: req.url.queryParameters['caixa'])))
+      ..get('/api/bazar/pix', _pixBazar)
+      ..get('/api/bazar/pix.png', _pngPixBazar)
+      ..post('/api/bazar/caixas', (Request req) => _operacaoCasais(() async =>
+          bazar.abrirCaixa(await _corpo(req), por: _autorCasa(req)), status: 201))
+      ..get('/api/bazar/caixas/<id>', (Request _, String id) => _operacaoCasais(() {
+            final c = bazar.caixa(id);
+            return {...c, 'resumo': bazar.resumoCaixa(c), 'vendas': bazar.vendasDoCaixa(id)};
+          }))
+      ..post('/api/bazar/caixas/<id>/movimentos', (Request req, String id) => _operacaoCasais(() async =>
+          bazar.movimentarCaixa(id, await _corpo(req), por: _autorCasa(req))))
+      ..post('/api/bazar/caixas/<id>/fechar', (Request req, String id) => _operacaoCasais(() async =>
+          bazar.fecharCaixa(id, await _corpo(req), por: _autorCasa(req))))
+      ..post('/api/bazar/vendas', (Request req) => _operacaoCasais(() async =>
+          bazar.vender(await _corpo(req), por: _autorCasa(req)), status: 201))
+      ..post('/api/bazar/vendas/<id>/cancelar', (Request req, String id) => _operacaoCasais(() async =>
+          bazar.cancelarVenda(id, await _corpo(req), por: _autorCasa(req))))
       ..post('/api/bazar/edicoes', (Request req) => _operacaoCasais(() async =>
           bazar.criarEdicao(await _corpo(req), por: _autorCasa(req)), status: 201))
       ..put('/api/bazar/edicoes/<id>', (Request req, String id) => _operacaoCasais(() async =>
@@ -1695,13 +1713,44 @@ class Servidor {
 
   // ---------- Bazar ----------
 
+  /// "Copia e cola" do PIX da igreja já com o valor da venda (?valor=centavos).
+  String? _payloadPixBazar(Request req) {
+    final c = cfg;
+    final valor = int.tryParse(req.url.queryParameters['valor'] ?? '');
+    if (c == null || c.sitePixChave.trim().isEmpty || c.sitePixNome.trim().isEmpty || c.sitePixCidade.trim().isEmpty) return null;
+    if (valor == null || valor <= 0 || valor > Bazar.precoMaximo * 200) throw const FormatException('Valor inválido.');
+    return payloadPix(chave: c.sitePixChave, nome: c.sitePixNome, cidade: c.sitePixCidade, valorCentavos: valor, txid: 'BAZAR');
+  }
+
+  static const _semPixBazar = 'A chave PIX da igreja não está configurada (Administração › Site › PIX).';
+
+  Response _pixBazar(Request req) {
+    try {
+      final payload = _payloadPixBazar(req);
+      if (payload == null) return _erro(409, _semPixBazar);
+      return _json({'copiaECola': payload, 'chave': formatarChavePix(cfg!.sitePixChave), 'nome': cfg!.sitePixNome});
+    } on FormatException catch (e) {
+      return _erro(400, e.message);
+    }
+  }
+
+  Response _pngPixBazar(Request req) {
+    try {
+      final payload = _payloadPixBazar(req);
+      if (payload == null) return _erro(409, _semPixBazar);
+      return Response.ok(gerarPngQrQuadrado(payload), headers: {'content-type': 'image/png', 'cache-control': 'no-store'});
+    } on FormatException catch (e) {
+      return _erro(400, e.message);
+    }
+  }
+
   /// Folha de etiquetas: ?ids=a,b,c escolhe os itens; sem ids, os disponíveis ainda sem etiqueta.
   Future<Response> _etiquetasBazar(Request req) async {
     final texto = req.url.queryParameters['ids'];
     final ids = texto == null || texto.isEmpty ? null : texto.split(',');
     if (ids != null && ids.length > 1000) return _erro(400, 'Escolha no máximo 1000 itens.');
     final itens = bazar.itensParaEtiquetas(ids: ids);
-    if (itens.isEmpty) return _erro(404, 'Nenhuma etiqueta para imprimir.');
+    if (itens.isEmpty) return _erro(409, 'Nenhuma etiqueta para imprimir.');
     final edicao = bazar.edicaoAtual();
     final pdf = await gerarEtiquetasPdf([
       for (final i in itens)

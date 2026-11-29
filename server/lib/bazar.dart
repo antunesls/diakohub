@@ -12,6 +12,13 @@ class Bazar {
   static const colEdicoes = 'bazarEdicoes';
   static const colItens = 'bazarItens';
   static const colDoacoes = 'bazarDoacoes';
+  static const colCaixas = 'bazarCaixas';
+  static const colVendas = 'bazarVendas';
+
+  static const formas = {'dinheiro': 'Dinheiro', 'pix': 'PIX', 'cartao': 'Cartão'};
+
+  /// Cédulas e moedas do real, em centavos (contagem do fechamento).
+  static const cedulas = [20000, 10000, 5000, 2000, 1000, 500, 200, 100, 50, 25, 10, 5];
 
   static const tipos = {'unico', 'quantidade'};
   static const estadosEdicao = {'planejada', 'aberta', 'encerrada'};
@@ -44,6 +51,10 @@ class Bazar {
         'itens': [...store.listar(colItens)]..sort((a, b) => (b['numero'] as int).compareTo(a['numero'] as int)),
         'doacoes': [...store.listar(colDoacoes)]..sort((a, b) => (b['data'] as String).compareTo(a['data'] as String)),
         'motivosBaixa': motivosBaixa,
+        'caixas': [
+          for (final c in [...store.listar(colCaixas)]..sort((a, b) => (b['abertoEm'] as String).compareTo(a['abertoEm'] as String)))
+            {...c, 'resumo': resumoCaixa(c)},
+        ],
       };
 
   Map<String, dynamic> item(String id) => store.buscar(colItens, id) ?? (throw const NaoEncontrado('Item não encontrado.'));
@@ -315,6 +326,215 @@ class Bazar {
         return docs.length;
       });
 
+  // ---------- caixa ----------
+
+  Map<String, dynamic> caixa(String id) => store.buscar(colCaixas, id) ?? (throw const NaoEncontrado('Caixa não encontrado.'));
+
+  Map<String, dynamic>? _edicaoAberta() => store.listar(colEdicoes).where((e) => e['estado'] == 'aberta').firstOrNull;
+
+  List<Map<String, dynamic>> vendasDoCaixa(String caixaId) =>
+      [for (final v in store.listar(colVendas)) if (v['caixaId'] == caixaId) v]..sort((a, b) => (b['numero'] as int).compareTo(a['numero'] as int));
+
+  /// Totais do caixa: vendas por forma e o dinheiro que deveria estar na gaveta.
+  Map<String, dynamic> resumoCaixa(Map<String, dynamic> caixa) {
+    final porForma = {for (final f in formas.keys) f: 0};
+    var vendas = 0, canceladas = 0;
+    for (final v in store.listar(colVendas)) {
+      if (v['caixaId'] != caixa['id']) continue;
+      if (v['cancelada'] == true) {
+        canceladas++;
+        continue;
+      }
+      vendas++;
+      porForma[v['forma'] as String] = porForma[v['forma']]! + (v['totalCentavos'] as int);
+    }
+    var sangrias = 0, suprimentos = 0;
+    for (final m in caixa['movimentos'] as List? ?? const []) {
+      if (m['tipo'] == 'sangria') sangrias += m['valorCentavos'] as int;
+      if (m['tipo'] == 'suprimento') suprimentos += m['valorCentavos'] as int;
+    }
+    return {
+      'vendas': vendas,
+      'canceladas': canceladas,
+      'porForma': porForma,
+      'totalCentavos': porForma.values.fold<int>(0, (s, v) => s + v),
+      'sangriasCentavos': sangrias,
+      'suprimentosCentavos': suprimentos,
+      'dinheiroEsperadoCentavos': (caixa['trocoCentavos'] as int) + porForma['dinheiro']! + suprimentos - sangrias,
+    };
+  }
+
+  Map<String, dynamic> _caixaAberto(Object? id) {
+    if (id is! String || id.isEmpty) throw const FormatException('Escolha o caixa.');
+    final c = caixa(id);
+    if (c['estado'] != 'aberto') throw StateError('O ${c['nome']} já foi fechado.');
+    return c;
+  }
+
+  Future<Map<String, dynamic>> abrirCaixa(Map<String, dynamic> corpo, {required String por}) => _serial(() async {
+        final edicao = _edicaoAberta() ?? (throw StateError('Abra uma edição do Bazar antes de abrir o caixa.'));
+        final nome = _texto(corpo['nome'] ?? 'Caixa 1', 'Nome do caixa', maximo: 40, obrigatorio: true);
+        if (store.listar(colCaixas).any((c) => c['estado'] == 'aberto' && c['nome'] == nome)) {
+          throw StateError('O $nome já está aberto.');
+        }
+        final doc = {
+          'id': novoId(), 'edicaoId': edicao['id'], 'nome': nome, 'estado': 'aberto',
+          'trocoCentavos': _inteiro(corpo['trocoCentavos'] ?? 0, 'Troco inicial', maximo: precoMaximo),
+          'abertoPor': por, 'abertoEm': _agoraIso(), 'movimentos': [],
+        };
+        await store.salvar(colCaixas, doc);
+        return doc;
+      });
+
+  /// Sangria (dinheiro que sai da gaveta para o cofre) ou suprimento (troco que entra).
+  Future<Map<String, dynamic>> movimentarCaixa(String id, Map<String, dynamic> corpo, {required String por}) => _serial(() async {
+        final c = _caixaAberto(id);
+        final tipo = corpo['tipo'];
+        if (tipo != 'sangria' && tipo != 'suprimento') throw const FormatException('Escolha sangria ou suprimento.');
+        final valor = _inteiro(corpo['valorCentavos'], 'Valor', minimo: 1, maximo: precoMaximo);
+        if (tipo == 'sangria') {
+          final naGaveta = resumoCaixa(c)['dinheiroEsperadoCentavos'] as int;
+          if (valor > naGaveta) throw StateError('A gaveta deveria ter só ${_reais(naGaveta)} em dinheiro.');
+        }
+        final doc = {...c, 'movimentos': [...c['movimentos'] as List, {
+          'tipo': tipo, 'valorCentavos': valor, 'observacao': _texto(corpo['observacao'], 'Observação', maximo: 200),
+          'em': _agoraIso(), 'por': por,
+        }]};
+        await store.salvar(colCaixas, doc);
+        return doc;
+      });
+
+  /// Fecha com a contagem da gaveta ({"5000": 2, "200": 7, ...}); a diferença fica registrada.
+  Future<Map<String, dynamic>> fecharCaixa(String id, Map<String, dynamic> corpo, {required String por}) => _serial(() async {
+        final c = _caixaAberto(id);
+        final bruta = corpo['contagem'];
+        if (bruta is! Map) throw const FormatException('Conte o dinheiro da gaveta antes de fechar.');
+        final contagem = <String, int>{};
+        var contado = 0;
+        for (final MapEntry(:key, :value) in bruta.entries) {
+          final cedula = int.tryParse('$key');
+          if (cedula == null || !cedulas.contains(cedula)) throw const FormatException('Cédula ou moeda inválida.');
+          final qtd = _inteiro(value, 'Quantidade de ${_reais(cedula)}', maximo: 100000);
+          if (qtd == 0) continue;
+          contagem['$cedula'] = qtd;
+          contado += cedula * qtd;
+        }
+        final resumo = resumoCaixa(c);
+        final esperado = resumo['dinheiroEsperadoCentavos'] as int;
+        final doc = {...c, 'estado': 'fechado', 'fechamento': {
+          'contagem': contagem, 'contadoCentavos': contado, 'esperadoCentavos': esperado, 'diferencaCentavos': contado - esperado,
+          'resumo': resumo, 'observacao': _texto(corpo['observacao'], 'Observação', maximo: 500),
+          'em': _agoraIso(), 'por': por,
+        }};
+        await store.salvar(colCaixas, doc);
+        return doc;
+      });
+
+  // ---------- vendas ----------
+
+  /// Venda do PDV. O preço vem do cadastro, nunca do aparelho; se o total que o
+  /// vendedor viu ([totalEsperado]) não bate, recusa para ele conferir.
+  Future<Map<String, dynamic>> vender(Map<String, dynamic> corpo, {required String por}) => _serial(() async {
+        final c = _caixaAberto(corpo['caixaId']);
+        final forma = corpo['forma'];
+        if (!formas.containsKey(forma)) throw const FormatException('Escolha a forma de pagamento.');
+        final pedidos = corpo['itens'];
+        if (pedidos is! List || pedidos.isEmpty || pedidos.length > 200) throw const FormatException('O carrinho está vazio.');
+        final quantidades = <String, int>{};
+        for (final p in pedidos) {
+          if (p is! Map || p['itemId'] is! String) throw const FormatException('Item inválido no carrinho.');
+          quantidades[p['itemId'] as String] =
+              (quantidades[p['itemId']] ?? 0) + _inteiro(p['quantidade'] ?? 1, 'Quantidade', minimo: 1);
+        }
+        final em = _agoraIso();
+        final vendaId = novoId();
+        final linhas = <Map<String, dynamic>>[];
+        final antes = <Map<String, dynamic>>[];
+        final depois = <Map<String, dynamic>>[];
+        var total = 0;
+        for (final MapEntry(key: id, value: qtd) in quantidades.entries) {
+          final i = item(id);
+          final disponivel = i['quantidade'] as int;
+          if (disponivel < qtd) {
+            throw StateError(disponivel == 0
+                ? '${i['codigo']} · ${i['nome']} não está mais disponível.'
+                : '${i['codigo']} · ${i['nome']}: só há $disponivel.');
+          }
+          final preco = i['precoCentavos'] as int;
+          total += preco * qtd;
+          linhas.add({'itemId': id, 'codigo': i['codigo'], 'nome': i['nome'], 'categoria': i['categoria'],
+            'quantidade': qtd, 'precoCentavos': preco});
+          antes.add(i);
+          depois.add(_comMovimento(i, {'tipo': 'venda', 'quantidade': -qtd, 'vendaId': vendaId, 'em': em, 'por': por}));
+        }
+        final esperado = corpo['totalEsperado'];
+        if (esperado != null && esperado != total) {
+          throw StateError('O preço de algum item mudou: o total certo é ${_reais(total)}. Confira e confirme de novo.');
+        }
+        int? recebido, troco;
+        if (forma == 'dinheiro' && corpo['recebidoCentavos'] != null) {
+          recebido = _inteiro(corpo['recebidoCentavos'], 'Valor recebido', maximo: precoMaximo);
+          if (recebido < total) throw const FormatException('O valor recebido é menor que o total.');
+          troco = recebido - total;
+        }
+        final numero = store.listar(colVendas).fold<int>(0, (m, v) => (v['numero'] as int) > m ? v['numero'] as int : m) + 1;
+        final venda = {
+          'id': vendaId, 'numero': numero, 'edicaoId': c['edicaoId'], 'caixaId': c['id'],
+          'itens': linhas, 'totalCentavos': total, 'forma': forma,
+          if (recebido != null) 'recebidoCentavos': recebido, if (troco != null) 'trocoCentavos': troco,
+          'vendedor': por, 'em': em, 'cancelada': false,
+        };
+        await store.salvarVarios(colItens, depois);
+        try {
+          await store.salvar(colVendas, venda);
+        } catch (_) {
+          // Sem a venda gravada, o estoque volta ao que era (tudo roda na fila do Bazar).
+          await store.salvarVarios(colItens, antes);
+          rethrow;
+        }
+        return venda;
+      });
+
+  /// Desfaz uma venda (erro de digitação, cliente desistiu): os itens voltam ao estoque.
+  Future<Map<String, dynamic>> cancelarVenda(String id, Map<String, dynamic> corpo, {required String por}) => _serial(() async {
+        final venda = store.buscar(colVendas, id) ?? (throw const NaoEncontrado('Venda não encontrada.'));
+        if (venda['cancelada'] == true) throw StateError('Esta venda já foi cancelada.');
+        _caixaAberto(venda['caixaId']);
+        final motivo = _texto(corpo['motivo'], 'Motivo do cancelamento', maximo: 200, obrigatorio: true);
+        final em = _agoraIso();
+        final itens = <Map<String, dynamic>>[];
+        for (final linha in venda['itens'] as List) {
+          final i = store.buscar(colItens, linha['itemId'] as String);
+          if (i == null) continue; // item excluído depois: não há estoque para devolver
+          itens.add(_comMovimento(i, {'tipo': 'estorno', 'quantidade': linha['quantidade'], 'vendaId': id,
+            'observacao': motivo, 'em': em, 'por': por}));
+        }
+        if (itens.isNotEmpty) await store.salvarVarios(colItens, itens);
+        final doc = {...venda, 'cancelada': true, 'canceladaEm': em, 'canceladaPor': por, 'motivoCancelamento': motivo};
+        await store.salvar(colVendas, doc);
+        return doc;
+      });
+
+  /// Tudo o que o celular do caixa precisa, enxuto: edição, caixas abertos e itens à venda.
+  Map<String, dynamic> pdv({String? caixaId}) {
+    final edicao = _edicaoAberta();
+    return {
+      'edicao': edicao == null ? null : {'id': edicao['id'], 'nome': edicao['nome']},
+      'caixas': [
+        for (final c in store.listar(colCaixas))
+          if (c['estado'] == 'aberto') {'id': c['id'], 'nome': c['nome'], 'abertoPor': c['abertoPor']},
+      ],
+      'itens': [
+        for (final i in store.listar(colItens))
+          if ((i['quantidade'] as int) > 0)
+            {for (final k in ['id', 'numero', 'codigo', 'nome', 'categoria', 'tipo', 'precoCentavos', 'quantidade']) k: i[k]},
+      ],
+      if (caixaId != null) 'vendas': vendasDoCaixa(caixaId).take(15).toList(),
+    };
+  }
+
+  static String _reais(int centavos) => 'R\$ ${centavos ~/ 100},${(centavos % 100).toString().padLeft(2, '0')}';
+
   /// Confere um documento do backup antes de restaurar.
   static void validarBackup(String colecao, Map<String, dynamic> doc) {
     final ok = doc['id'] is String && switch (colecao) {
@@ -322,6 +542,10 @@ class Bazar {
       colItens => doc['numero'] is int && doc['codigo'] is String && tipos.contains(doc['tipo']) &&
           doc['precoCentavos'] is int && doc['quantidade'] is int && doc['movimentos'] is List,
       colDoacoes => doc['doador'] is String && doc['data'] is String,
+      colCaixas => doc['nome'] is String && doc['trocoCentavos'] is int && {'aberto', 'fechado'}.contains(doc['estado']) &&
+          doc['movimentos'] is List,
+      colVendas => doc['numero'] is int && doc['caixaId'] is String && doc['totalCentavos'] is int &&
+          formas.containsKey(doc['forma']) && doc['itens'] is List,
       _ => false,
     };
     if (!ok) throw const FormatException('Registro do Bazar inválido.');

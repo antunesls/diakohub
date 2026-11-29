@@ -104,7 +104,7 @@ void main() {
   });
 
   test('etiquetas: PDF das pendentes e depois marcadas como impressas', () async {
-    expect((await chamar('GET', '/api/bazar/etiquetas.pdf', token: coordenacao)).$1, 404);
+    expect((await chamar('GET', '/api/bazar/etiquetas.pdf', token: coordenacao)).$1, 409);
     final (_, item) = await chamar('POST', '/api/bazar/itens', token: coordenacao,
         json: {'nome': 'Bíblia de estudo', 'categoria': 'Livros', 'precoCentavos': 4000});
     final (st, pdf) = await chamar('GET', '/api/bazar/etiquetas.pdf', token: voluntario);
@@ -112,8 +112,43 @@ void main() {
     expect(String.fromCharCodes((pdf as List<int>).take(5)), '%PDF-');
     final (_, marcadas) = await chamar('POST', '/api/bazar/etiquetas/impressas', token: coordenacao, json: {'ids': [item['id']]});
     expect(marcadas['marcadas'], 1);
-    expect((await chamar('GET', '/api/bazar/etiquetas.pdf', token: coordenacao)).$1, 404);
+    expect((await chamar('GET', '/api/bazar/etiquetas.pdf', token: coordenacao)).$1, 409);
     expect((await chamar('GET', '/api/bazar/etiquetas.pdf?ids=${item['id']}', token: coordenacao)).$1, 200);
+  });
+
+  test('caixa e PDV: voluntário vende, só quem cuida do caixa abre, cancela e fecha', () async {
+    expect(Perfil.bazar.entrada, '/bazar/pdv');
+    expect(Perfil.bazarCoordenacao.entrada, '/painel');
+    expect(permissaoDaRota('POST', 'api/bazar/vendas'), Permissao.bazar);
+    expect(permissaoDaRota('POST', 'api/bazar/vendas/x/cancelar'), Permissao.bazarCaixa);
+    expect(permissaoDaRota('POST', 'api/bazar/caixas'), Permissao.bazarCaixa);
+    await chamar('POST', '/api/bazar/edicoes', token: coordenacao, json: {'nome': 'Natal', 'inicio': '2026-12-05', 'estado': 'aberta'});
+    final (_, item) = await chamar('POST', '/api/bazar/itens', token: coordenacao,
+        json: {'nome': 'Bolo', 'categoria': 'Comidas', 'tipo': 'quantidade', 'quantidade': 10, 'precoCentavos': 800});
+    expect((await chamar('POST', '/api/bazar/caixas', token: voluntario, json: {'nome': 'Caixa 1'})).$1, 403);
+    final (st, caixa) = await chamar('POST', '/api/bazar/caixas', token: coordenacao, json: {'nome': 'Caixa 1', 'trocoCentavos': 5000});
+    expect(st, 201);
+    final (_, pdv) = await chamar('GET', '/api/bazar/pdv?caixa=${caixa['id']}', token: voluntario);
+    expect((pdv['itens'] as List).single['codigo'], 'BZ-0001');
+    final (stVenda, venda) = await chamar('POST', '/api/bazar/vendas', token: voluntario, json: {
+      'caixaId': caixa['id'], 'forma': 'dinheiro', 'recebidoCentavos': 2000, 'totalEsperado': 1600,
+      'itens': [{'itemId': item['id'], 'quantidade': 2}]});
+    expect(stVenda, 201);
+    expect((venda['vendedor'], venda['trocoCentavos']), ('Rute', 400));
+    expect((await chamar('POST', '/api/bazar/vendas/${venda['id']}/cancelar', token: voluntario, json: {'motivo': 'x'})).$1, 403);
+    expect((await chamar('POST', '/api/bazar/vendas/${venda['id']}/cancelar', token: coordenacao, json: {'motivo': 'erro'})).$1, 200);
+    final (_, detalhe) = await chamar('GET', '/api/bazar/caixas/${caixa['id']}', token: voluntario);
+    expect((detalhe['vendas'] as List).single['cancelada'], true);
+    final (stF, fechado) = await chamar('POST', '/api/bazar/caixas/${caixa['id']}/fechar', token: coordenacao,
+        json: {'contagem': {'5000': 1}});
+    expect((stF, fechado['fechamento']['diferencaCentavos']), (200, 0));
+  });
+
+  test('PIX do Bazar: sem chave configurada responde 409 explicando onde configurar', () async {
+    final (st, r) = await chamar('GET', '/api/bazar/pix?valor=1500', token: voluntario);
+    expect(st, 409);
+    expect(r['erro'], contains('PIX'));
+    expect((await chamar('GET', '/api/bazar/pix.png?valor=1500', token: voluntario)).$1, 409);
   });
 
   test('edições: só uma aberta', () async {

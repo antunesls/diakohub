@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#1f5f5b">
+<title>Bazar · Caixa — DiakoHub</title>
+<link rel="stylesheet" href="/estilo.css?v=5">
+<link rel="stylesheet" href="/bazar-pdv.css?v=1">
+</head>
+<body class="publico pdv">
+<main>
+  <section id="entrar" hidden>
+    <header><img src="/logo.png" alt=""></header>
+    <p class="sobretitulo">Bazar</p>
+    <h1>Entrar no caixa</h1>
+    <p class="intro">Use o usuário e a senha que a coordenação do Bazar criou para você.</p>
+    <form id="form-entrar" class="cartao" novalidate>
+      <div class="campo"><label for="usuario">Usuário</label><input type="text" id="usuario" autocomplete="username" autocapitalize="none"></div>
+      <div class="campo"><label for="senha">Senha</label><input type="password" id="senha" autocomplete="current-password"></div>
+      <p id="erro-entrar" class="erro" role="alert" hidden></p>
+      <button type="submit" class="botao" id="enviar">Entrar</button>
+    </form>
+  </section>
+
+  <section id="app" hidden>
+    <div class="pdv-topo">
+      <div>
+        <strong id="pdv-edicao">Bazar</strong>
+        <span id="pdv-quem"></span>
+      </div>
+      <div class="pdv-topo-acoes">
+        <select id="pdv-caixa" aria-label="Caixa"></select>
+        <a class="pdv-link" id="pdv-painel" href="/painel" hidden>Painel</a>
+        <button type="button" class="pdv-link" id="sair">Sair</button>
+      </div>
+    </div>
+
+    <div id="pdv-aviso" class="pdv-aviso" role="status" hidden></div>
+
+    <div id="pdv-venda">
+      <form id="pdv-busca-form" class="pdv-busca" autocomplete="off">
+        <input id="pdv-busca" type="search" enterkeyhint="go" inputmode="search" placeholder="Código (42 ou BZ-0042) ou nome" aria-label="Código ou nome do item">
+        <button type="button" id="pdv-ler" aria-label="Ler o QR da etiqueta" hidden>
+          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 8V5a1 1 0 0 1 1-1h3M16 4h3a1 1 0 0 1 1 1v3M20 16v3a1 1 0 0 1-1 1h-3M8 20H5a1 1 0 0 1-1-1v-3M7 12h10"/></svg>
+        </button>
+      </form>
+      <div id="pdv-resultados" class="pdv-resultados" hidden></div>
+      <div id="pdv-atalhos" class="pdv-atalhos" aria-label="Produtos sem etiqueta"></div>
+      <div id="pdv-carrinho" class="pdv-carrinho"></div>
+      <p id="pdv-erro" class="erro" role="alert" hidden></p>
+      <div id="pdv-feito" class="pdv-feito" role="status" hidden></div>
+
+      <div class="pdv-rodape" id="pdv-rodape">
+        <div class="pdv-total"><span id="pdv-qtd">0 itens</span><strong id="pdv-valor">R$ 0,00</strong></div>
+        <div class="pdv-formas" role="group" aria-label="Forma de pagamento">
+          <button type="button" data-forma="dinheiro" aria-pressed="true">Dinheiro</button>
+          <button type="button" data-forma="pix" aria-pressed="false">PIX</button>
+          <button type="button" data-forma="cartao" aria-pressed="false">Cartão</button>
+        </div>
+        <div id="pdv-dinheiro" class="pdv-detalhe">
+          <label for="pdv-recebido">Recebido</label>
+          <input id="pdv-recebido" inputmode="decimal" placeholder="Opcional">
+          <span>Troco</span><strong id="pdv-troco">—</strong>
+          <div class="pdv-notas" id="pdv-notas"></div>
+        </div>
+        <div id="pdv-pix" class="pdv-detalhe pdv-pix" hidden>
+          <img id="pdv-pix-qr" alt="QR do PIX com o valor da venda">
+          <div>
+            <p id="pdv-pix-texto">Mostre este QR para o cliente pagar. O valor já vem preenchido.</p>
+            <button type="button" class="botao secundario pequeno" id="pdv-pix-copiar">Copiar código PIX</button>
+          </div>
+        </div>
+        <p id="pdv-cartao" class="pdv-detalhe dica" hidden>Passe o valor na maquininha e confirme aqui depois que for aprovado.</p>
+        <button type="button" class="botao pdv-confirmar" id="pdv-confirmar" disabled>Confirmar venda</button>
+      </div>
+
+      <h2 class="pdv-sub">Últimas vendas deste caixa</h2>
+      <div id="pdv-ultimas" class="pdv-ultimas"></div>
+    </div>
+  </section>
+</main>
+
+<div id="pdv-camera" class="pdv-camera" hidden>
+  <video id="pdv-video" playsinline muted></video>
+  <div class="pdv-mira" aria-hidden="true"></div>
+  <p id="pdv-camera-msg">Aponte para o QR da etiqueta</p>
+  <button type="button" class="botao" id="pdv-camera-fechar">Pronto</button>
+</div>
+
+<script src="/primeiro-acesso.js?v=1"></script>
+<script src="/bazar-pdv.js?v=1"></script>
+</body>
+</html>

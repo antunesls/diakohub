@@ -63,9 +63,10 @@ enum Permissao {
   atasSigilosas('Ver e escrever atas sigilosas', AreaPermissao.gestao, ''),
   atasTodosMinisterios('Ver atas de todos os ministérios', AreaPermissao.gestao, 'Sem esta, a pessoa só vê as atas dos ministérios de que participa (pelo cadastro de membro ligado à conta).'),
   resumo('Resumo da semana', AreaPermissao.gestao, ''),
-  bazar('Ver o Bazar: estoque, doações e edições', AreaPermissao.gestao, 'Consulta do Bazar da igreja.'),
+  bazar('Vender no Bazar e consultar o estoque', AreaPermissao.gestao, 'PDV no celular (/bazar/pdv) e consulta do estoque, das doações e das edições.'),
   bazarGerenciar('Gerenciar o Bazar: cadastrar itens, preços, doações, baixas e inventário', AreaPermissao.gestao,
       'Inclui imprimir etiquetas e abrir ou encerrar edições.'),
+  bazarCaixa('Abrir e fechar o caixa do Bazar', AreaPermissao.gestao, 'Troco inicial, sangria, suprimento, fechamento com contagem e cancelamento de vendas.'),
   admin('Administração', AreaPermissao.administracao, 'Página /admin: configurações, backup, integrações e auditoria.'),
   usuarios('Usuários e perfis', AreaPermissao.administracao, 'Página Usuários e acessos: criar contas, dar perfis, redefinir senhas e configurar perfis (só o que a própria pessoa pode).');
 
@@ -90,7 +91,7 @@ enum Permissao {
         agendaEditar => {agendaVer},
         casaisGerenciar => {casais},
         atasSigilosas || atasTodosMinisterios => {atas},
-        bazarGerenciar => {bazar},
+        bazarGerenciar || bazarCaixa => {bazar},
         _ => const {},
       };
 
@@ -138,7 +139,7 @@ enum PerfilPadrao {
     Permissao.minhaEscala, Permissao.indisponibilidade,
     Permissao.acessosEscala, Permissao.palavras, Permissao.palavrasTodas, Permissao.atas, Permissao.atasSigilosas,
     Permissao.ministerios, Permissao.atasTodosMinisterios, Permissao.casais, Permissao.casaisGerenciar, Permissao.encontros,
-    Permissao.devocionais, Permissao.bazar, Permissao.bazarGerenciar,
+    Permissao.devocionais, Permissao.bazar, Permissao.bazarGerenciar, Permissao.bazarCaixa,
   }),
   pastor('Pastor', 'Todo o conteúdo, inclusive pedidos particulares. Sem configurações técnicas.', {
     ..._base, Permissao.motivosParticulares, Permissao.motivosEditar, Permissao.mensagens, Permissao.agendaEditar,
@@ -147,7 +148,7 @@ enum PerfilPadrao {
     Permissao.minhaEscala, Permissao.indisponibilidade,
     Permissao.palavras, Permissao.palavrasTodas, Permissao.atas, Permissao.atasSigilosas,
     Permissao.ministerios, Permissao.atasTodosMinisterios, Permissao.casais, Permissao.casaisGerenciar, Permissao.encontros,
-    Permissao.devocionais, Permissao.bazar, Permissao.bazarGerenciar,
+    Permissao.devocionais, Permissao.bazar, Permissao.bazarGerenciar, Permissao.bazarCaixa,
   }),
   secretaria('Secretaria', 'Recados, agenda, mensagens, aniversariantes e pedidos públicos.', {
     ..._base, Permissao.motivosEditar, Permissao.mensagens, Permissao.agendaEditar, Permissao.membros, Permissao.gestaoCasa, Permissao.resumo,
@@ -168,11 +169,11 @@ enum PerfilPadrao {
   gestaoCasa('Gestão da Casa', 'Cuida das pendências, compras planejadas e manutenções preventivas.', {
     Permissao.sessao, Permissao.gestaoCasa,
   }),
-  bazar('Bazar', 'Voluntário do Bazar: consulta o estoque, as doações e as edições.', {
+  bazar('Bazar', 'Voluntário do Bazar: vende no PDV pelo celular e consulta o estoque.', {
     Permissao.sessao, Permissao.bazar,
   }),
-  bazarCoordenacao('Coordenação do Bazar', 'Organiza o Bazar: edições, cadastro de itens e preços, doações, baixas, inventário e etiquetas.', {
-    Permissao.sessao, Permissao.bazar, Permissao.bazarGerenciar,
+  bazarCoordenacao('Coordenação do Bazar', 'Organiza o Bazar: edições, cadastro de itens e preços, doações, baixas, inventário, etiquetas e o caixa.', {
+    Permissao.sessao, Permissao.bazar, Permissao.bazarGerenciar, Permissao.bazarCaixa,
   }),
   liderCasais('Líder de Casais e Família', 'Cuida dos contatos e parabéns de Casais e Família; organiza encontros, inscrições, materiais e roteiros; escreve, publica e envia devocionais. Sem acesso às fichas completas.', {
     Permissao.sessao, Permissao.casais, Permissao.casaisGerenciar, Permissao.encontros, Permissao.devocionais,
@@ -286,6 +287,8 @@ class Perfil {
       return '/recepcao';
     }
     if (uteis.length == 1 && uteis.single == Permissao.minhaEscala) return '/minha-escala';
+    // Voluntário do Bazar (só vender, talvez com a própria escala): direto para o PDV.
+    if (uteis.contains(Permissao.bazar) && uteis.difference({Permissao.bazar, Permissao.minhaEscala}).isEmpty) return '/bazar/pdv';
     return '/painel';
   }
 
@@ -325,7 +328,12 @@ Permissao permissaoDaRota(String metodo, String caminho) {
   // Certificado de batismo (geração do PDF e as imagens de assinatura/carimbo salvas).
   if (comeca('api/certificado')) return Permissao.membros;
   if (comeca('api/casa')) return Permissao.gestaoCasa;
-  if (comeca('api/bazar')) return leitura ? Permissao.bazar : Permissao.bazarGerenciar;
+  if (comeca('api/bazar')) {
+    // Vender é do voluntário; caixa (abrir, sangria, fechar) e cancelar venda, de quem cuida do caixa.
+    if (leitura || caminho == 'api/bazar/vendas') return Permissao.bazar;
+    if (comeca('api/bazar/caixas') || (comeca('api/bazar/vendas') && caminho.endsWith('/cancelar'))) return Permissao.bazarCaixa;
+    return Permissao.bazarGerenciar;
+  }
   // Atas sigilosas: cada handler confere atasSigilosas antes de mostrar ou alterar.
   if (comeca('api/atas')) return Permissao.atas;
   // A lista de ministérios (nomes) serve a todo mundo que escolhe um (atas, membros); quem

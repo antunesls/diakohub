@@ -9,7 +9,7 @@
 <link rel="stylesheet" href="/casais.css?v=8">
 <link rel="stylesheet" href="/repertorio.css?v=1">
 <link rel="stylesheet" href="/musicas-culto.css?v=1">
-<link rel="stylesheet" href="/bazar.css?v=1">
+<link rel="stylesheet" href="/bazar.css?v=2">
 <style>
   .topo {
     display: flex; flex-wrap: wrap; align-items: center; gap: 16px;
@@ -904,6 +904,23 @@
       </table></div>
     </section>
 
+    <section data-painel="bazarCaixa" hidden>
+      <div class="bz-topo">
+        <div><h1>Caixa do Bazar</h1><p class="dica" id="bz-caixa-sub"></p></div>
+        <div class="acoes-lista">
+          <a class="botao secundario pequeno" href="/bazar/pdv" target="_blank" rel="noopener">Abrir o PDV</a>
+          <button type="button" class="botao pequeno" id="bz-abrir-caixa">+ Abrir caixa</button>
+        </div>
+      </div>
+      <p id="bz-caixa-resultado" role="status"></p>
+      <div class="bz-edicoes" id="bz-caixas-abertos"></div>
+      <h2>Caixas fechados</h2>
+      <div class="bz-rolagem"><table class="bz-tabela">
+        <thead><tr><th>Caixa</th><th>Aberto</th><th>Fechado</th><th class="dir">Vendido</th><th class="dir">Dinheiro contado</th><th>Conferência</th><th></th></tr></thead>
+        <tbody id="bz-caixas-fechados"></tbody>
+      </table></div>
+    </section>
+
     <section data-painel="bazarDoacoes" hidden>
       <div class="bz-topo">
         <div><h1>Doações do Bazar</h1><p class="dica">Quem doou e o que chegou. Os itens cadastrados a partir da doação ficam ligados a ela.</p></div>
@@ -1638,7 +1655,7 @@
 <script src="/comum.js?v=7"></script>
 <script src="/primeiro-acesso.js?v=1"></script>
 <script src="/form-visitante.js?v=2"></script>
-<script src="/menu-lateral.js?v=12"></script>
+<script src="/menu-lateral.js?v=13"></script>
 <script src="/gestao-casa.js?v=1"></script>
 <script src="/atas.js?v=2"></script>
 <script src="/encontros.js?v=7"></script>
@@ -1662,6 +1679,6 @@
 <script src="/horarios-escalas.js?v=2"></script>
 <script src="/aviso-whatsapp.js?v=4"></script>
 <script src="/escalas.js?v=21"></script>
-<script src="/bazar.js?v=1"></script>
+<script src="/bazar.js?v=2"></script>
 </body>
 </html>

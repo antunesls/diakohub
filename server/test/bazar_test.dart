@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:diako_server/bazar.dart';
 import 'package:diako_server/bazar_pdf.dart';
+import 'package:diako_server/pagina_inicial.dart';
 import 'package:diako_server/store.dart';
 import 'package:test/test.dart';
 
@@ -119,6 +120,111 @@ void main() {
         {'id': 'a', 'numero': 1, 'codigo': 'BZ-0001', 'tipo': 'unico', 'precoCentavos': 12.5, 'quantidade': 1, 'movimentos': []}),
         throwsFormatException);
     Bazar.validarBackup(Bazar.colDoacoes, {'id': 'a', 'doador': 'X', 'data': '2026-11-22'});
+  });
+
+  group('caixa e vendas', () {
+    late Map<String, dynamic> caixa;
+    setUp(() async {
+      await bazar.criarEdicao({'nome': 'Natal', 'inicio': '2026-12-05', 'estado': 'aberta'}, por: 'x');
+      caixa = await bazar.abrirCaixa({'nome': 'Caixa 1', 'trocoCentavos': 15000}, por: 'Marta');
+    });
+
+    test('caixa só abre com edição aberta e o mesmo nome não abre duas vezes', () async {
+      expect(() => bazar.abrirCaixa({'nome': 'Caixa 1'}, por: 'x'), throwsStateError);
+      final outro = await bazar.abrirCaixa({'nome': 'Caixa 2'}, por: 'x');
+      expect(outro['trocoCentavos'], 0);
+    });
+
+    test('venda baixa o estoque com o preço do cadastro e calcula o troco', () async {
+      final casaco = await peca();
+      final bolo = await produto(quantidade: 5);
+      final venda = await bazar.vender({'caixaId': caixa['id'], 'forma': 'dinheiro', 'recebidoCentavos': 5000, 'totalEsperado': 4100,
+        'itens': [{'itemId': casaco['id']}, {'itemId': bolo['id'], 'quantidade': 2}]}, por: 'Rute');
+      expect(venda['totalCentavos'], 2500 + 1600);
+      expect(venda['trocoCentavos'], 900);
+      expect(venda['numero'], 1);
+      expect(bazar.item(casaco['id'])['situacao'], 'vendido');
+      expect(bazar.item(bolo['id'])['quantidade'], 3);
+      expect((bazar.item(bolo['id'])['movimentos'] as List).last, containsPair('vendaId', venda['id']));
+    });
+
+    test('peça única não é vendida duas vezes, nem por dois celulares ao mesmo tempo', () async {
+      final casaco = await peca();
+      final pedido = {'caixaId': caixa['id'], 'forma': 'pix', 'itens': [{'itemId': casaco['id']}]};
+      final resultados = await Future.wait([
+        bazar.vender(pedido, por: 'Rute').then((_) => 'ok', onError: (Object e) => 'erro'),
+        bazar.vender(pedido, por: 'Ana').then((_) => 'ok', onError: (Object e) => 'erro'),
+      ]);
+      expect(resultados..sort(), ['erro', 'ok']);
+    });
+
+    test('preço mudou entre a tela e a confirmação: recusa', () async {
+      final casaco = await peca();
+      expect(() => bazar.vender({'caixaId': caixa['id'], 'forma': 'pix', 'totalEsperado': 2000,
+        'itens': [{'itemId': casaco['id']}]}, por: 'x'), throwsStateError);
+      expect(bazar.item(casaco['id'])['quantidade'], 1);
+    });
+
+    test('dinheiro recebido menor que o total é recusado', () async {
+      final casaco = await peca();
+      expect(() => bazar.vender({'caixaId': caixa['id'], 'forma': 'dinheiro', 'recebidoCentavos': 2000,
+        'itens': [{'itemId': casaco['id']}]}, por: 'x'), throwsFormatException);
+    });
+
+    test('cancelar devolve ao estoque e sai do total do caixa', () async {
+      final casaco = await peca();
+      final venda = await bazar.vender({'caixaId': caixa['id'], 'forma': 'cartao', 'itens': [{'itemId': casaco['id']}]}, por: 'x');
+      expect(() => bazar.cancelarVenda(venda['id'], {}, por: 'Marta'), throwsFormatException);
+      await bazar.cancelarVenda(venda['id'], {'motivo': 'Cliente desistiu'}, por: 'Marta');
+      expect(bazar.item(casaco['id'])['situacao'], 'disponivel');
+      final resumo = bazar.resumoCaixa(bazar.caixa(caixa['id']));
+      expect(resumo['totalCentavos'], 0);
+      expect(resumo['canceladas'], 1);
+      expect(() => bazar.cancelarVenda(venda['id'], {'motivo': 'de novo'}, por: 'Marta'), throwsStateError);
+    });
+
+    test('fechamento: esperado = troco + dinheiro + suprimento - sangria, diferença registrada', () async {
+      final bolo = await produto(quantidade: 50);
+      await bazar.vender({'caixaId': caixa['id'], 'forma': 'dinheiro', 'itens': [{'itemId': bolo['id'], 'quantidade': 10}]}, por: 'x');
+      await bazar.vender({'caixaId': caixa['id'], 'forma': 'pix', 'itens': [{'itemId': bolo['id'], 'quantidade': 5}]}, por: 'x');
+      await bazar.movimentarCaixa(caixa['id'], {'tipo': 'sangria', 'valorCentavos': 10000, 'observacao': 'cofre'}, por: 'Marta');
+      await bazar.movimentarCaixa(caixa['id'], {'tipo': 'suprimento', 'valorCentavos': 2000}, por: 'Marta');
+      expect(() => bazar.movimentarCaixa(caixa['id'], {'tipo': 'sangria', 'valorCentavos': 999999}, por: 'x'), throwsStateError);
+      // 150,00 + 80,00 + 20,00 - 100,00 = 150,00 esperados; contamos 147,50.
+      final fechado = await bazar.fecharCaixa(caixa['id'], {'contagem': {'10000': 1, '2000': 2, '500': 1, '200': 1, '50': 1}}, por: 'Marta');
+      final f = fechado['fechamento'];
+      expect(f['esperadoCentavos'], 15000);
+      expect(f['contadoCentavos'], 14750);
+      expect(f['diferencaCentavos'], -250);
+      expect(f['resumo']['porForma'], {'dinheiro': 8000, 'pix': 4000, 'cartao': 0});
+      expect(() => bazar.vender({'caixaId': caixa['id'], 'forma': 'pix', 'itens': [{'itemId': bolo['id']}]}, por: 'x'),
+          throwsStateError);
+      expect(() => bazar.fecharCaixa(caixa['id'], {'contagem': {}}, por: 'x'), throwsStateError);
+    });
+
+    test('contagem com cédula que não existe é recusada', () {
+      expect(() => bazar.fecharCaixa(caixa['id'], {'contagem': {'300': 1}}, por: 'x'), throwsFormatException);
+    });
+
+    test('PDV recebe só itens disponíveis e campos enxutos', () async {
+      final casaco = await peca();
+      await bazar.baixa((await peca(nome: 'Rasgado'))['id'], {'motivo': 'descarte'}, por: 'x');
+      final dados = bazar.pdv(caixaId: caixa['id']);
+      expect((dados['itens'] as List).map((i) => i['id']), [casaco['id']]);
+      expect((dados['itens'] as List).single.containsKey('movimentos'), isFalse);
+      expect((dados['caixas'] as List).single['nome'], 'Caixa 1');
+    });
+  });
+
+  test('PIX com valor: campo 54 no lugar certo e CRC válido; sem valor continua igual', () {
+    final semValor = payloadPix(chave: 'igreja@exemplo.com', nome: 'Igreja', cidade: 'Sao Paulo');
+    expect(semValor, isNot(contains('5405')));
+    final comValor = payloadPix(chave: 'igreja@exemplo.com', nome: 'Igreja', cidade: 'Sao Paulo', valorCentavos: 4150, txid: 'BAZAR');
+    expect(comValor, contains('5303986540541.505802BR'));
+    expect(comValor, contains('62090505BAZAR'));
+    expect(comValor.substring(comValor.length - 4), crc16Pix(comValor.substring(0, comValor.length - 4)));
+    expect(payloadPix(chave: 'k', nome: 'n', cidade: 'c', valorCentavos: 5), contains('54040.05'));
+    expect(() => payloadPix(chave: 'k', nome: 'n', cidade: 'c', valorCentavos: 0), throwsArgumentError);
   });
 
   test('reais formata em pt-BR', () {

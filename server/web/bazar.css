@@ -35,12 +35,20 @@
 .bz-pill.alerta { background: #f9e3e1; color: var(--perigo); }
 .bz-pill.primaria { background: var(--primaria-suave); color: var(--primaria); }
 .bz-vazio { color: var(--suave); padding: 18px 4px; }
+#bz-caixas-abertos { margin-bottom: 24px; }
 .bz-edicoes { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 14px; }
 .bz-edicao { background: var(--superficie); border: 1px solid var(--linha); border-radius: var(--raio); padding: 16px; display: flex; flex-direction: column; gap: 6px; }
 .bz-edicao.aberta { border-color: var(--primaria); box-shadow: 0 0 0 2px var(--primaria-suave); }
 .bz-edicao h3 { margin: 0; font-size: 19px; }
 .bz-edicao p { margin: 0; }
 .bz-edicao .bz-acoes { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+.bz-resumo-caixa { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 16px; margin: 6px 0; font-size: 14px; }
+.bz-resumo-caixa dt { color: var(--suave); }
+.bz-resumo-caixa dd { margin: 0; text-align: right; font-variant-numeric: tabular-nums; }
+.bz-cedulas { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 8px; margin: 10px 0; }
+.bz-cedula { display: flex; align-items: center; gap: 8px; margin: 0; border: 1px solid var(--linha); border-radius: 10px; padding: 6px 8px; font-weight: 600; }
+.bz-cedula span { flex: 1; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.bz-cedula input { width: 64px; padding: 6px 8px; text-align: right; }
 .bz-historico { display: flex; flex-direction: column; }
 .bz-historico div { display: grid; grid-template-columns: 130px minmax(0, 1fr) 60px; gap: 10px; padding: 8px 0; border-bottom: 1px solid var(--linha); font-size: 14px; }
 .bz-historico time { color: var(--suave); font-variant-numeric: tabular-nums; }

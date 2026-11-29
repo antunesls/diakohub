@@ -29,7 +29,9 @@ const MENU_GRUPOS = [
     { id: 'resumo', titulo: 'Resumo da semana', permissao: 'resumo' },
   ] },
   { nome: 'Bazar', itens: [
+    { id: 'bazarPdv', titulo: 'Vender (celular)', permissao: 'bazar', href: '/bazar/pdv' },
     { id: 'bazar', titulo: 'Estoque', permissao: 'bazar' },
+    { id: 'bazarCaixa', titulo: 'Caixa', permissao: 'bazarCaixa' },
     { id: 'bazarDoacoes', titulo: 'Doações', permissao: 'bazar' },
     { id: 'bazarEdicoes', titulo: 'Edições', permissao: 'bazar' },
     { id: 'bazarEtiquetas', titulo: 'Etiquetas', permissao: 'bazar' },
