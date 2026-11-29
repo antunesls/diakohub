@@ -358,6 +358,7 @@
   #avisar-elaboracao { margin: 0 0 12px; padding: 10px 12px; border-radius: 12px; background: #fbefe2; color: #6b3d00; font-size: 14px; }
   .escala-grade .culto { padding: 12px 16px; min-width: 170px; }
   .escala-grade .culto .sub { font-size: 13px; color: var(--suave); }
+  .escala-grade .culto .obs-culto { margin-top: 6px; max-width: 230px; padding: 4px 8px; border-radius: 8px; background: var(--primaria-suave); color: var(--primaria-escura); font-size: 12.5px; white-space: pre-line; overflow-wrap: anywhere; }
   .escala-grade .culto .ceia { display: inline-block; margin-top: 4px; padding: 1px 8px; border-radius: 10px; background: var(--primaria-suave); color: var(--primaria-escura); font-size: 12px; font-weight: 600; }
   .escala-celula { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; width: 100%; padding: 0; border: 0; background: transparent; text-align: left; font: inherit; color: inherit; }
   button.escala-celula { cursor: pointer; border-radius: 12px; }
@@ -1172,6 +1173,20 @@
   <div class="dialogo-acoes"><button type="button" class="botao secundario" id="escala-formato-fechar">Voltar</button></div>
 </dialog>
 
+<dialog id="dlg-observacao" aria-labelledby="titulo-observacao">
+  <form method="dialog">
+    <p class="sobretitulo" id="observacao-escala"></p>
+    <h2 id="titulo-observacao" style="font-size:22px;margin:0 0 6px"></h2>
+    <p class="dica">Aparece para quem está nesta escala: na Minha Escala, no aviso do WhatsApp, no PDF e no link do convidado. Deixe em branco para apagar.</p>
+    <div class="campo"><label for="observacao-texto">Observação</label><textarea id="observacao-texto" maxlength="500" rows="4" placeholder="Ex.: Ensaio no sábado às 17h. Chegar às 18h30."></textarea></div>
+    <p class="erro" id="erro-observacao" hidden></p>
+    <div class="dialogo-acoes">
+      <button class="botao secundario" value="cancelar" formnovalidate>Cancelar</button>
+      <button class="botao" value="salvar">Salvar</button>
+    </div>
+  </form>
+</dialog>
+
 <dialog id="dlg-avisar-grupo" aria-labelledby="titulo-avisar-grupo">
   <h2 id="titulo-avisar-grupo">Avisar o grupo</h2>
   <p class="dica">Revise e envie. O WhatsApp abre com o texto e você escolhe o grupo; o site não manda mensagens sozinho. A mensagem leva o link da Minha Escala, onde cada um ouve as músicas.</p>
@@ -1600,7 +1615,7 @@
 <script src="/palavras-ensaio-tela.js?v=1"></script>
 <script src="/escala-impressao.js?v=3"></script>
 <script src="/horarios-escalas.js?v=2"></script>
-<script src="/aviso-whatsapp.js?v=4"></script>
-<script src="/escalas.js?v=22"></script>
+<script src="/aviso-whatsapp.js?v=5"></script>
+<script src="/escalas.js?v=23"></script>
 </body>
 </html>

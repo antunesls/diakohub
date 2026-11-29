@@ -7,7 +7,7 @@
 <meta name="robots" content="noindex">
 <title>Sua escala</title>
 <link rel="stylesheet" href="/estilo.css?v=5">
-<link rel="stylesheet" href="/ensaio-player.css?v=1">
+<link rel="stylesheet" href="/ensaio-player.css?v=2">
 <style>
   /* Página do convidado (link temporário): os cultos dele, a equipe e as músicas. Mesmo visual da Minha Escala. */
   .cabeca-me { margin-bottom: 16px; text-align: left; }
@@ -31,6 +31,11 @@
   .equipe dd { margin: 0; font-weight: 600; overflow-wrap: anywhere; }
   .equipe .voce { text-decoration: underline; text-underline-offset: 3px; }
   .destaque .equipe dt { color: rgb(255 255 255 / .75); }
+  .obs-escala { padding: 10px 12px; border-radius: 14px; background: var(--primaria-suave); color: var(--primaria-escura); font-size: 14.5px; white-space: pre-line; overflow-wrap: anywhere; }
+  .obs-escala strong { display: block; font-size: 12px; letter-spacing: .08em; text-transform: uppercase; }
+  .destaque .obs-escala { background: rgb(255 255 255 / .14); color: #fff; }
+  .musicas .obs-musica { display: block; margin-top: 2px; font-size: 13px; color: var(--primaria-escura); white-space: pre-line; }
+  .destaque .musicas .obs-musica { color: #fff; }
   .musicas { margin: 0; padding: 0; list-style: none; display: grid; gap: 8px; counter-reset: m; }
   .musicas li { display: flex; gap: 10px; align-items: baseline; counter-increment: m; }
   .musicas li::before { content: counter(m); width: 20px; height: 20px; flex: none; border-radius: 50%; display: grid; place-items: center; font-size: 11.5px; font-weight: 700; background: var(--neutro); color: var(--suave); }
@@ -64,7 +69,7 @@
     <p class="dica" style="text-align:center;margin-top:18px" id="validade"></p>
   </section>
 </main>
-<script src="/ensaio-player.js?v=1"></script>
+<script src="/ensaio-player.js?v=2"></script>
 <script>
   const $ = (id) => document.getElementById(id);
   // O token vem no # (não vai para o servidor nem para o histórico de quem compartilha a URL).
@@ -119,7 +124,8 @@
     return criar('div', {},
       criar('h2', { className: 'secao-titulo', textContent: 'Músicas' }),
       criar('ol', { className: 'musicas' }, c.musicas.map((m) => criar('li', {},
-        criar('span', { className: 't' }, m.titulo, detalheMusica(m) ? criar('small', { textContent: detalheMusica(m) }) : null),
+        criar('span', { className: 't' }, m.titulo, detalheMusica(m) ? criar('small', { textContent: detalheMusica(m) }) : null,
+          m.observacoes ? criar('span', { className: 'obs-musica', textContent: '📝 ' + m.observacoes }) : null),
         m.youtube ? criar('a', { href: m.youtube, target: '_blank', rel: 'noopener noreferrer', textContent: 'Ouvir ↗' }) : null))));
   }
 
@@ -131,6 +137,8 @@
         c.funcoes.map((f) => criar('span', { className: 'chip', textContent: nomeFuncao(f) })),
         c.nome && c.nome !== 'Culto' ? criar('span', { className: 'chip', textContent: c.nome }) : null,
         c.ceia ? criar('span', { className: 'chip ceia', textContent: 'Santa Ceia' }) : null),
+      (c.observacoes || []).map((o) => criar('div', { className: 'obs-escala' },
+        criar('strong', { textContent: c.observacoes.length > 1 ? '📝 ' + o.titulo : '📝 Observação' }), o.texto)),
       c.equipes.map((e) => equipe(e, c.equipes.length > 1)),
       musicas(c),
       EnsaioPlayer.botaoEnsaio(`${dataLonga(c)} · ${c.horaTexto}`, c.musicas, destaque ? 'botao claro ensaiar' : 'botao ensaiar'));

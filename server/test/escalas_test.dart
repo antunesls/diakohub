@@ -922,6 +922,54 @@ void main() {
       expect([for (final e in trilha) e['acao']], containsAll(['semana-liberada', 'semana-em-elaboracao']));
     });
 
+    test('observação da escala e observação da música chegam à Minha Escala e ao convidado', () async {
+      await chamar('PUT', '/api/admin/configuracoes', token: admin, json: {'siteCultos': 'Domingo — 19h'});
+      await chamar('POST', '/api/escalas/gerar', token: admin, json: {'mes': '2026-11'});
+      await liberarMes('2026-11');
+      final bruno = await membro('Bruno Reis', ministerios: ['Louvor']);
+      final (stMus, mus) = await chamar('POST', '/api/repertorio', token: admin,
+          json: {'titulo': 'Abertura', 'cantor': 'Cantor', 'tomDiakonia': 'G', 'observacoes': 'Intro só teclado; bateria entra no refrão'});
+      expect(stMus, 201);
+      final d01 = culto(await mes('2026-11'), '2026-11-01')['id'];
+      await chamar('PUT', '/api/escalas/$d01', token: admin, json: {'tipo': 'louvor', 'funcao': 'Violão', 'membros': [bruno]});
+      await chamar('PUT', '/api/escalas/$d01', token: admin, json: {'musicas': [{'repertorioId': mus['id'], 'tom': 'G'}]});
+
+      // Só quem monta aquela escala escreve a observação; até 500 letras.
+      final comissao = await criarUsuario('comissao', Perfil.comissaoLouvor);
+      expect((await chamar('PUT', '/api/escalas/$d01', token: comissao, json: {'tipo': 'pastoral', 'observacao': 'x'})).$1, 403);
+      expect((await chamar('PUT', '/api/escalas/$d01', token: comissao, json: {'tipo': 'louvor', 'observacao': 'x' * 501})).$1, 400);
+      final (stObs, c01) = await chamar('PUT', '/api/escalas/$d01', token: comissao,
+          json: {'tipo': 'louvor', 'observacao': ' Ensaio sábado 17h '});
+      expect(stObs, 200);
+      expect(c01['observacoes'], {'louvor': 'Ensaio sábado 17h'});
+      await chamar('PUT', '/api/escalas/$d01', token: admin, json: {'tipo': 'pastoral', 'observacao': 'Recado só da pastoral'});
+      // A comissão do louvor vê a pastoral (perfil padrão); a observação da pastoral vem junto, a da recepção não existiria.
+      expect(culto(await mes('2026-11', token: comissao), '2026-11-01')['observacoes'], containsPair('louvor', 'Ensaio sábado 17h'));
+
+      // Minha Escala: só a observação das escalas em que a pessoa está e a da música para a banda.
+      final tok = await criarUsuario('bruno.reis', Perfil.integrante);
+      final usuarioId = ((await chamar('GET', '/api/acessos-escala', token: admin)).$2['usuarios'] as List).firstWhere((u) => u['login'] == 'bruno.reis')['id'];
+      await chamar('POST', '/api/acessos-escala/vincular', token: admin, json: {'usuarioId': usuarioId, 'membroId': bruno});
+      final c = ((await chamar('GET', '/api/minha-escala', token: tok)).$2 as Map)['cultos'].single as Map;
+      expect(c['observacoes'], [{'tipo': 'louvor', 'titulo': 'Escala do louvor', 'texto': 'Ensaio sábado 17h'}]);
+      expect(c['musicas'].single['observacoes'], 'Intro só teclado; bateria entra no refrão');
+
+      // Apagar: texto vazio tira a observação; a auditoria registra.
+      await chamar('PUT', '/api/escalas/$d01', token: comissao, json: {'tipo': 'louvor', 'observacao': ''});
+      expect(culto(await mes('2026-11'), '2026-11-01')['observacoes'], {'pastoral': 'Recado só da pastoral'});
+      final trilha = (await chamar('GET', '/api/auditoria?tipo=escala', token: admin)).$2 as List;
+      expect([for (final e in trilha) e['acao']].where((a) => a == 'observacao-alterada').length, 3);
+
+      // Convidado: vê a observação da escala dele e a da música.
+      await chamar('PUT', '/api/escalas/$d01', token: comissao, json: {'tipo': 'louvor', 'observacao': 'Chegar 18h30'});
+      final conv = (await chamar('POST', '/api/convidados', token: comissao, json: {'nome': 'Marcos Lima'})).$2['id'];
+      await chamar('PUT', '/api/escalas/$d01', token: comissao, json: {'tipo': 'louvor', 'funcao': 'Baixo', 'membros': [conv]});
+      final link = (await chamar('POST', '/api/convidados/$conv/link', token: comissao)).$2['link'] as String;
+      final pub = (await chamar('POST', '/api/public/convidado', json: {'token': link.split('#').last})).$2 as Map;
+      expect(pub['cultos'].single['observacoes'].single['texto'], 'Chegar 18h30');
+      expect(pub['cultos'].single['musicas'].single['observacoes'], 'Intro só teclado; bateria entra no refrão');
+    });
+
     test('convidado pelo nome livre: entra na escala e abre o link temporário só com os cultos dele', () async {
       await chamar('PUT', '/api/admin/configuracoes', token: admin, json: {'siteCultos': 'Domingo — 19h'});
       await chamar('POST', '/api/escalas/gerar', token: admin, json: {'mes': '2026-11'});

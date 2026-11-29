@@ -32,6 +32,7 @@ class CultoEscalaPdf {
     required this.ceia,
     required this.funcoes,
     required this.musicas,
+    this.observacao = '',
   });
   final String rotulo;
   final String hora;
@@ -39,6 +40,9 @@ class CultoEscalaPdf {
   final bool ceia;
   final List<FuncaoEscalaPdf> funcoes;
   final List<MusicaEscalaPdf> musicas;
+
+  /// Observação da escala para este culto ("Ensaio sábado 17h"); vazia omite.
+  final String observacao;
 }
 
 // Cores do site (estilo.css): o impresso mantém a identidade da igreja.
@@ -118,6 +122,7 @@ Future<Uint8List> gerarEscalaPdf({
         musicas: [
           for (final m in c.musicas) MusicaEscalaPdf(textoLatin1(m.titulo), textoLatin1(m.tom), textoLatin1(m.primeiraNota)),
         ],
+        observacao: textoLatin1(c.observacao),
       ),
   ];
 
@@ -233,6 +238,11 @@ pw.Widget _celulaCulto(CultoEscalaPdf c, {required bool alternada}) {
       pw.Text('${c.rotulo} · ${c.hora}',
           style: pw.TextStyle(fontSize: 9.5, fontWeight: pw.FontWeight.bold, color: _verdeEscuro)),
       if (detalhe.isNotEmpty) pw.Text(detalhe, style: pw.TextStyle(fontSize: 8, color: _cinza)),
+      if (c.observacao.isNotEmpty)
+        pw.Padding(
+          padding: const pw.EdgeInsets.only(top: 3),
+          child: pw.Text('Obs.: ${c.observacao}', style: pw.TextStyle(fontSize: 7.5, fontStyle: pw.FontStyle.italic, color: _verde)),
+        ),
     ]),
   );
 }
@@ -304,6 +314,13 @@ pw.Widget _cartao(CultoEscalaPdf c, {required bool comMusicas}) {
                 ),
               ]),
           ],
+        ),
+      if (c.observacao.isNotEmpty)
+        pw.Container(
+          margin: const pw.EdgeInsets.only(top: 8),
+          padding: const pw.EdgeInsets.symmetric(vertical: 5, horizontal: 8),
+          color: _linhaAlternada,
+          child: pw.Text('Obs.: ${c.observacao}', style: pw.TextStyle(fontSize: 9.5, fontStyle: pw.FontStyle.italic, color: _verdeEscuro)),
         ),
       if (comMusicas && c.musicas.isNotEmpty)
         pw.Padding(

@@ -160,6 +160,24 @@ void main() {
     ].join('\n'));
   });
 
+  test('observação por escala: grava, valida, some da escala que a conta não vê e entra no WhatsApp', () {
+    final c = CultoEscala.fromJson({
+      'id': '1', 'data': '2026-11-01', 'hora': '19:00',
+      'louvor': {'Ministro': ['a']},
+      'observacoes': {'louvor': ' Ensaio sábado 17h\nChegar 18h30 ', 'pastoral': '  '},
+    });
+    expect(c.observacoes, {TipoEscala.louvor: 'Ensaio sábado 17h\nChegar 18h30'});
+    expect(c.toJson()['observacoes'], {'louvor': 'Ensaio sábado 17h\nChegar 18h30'});
+    expect(c.soComEscalas({TipoEscala.pastoral}).observacoes, isEmpty);
+    expect(c.copiar(observacoes: {TipoEscala.louvor: ''}).observacoes, isEmpty);
+    expect(() => CultoEscala.fromJson({'id': '1', 'data': '2026-11-01', 'hora': '19:00', 'observacoes': {'louvor': 'x' * 501}}),
+        throwsFormatException);
+    expect(() => CultoEscala.fromJson({'id': '1', 'data': '2026-11-01', 'hora': '19:00', 'observacoes': {'banda': 'x'}}),
+        throwsFormatException);
+    expect(textoEscalaWhatsapp([c], TipoEscala.louvor, 11, nomeDe),
+        contains('> *Ministro:* Ana\n> 📝 Ensaio sábado 17h\n> Chegar 18h30\n'));
+  });
+
   test('nomes curtos: primeiro nome, título junto e inicial do sobrenome quando repete', () {
     expect(nomesCurtosEscala({'1': 'Ana Maria Souza', '2': 'Ana Lima', '3': 'Bruno Reis', '4': 'Pr. João Silva', '5': 'Ana'}),
         {'1': 'Ana S.', '2': 'Ana L.', '3': 'Bruno', '4': 'Pr. João', '5': 'Ana'});

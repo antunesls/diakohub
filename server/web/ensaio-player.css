@@ -64,3 +64,5 @@ dialog.ensaio::backdrop { background: rgb(0 0 0 / .7); }
 .ens-pausa p { margin: 0; color: rgb(255 255 255 / .75); }
 .ens-pausa strong { font-size: 22px; }
 .ens-seg { font-family: var(--fonte-titulo); font-size: 72px; font-weight: 600; line-height: 1; color: var(--ens-ouro); font-variant-numeric: tabular-nums; }
+.ens-obs { margin: 0; padding: 8px 12px; border-radius: 10px; background: #1f1f1d; border: 1px solid #333; color: rgb(255 255 255 / .85); font-size: 14px; white-space: pre-line; overflow-wrap: anywhere; }
+.ens-obs[hidden] { display: none; }

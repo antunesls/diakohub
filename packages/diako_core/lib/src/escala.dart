@@ -69,7 +69,9 @@ class CultoEscala {
     Map<TipoEscala, Map<String, List<String>>>? escalas,
     Map<TipoEscala, bool>? participacao,
     List<Musica>? musicas,
-  })  : _escalas = {
+    Map<TipoEscala, String>? observacoes,
+  })  : observacoes = {for (final e in (observacoes ?? const <TipoEscala, String>{}).entries) if (e.value.trim().isNotEmpty) e.key: e.value.trim()},
+        _escalas = {
           for (final t in TipoEscala.values)
             t: switch (t) {
               TipoEscala.pastoral => pastoral ?? escalas?[t] ?? {},
@@ -100,6 +102,12 @@ class CultoEscala {
   final Map<TipoEscala, bool> _participa;
   final List<Musica> musicas;
 
+  /// Observação de cada escala para quem serve nela ("Ensaio sábado 17h"). Só as não vazias.
+  final Map<TipoEscala, String> observacoes;
+
+  /// Tamanho máximo de uma observação.
+  static const maximoObservacao = 500;
+
   Map<String, List<String>> get pastoral => da(TipoEscala.pastoral);
   Map<String, List<String>> get louvor => da(TipoEscala.louvor);
   bool get escalaPastoral => participa(TipoEscala.pastoral);
@@ -114,8 +122,10 @@ class CultoEscala {
 
   /// Cópia sem as pessoas das escalas fora de [visiveis]: quem não pode ver uma escala não
   /// recebe nem os nomes nem os avisos ("Também na porta") que viriam dela.
-  CultoEscala soComEscalas(Set<TipoEscala> visiveis) =>
-      copiar(escalas: {for (final t in TipoEscala.values) if (!visiveis.contains(t)) t: const {}});
+  CultoEscala soComEscalas(Set<TipoEscala> visiveis) => copiar(
+        escalas: {for (final t in TipoEscala.values) if (!visiveis.contains(t)) t: const {}},
+        observacoes: {for (final t in TipoEscala.values) if (!visiveis.contains(t)) t: ''},
+      );
 
   /// Funções deste culto: a Santa Ceia só aparece no culto de ceia.
   List<String> funcoes(TipoEscala tipo) => [
@@ -145,6 +155,8 @@ class CultoEscala {
     Map<TipoEscala, Map<String, List<String>>>? escalas,
     Map<TipoEscala, bool>? participacao,
     List<Musica>? musicas,
+    /// Só as escalas que mudam; '' apaga a observação daquela escala.
+    Map<TipoEscala, String>? observacoes,
   }) =>
       CultoEscala(
         id: id,
@@ -156,6 +168,7 @@ class CultoEscala {
         escalas: {..._escalas, ...?escalas},
         participacao: {..._participa, ...?participacao},
         musicas: musicas ?? this.musicas,
+        observacoes: {...this.observacoes, ...?observacoes},
       );
 
   Map<String, dynamic> toJson() => {
@@ -169,6 +182,7 @@ class CultoEscala {
         for (final t in TipoEscala.values)
           t.name: {for (final e in da(t).entries) if (e.value.isNotEmpty) e.key: e.value},
         if (musicas.isNotEmpty) 'musicas': [for (final m in musicas) m.toJson()],
+        if (observacoes.isNotEmpty) 'observacoes': {for (final e in observacoes.entries) e.key.name: e.value},
       };
 
   /// Valida tudo: data, hora, funções conhecidas, ids e músicas.
@@ -193,7 +207,23 @@ class CultoEscala {
       participacao: {for (final t in TipoEscala.values) t: j[t.campoParticipa] != false},
       escalas: {for (final t in TipoEscala.values) t: lerFuncoes(t, j[t.name])},
       musicas: [for (final m in (j['musicas'] as List? ?? const [])) Musica.fromJson(Map<String, dynamic>.from(m as Map))],
+      observacoes: lerObservacoes(j['observacoes']),
     );
+  }
+
+  /// {escala: texto}: só escalas conhecidas e textos até [maximoObservacao] letras.
+  static Map<TipoEscala, String> lerObservacoes(Object? valor) {
+    if (valor == null) return {};
+    if (valor is! Map) throw const FormatException('Observações inválidas.');
+    final r = <TipoEscala, String>{};
+    for (final e in valor.entries) {
+      final tipo = TipoEscala.porNome(e.key);
+      if (tipo == null || e.value is! String) throw const FormatException('Observações inválidas.');
+      final texto = (e.value as String).trim();
+      if (texto.length > maximoObservacao) throw const FormatException('Observação longa demais (até 500 letras).');
+      if (texto.isNotEmpty) r[tipo] = texto;
+    }
+    return r;
   }
 
   /// {função: [ids]} só com funções conhecidas da escala, sem ids repetidos.
@@ -471,6 +501,12 @@ const funcaoPrincipal = {
 /// Linha que separa os cultos (e o link do fim) no texto do WhatsApp.
 const separadorWhatsapp = '────────────';
 
+/// Observação da escala dentro do cartão do culto: cada linha com "> ", a primeira com 📝.
+List<String> linhasObservacaoWhatsapp(String observacao) => [
+      for (final (i, l) in observacao.split('\n').map((l) => l.trim()).where((l) => l.isNotEmpty).indexed)
+        '> ${i == 0 ? '📝 ' : ''}$l',
+    ];
+
 /// Texto da escala do mês para o grupo do WhatsApp (o envio é feito pela pessoa). Resumo de uma
 /// linha por culto e, para cada culto, o cartão da equipe (citação do WhatsApp) e, no louvor, o
 /// repertório logo abaixo e fora do cartão. Só o primeiro nome; o link entra no painel.
@@ -514,6 +550,7 @@ String textoEscalaWhatsapp(List<CultoEscala> cultos, TipoEscala tipo, int mes, S
       if (p.isNotEmpty) linhas.add('> $f: ${listaNomes(p)}');
     }
     if (tipo == TipoEscala.pastoral && c.tema.isNotEmpty) linhas.add('> Tema: ${c.tema}');
+    linhas.addAll(linhasObservacaoWhatsapp(c.observacoes[tipo] ?? ''));
     if (tipo == TipoEscala.louvor) {
       linhas.addAll(['', '🎵 _Repertório_']);
       if (c.musicas.isEmpty) linhas.add('_O ministro ainda vai escolher._');

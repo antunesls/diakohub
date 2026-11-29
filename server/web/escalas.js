@@ -137,6 +137,9 @@ function desenharEscala() {
       el('div', { style: 'font-weight:600' }, `${c.rotulo} · ${c.horaTexto}`),
       el('div', { class: 'sub' }, c.nome + (c.tema && tipo === 'pastoral' ? ' · ' + c.tema : '')),
       c.ceia ? el('span', { class: 'ceia' }, 'Santa Ceia') : null,
+      (c.observacoes || {})[tipo] ? el('div', { class: 'obs-culto', title: 'Observação desta escala' }, '📝 ' + c.observacoes[tipo]) : null,
+      podeTipo ? el('div', {}, el('button', { type: 'button', class: 'link', style: 'font-size:13px', onclick: () => abrirObservacao(c, tipo) },
+        (c.observacoes || {})[tipo] ? 'Editar observação' : 'Observação')) : null,
       d.pode.cultos ? el('div', {}, el('button', { type: 'button', class: 'link', style: 'font-size:13px', onclick: () => abrirCulto(c) }, 'Editar culto')) : null,
       el('div', {}, el('button', { type: 'button', class: 'link', style: 'font-size:13px', onclick: () => abrirAvisarGrupo(c.id) }, 'Avisar o grupo'))),
     ...colunas.map((f) => el('td', {}, celulaEscala(c, tipo, f, podeTipo))),
@@ -356,6 +359,20 @@ function abrirEscalar(c, tipo, funcao) {
   });
 }
 $('escalar-busca').addEventListener('input', () => escalarAtual && desenharEscalar());
+
+// ---------- Observação da escala no culto ----------
+
+/** Recado para quem serve nesta escala neste culto ("Ensaio sábado 17h"): Minha Escala, WhatsApp, PDF e convidado. */
+function abrirObservacao(c, tipo) {
+  $('observacao-escala').textContent = `${tipoEscala(tipo).titulo} · observação`;
+  $('titulo-observacao').textContent = `${c.rotulo} · ${c.horaTexto}`;
+  $('observacao-texto').value = (c.observacoes || {})[tipo] || '';
+  abrirDialogo($('dlg-observacao'), $('erro-observacao'), async () => {
+    await api('PUT', '/api/escalas/' + c.id, { tipo, observacao: $('observacao-texto').value });
+    await carregarEscalas();
+  });
+  $('observacao-texto').focus();
+}
 
 // ---------- Convidado: nome livre na escala e link temporário ----------
 
@@ -604,6 +621,7 @@ const linkMinhaEscala = () => location.origin + '/minha-escala';
 function textoAvisarCulto(c, tipo) {
   return textoAvisoCulto({
     culto: { titulo: `${c.rotulo} · ${c.horaTexto}`, nome: c.nome, ceia: c.ceia, tema: tipo === 'pastoral' ? c.tema : '' },
+    observacao: (c.observacoes || {})[tipo] || '',
     // Os mesmos nomes curtos da grade (primeiro nome; inicial do sobrenome quando repete no mês).
     equipe: c.funcoes[tipo].map((f) => [f, (c[tipo][f] || []).map((p) => (escala.nomesGrade || {})[p.id] || primeiroNomeEscala(p.nome))]),
     musicas: tipo === 'louvor' ? (c.musicas || []).map((m) => ({ titulo: m.titulo, tom: m.tom, primeiraNota: m.primeiraNota })) : null,

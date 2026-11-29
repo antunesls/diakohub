@@ -34,6 +34,6 @@ test('a sequência pula as músicas sem vídeo nos dois sentidos', () => {
 
 test('Minha Escala carrega o modo ensaio e mostra o botão no próximo culto e no culto aberto', () => {
   const html = fs.readFileSync(path.join(__dirname, '../web/minha-escala.html'), 'utf8');
-  assert.match(html, /<script src="\/ensaio-player\.js\?v=1"><\/script>/);
+  assert.match(html, /<script src="\/ensaio-player\.js\?v=2"><\/script>/);
   assert.equal((html.match(/EnsaioPlayer\.botaoEnsaio\(/g) || []).length, 2);
 });

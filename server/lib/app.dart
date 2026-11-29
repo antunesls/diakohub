@@ -4323,6 +4323,7 @@ class Servidor {
                 ]),
             ],
             musicas: [for (final m in c.musicas) MusicaEscalaPdf(m.titulo, m.tom, _primeiraNota(m, repertorio))],
+            observacao: c.observacoes[tipo] ?? '',
           ),
       ],
       tipo: tipo.name,
@@ -4500,6 +4501,25 @@ class Servidor {
           [for (final i in ((atual[tipo.name] as Map?)?[funcao] as List? ?? const []).cast<String>()) existentes[i] ?? '(pessoa removida)'],
           [for (final i in membros.cast<String>()) existentes[i] ?? '(pessoa removida)']);
       if (detalhe != null) eventos.add((tipo: 'escala', acao: 'funcao-alterada', detalhe: detalhe));
+    }
+    if (corpo.containsKey('observacao')) {
+      final tipo = TipoEscala.porNome(corpo['tipo']);
+      if (tipo == null) return _erro(400, 'Escala inválida.');
+      if (!_podeEscala(req, tipo)) return _semPermissaoEscala(tipo);
+      final texto = corpo['observacao'];
+      if (texto is! String) return _erro(400, 'Observação inválida.');
+      final novo = texto.trim();
+      if (novo.length > CultoEscala.maximoObservacao) return _erro(400, 'Observação longa demais (até 500 letras).');
+      final antes = ((atual['observacoes'] as Map?)?[tipo.name] as String? ?? '').trim();
+      doc['observacoes'] = {
+        for (final e in Map<String, dynamic>.from(atual['observacoes'] as Map? ?? const {}).entries)
+          if (e.key != tipo.name) e.key: e.value,
+        if (novo.isNotEmpty) tipo.name: novo,
+      };
+      if (antes != novo) {
+        eventos.add((tipo: 'escala', acao: 'observacao-alterada',
+            detalhe: '${tipo.titulo}: ${novo.isEmpty ? 'observação apagada' : '"$novo"'}'));
+      }
     }
     if (corpo.containsKey('musicas')) {
       if (!_podeEscala(req, TipoEscala.louvor)) return _semPermissaoEscala(TipoEscala.louvor);
@@ -4755,6 +4775,12 @@ class Servidor {
     ];
   }
 
+  /// Observações das escalas [tipos] do culto, na ordem das abas.
+  static List<Map<String, dynamic>> _observacoesDoCulto(CultoEscala c, Set<TipoEscala> tipos) => [
+        for (final t in TipoEscala.values)
+          if (tipos.contains(t) && c.observacoes[t] != null) {'tipo': t.name, 'titulo': t.titulo, 'texto': c.observacoes[t]},
+      ];
+
   /// POST /api/public/convidado {token} — a página /convidado: cultos do convidado, a equipe de cada
   /// escala em que ele está (só o primeiro nome) e, no louvor, as músicas.
   Future<Response> _escalaDoConvidado(Request req) async {
@@ -4790,6 +4816,7 @@ class Servidor {
             'ceia': c.ceia,
             'funcoes': [for (final s in c.servindo) if (s.membroId == id) {'tipo': s.tipo.name, 'funcao': s.funcao}],
             'equipes': _equipesDoCulto(c, id, {for (final s in c.servindo) if (s.membroId == id) s.tipo}, nomes),
+            'observacoes': _observacoesDoCulto(c, {for (final s in c.servindo) if (s.membroId == id) s.tipo}),
             'musicas': [
               if (c.escalaLouvor && c.servindo.any((s) => s.membroId == id && s.tipo == TipoEscala.louvor))
                 for (final m in c.musicas)
@@ -4797,6 +4824,8 @@ class Servidor {
                     ...m.toJson(),
                     if (_primeiraNota(m, repertorio) case final nota when nota.isNotEmpty) 'primeiraNota': nota,
                     if (youtube(m.repertorioId) case final link?) 'youtube': link,
+                    // "Observações para a banda" da ficha da música no repertório.
+                    if (repertorio[m.repertorioId]?.observacoes.trim() case final obs? when obs.isNotEmpty) 'observacoes': obs,
                   },
             ],
           },
@@ -4877,12 +4906,15 @@ class Servidor {
                 for (final s in funcoes)
                   if (_semanaFirmeEm(estados, s.tipo, segundaDaSemana(c.data))) s.tipo,
               }, nomesEquipe),
+              'observacoes': _observacoesDoCulto(c, {for (final s in funcoes) s.tipo}),
               'musicas': [
                 for (final m in c.escalaLouvor && louvorVisivel ? c.musicas : <Musica>[])
                   {
                     ...m.toJson(),
                     if (_primeiraNota(m, repertorio) case final nota when nota.isNotEmpty) 'primeiraNota': nota,
                     if (youtube(m.repertorioId) case final link?) 'youtube': link,
+                    // "Observações para a banda" da ficha da música no repertório.
+                    if (repertorio[m.repertorioId]?.observacoes.trim() case final obs? when obs.isNotEmpty) 'observacoes': obs,
                   },
               ],
             },
