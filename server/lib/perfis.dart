@@ -26,6 +26,12 @@ class Perfis {
 
   static const maximo = 60;
 
+  /// Renomeia apenas os nomes de fábrica antigos; mantém nomes personalizados.
+  static const _nomesAntigos = {
+    'bazar': 'Bazar',
+    'bazarCoordenacao': 'Coordenação do Bazar',
+  };
+
   /// Descrições de fábrica de versões anteriores. Um perfil padrão que ainda guarda uma delas
   /// (a administração não a editou) passa a mostrar a descrição atual.
   static const _descricoesAntigas = {
@@ -83,7 +89,8 @@ class Perfis {
       }
       lidos.add(Perfil(
           id: id,
-          nome: m['nome'] as String? ?? id,
+          nome: fabrica != null && _nomesAntigos.containsKey(id) && m['nome'] == _nomesAntigos[id]
+              ? fabrica.nome : m['nome'] as String? ?? id,
           descricao: _descricaoAtual(fabrica, m['descricao'] as String? ?? ''),
           permissoes: id == PerfilPadrao.administrador.id ? fabrica!.permissoes : permissoes,
           padrao: fabrica != null));

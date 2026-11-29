@@ -170,10 +170,10 @@ enum PerfilPadrao {
   gestaoCasa('Gestão da Casa', 'Cuida das pendências, compras planejadas e manutenções preventivas.', {
     Permissao.sessao, Permissao.gestaoCasa,
   }),
-  bazar('Bazar', 'Voluntário do Bazar: vende no PDV pelo celular e consulta o estoque.', {
+  bazar('Bazar — Operação', 'Voluntário do Bazar: vende no PDV pelo celular e consulta o estoque.', {
     Permissao.sessao, Permissao.bazar,
   }),
-  bazarCoordenacao('Coordenação do Bazar', 'Organiza o Bazar: edições, cadastro de itens e preços, doações, baixas, inventário, etiquetas e o caixa.', {
+  bazarCoordenacao('Bazar — Gestão', 'Organiza o Bazar: edições, cadastro de itens e preços, doações, baixas, inventário, etiquetas e o caixa.', {
     Permissao.sessao, Permissao.bazar, Permissao.bazarGerenciar, Permissao.bazarCaixa, Permissao.bazarRelatorios,
   }),
   liderCasais('Líder de Casais e Família', 'Cuida dos contatos e parabéns de Casais e Família; organiza encontros, inscrições, materiais e roteiros; escreve, publica e envia devocionais. Sem acesso às fichas completas.', {

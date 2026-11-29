@@ -34,6 +34,40 @@ void main() {
       expect(perfis.buscar('comissao-louvor')!.pode(Permissao.escalaLouvor), isTrue);
     });
 
+    test('Bazar tem perfis de Gestão e Operação com acessos separados', () async {
+      final perfis = Perfis(pasta.path);
+      await perfis.carregar();
+      final operacao = perfis.buscar('bazar')!;
+      final gestao = perfis.buscar('bazarCoordenacao')!;
+      expect(operacao.nome, 'Bazar — Operação');
+      expect(operacao.permissoes, {Permissao.sessao, Permissao.bazar});
+      expect(gestao.nome, 'Bazar — Gestão');
+      expect(gestao.permissoes, {Permissao.sessao, Permissao.bazar,
+        Permissao.bazarGerenciar, Permissao.bazarCaixa, Permissao.bazarRelatorios});
+      expect(operacao.entrada, '/bazar/pdv');
+      expect(gestao.entrada, '/painel');
+    });
+
+    test('Bazar atualiza nomes antigos sem mudar ids, permissões ou personalizações', () async {
+      await File(p.join(pasta.path, 'perfis.json')).writeAsString(jsonEncode({
+        'permissoesConhecidas': [for (final q in Permissao.values) q.name],
+        'perfis': [
+          {'id': 'bazar', 'nome': 'Bazar', 'permissoes': ['sessao', 'bazar']},
+          {'id': 'bazarCoordenacao', 'nome': 'Coordenação do Bazar', 'permissoes': ['sessao', 'bazar', 'bazarGerenciar']},
+        ],
+      }));
+      final perfis = Perfis(pasta.path);
+      await perfis.carregar();
+      expect(perfis.buscar('bazar')!.nome, 'Bazar — Operação');
+      expect(perfis.buscar('bazarCoordenacao')!.nome, 'Bazar — Gestão');
+      expect(perfis.buscar('bazarCoordenacao')!.pode(Permissao.bazarCaixa), isFalse);
+      await perfis.atualizar('bazar', nome: 'Equipe da feira');
+      final recarregado = Perfis(pasta.path);
+      await recarregado.carregar();
+      expect(recarregado.buscar('bazar')!.nome, 'Equipe da feira');
+      expect(recarregado.buscar('bazarCoordenacao')!.nome, 'Bazar — Gestão');
+    });
+
     test('edições, perfis novos e exclusões persistem; o Administrador é travado', () async {
       final perfis = Perfis(pasta.path);
       await perfis.carregar();
