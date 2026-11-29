@@ -1,0 +1,128 @@
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:diako_server/app.dart';
+import 'package:diako_server/auth.dart';
+import 'package:diako_server/backup.dart';
+import 'package:diako_server/cartazes.dart';
+import 'package:diako_server/config.dart';
+import 'package:diako_server/configuracoes.dart';
+import 'package:diako_server/historico.dart';
+import 'package:diako_server/holyrics.dart';
+import 'package:diako_server/permissoes.dart';
+import 'package:diako_server/store.dart';
+import 'package:diako_server/usuarios.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+import 'package:path/path.dart' as p;
+import 'package:shelf/shelf.dart';
+import 'package:test/test.dart';
+
+void main() {
+  late Directory tmp;
+  late Store store;
+  late Handler handler;
+  late String admin;
+  late String voluntario;
+  late String coordenacao;
+  late String casa;
+
+  Future<(int, dynamic)> chamar(String metodo, String caminho, {String? token, Object? json}) async {
+    final r = await handler(Request(metodo, Uri.parse('http://x$caminho'),
+        headers: {if (token != null) 'authorization': 'Bearer $token', if (json != null) 'content-type': 'application/json'},
+        body: json == null ? null : jsonEncode(json)));
+    final dados = await r.read().expand((b) => b).toList();
+    final texto = utf8.decode(dados, allowMalformed: true);
+    return (r.statusCode, texto.startsWith('{') || texto.startsWith('[') ? jsonDecode(texto) : dados);
+  }
+
+  setUp(() async {
+    tmp = await Directory.systemTemp.createTemp('diako_bazar_api');
+    final config = Config.lerJson('{"senhaAdmin":"senha-teste"}', pastaBase: tmp.path);
+    store = Store(config.pastaDados);
+    await store.carregar();
+    final cfg = await Configuracoes.carregar(config, urlDetectada: 'http://192.168.0.10:8080');
+    final usuarios = Usuarios(config.pastaDados);
+    final auth = Auth(conferirSenha: cfg.conferirSenha, pastaDados: config.pastaDados, usuarios: usuarios);
+    await usuarios.criar(nome: 'Rute', login: 'rute', perfil: Perfil.bazar, senha: 'senha-forte-123');
+    await usuarios.criar(nome: 'Marta', login: 'marta', perfil: Perfil.bazarCoordenacao, senha: 'senha-forte-123');
+    await usuarios.criar(nome: 'Joel', login: 'joel', perfil: Perfil.gestaoCasa, senha: 'senha-forte-123');
+    final web = Directory(p.join(tmp.path, 'web'))..createSync();
+    handler = Servidor(store: store, auth: auth,
+      holyrics: HolyricsDireto(host: 'h', porta: 1, token: 't', cliente: MockClient((_) async => http.Response('{}', 200))),
+      cartazes: Cartazes(config.pastaCartazes), backup: Backup(pastaDados: config.pastaDados),
+      pastaWeb: web.path, urlOracao: cfg.urlOracao, cartazesNoHolyrics: false,
+      historico: Historico(config.pastaDados), cfg: cfg,
+      restauracao: Restauracao(store: store, backup: Backup(pastaDados: config.pastaDados),
+        pastaDados: config.pastaDados, pastaCartazes: config.pastaCartazes)).handler;
+    Future<String> entrar(Map<String, String> corpo) async => (await chamar('POST', '/api/login', json: corpo)).$2['token'] as String;
+    admin = await entrar({'senha': 'senha-teste'});
+    voluntario = await entrar({'usuario': 'rute', 'senha': 'senha-forte-123'});
+    coordenacao = await entrar({'usuario': 'marta', 'senha': 'senha-forte-123'});
+    casa = await entrar({'usuario': 'joel', 'senha': 'senha-forte-123'});
+  });
+  tearDown(() async {
+    await store.fechar();
+    await tmp.delete(recursive: true);
+  });
+
+  test('permissões: voluntário consulta, coordenação altera, outros perfis não entram', () async {
+    expect(permissaoDaRota('GET', 'api/bazar'), Permissao.bazar);
+    expect(permissaoDaRota('POST', 'api/bazar/itens'), Permissao.bazarGerenciar);
+    expect(Perfil.administrador.pode(Permissao.bazarGerenciar), isTrue);
+    expect((await chamar('GET', '/api/bazar')).$1, 401);
+    expect((await chamar('GET', '/api/bazar', token: casa)).$1, 403);
+    expect((await chamar('GET', '/api/bazar', token: voluntario)).$1, 200);
+    final item = {'nome': 'Casaco', 'categoria': 'Roupas', 'tipo': 'unico', 'precoCentavos': 2500};
+    expect((await chamar('POST', '/api/bazar/itens', token: voluntario, json: item)).$1, 403);
+    expect((await chamar('GET', '/api/membros', token: coordenacao)).$1, 403);
+    final (st, criado) = await chamar('POST', '/api/bazar/itens', token: coordenacao, json: item);
+    expect(st, 201);
+    expect(criado['codigo'], 'BZ-0001');
+    expect(criado['criadoPor'], 'Marta');
+  });
+
+  test('fluxo de estoque: doação, item, baixa, inventário e erros com a mensagem certa', () async {
+    final (_, doacao) = await chamar('POST', '/api/bazar/doacoes', token: coordenacao,
+        json: {'doador': 'Família Rocha', 'data': '2026-11-22', 'descricao': 'Roupas'});
+    final (_, bolo) = await chamar('POST', '/api/bazar/itens', token: coordenacao, json: {
+      'nome': 'Bolo de pote', 'categoria': 'Comidas', 'tipo': 'quantidade', 'precoCentavos': 800, 'quantidade': 5,
+      'doacaoId': doacao['id']});
+    final id = bolo['id'];
+    var (st, r) = await chamar('POST', '/api/bazar/itens/$id/baixa', token: coordenacao, json: {'quantidade': 9, 'motivo': 'perda'});
+    expect(st, 409);
+    expect(r['erro'], contains('Só há 5'));
+    (st, r) = await chamar('POST', '/api/bazar/itens/$id/ajuste', token: coordenacao, json: {'contagem': 3});
+    expect((st, r['quantidade']), (200, 3));
+    expect((await chamar('POST', '/api/bazar/itens/nao-existe/baixa', token: coordenacao, json: {'motivo': 'perda'})).$1, 404);
+    expect((await chamar('DELETE', '/api/bazar/doacoes/${doacao['id']}', token: coordenacao)).$1, 409);
+    expect((await chamar('POST', '/api/bazar/itens', token: coordenacao, json: {'nome': 'X'})).$1, 400);
+    final (_, tudo) = await chamar('GET', '/api/bazar', token: voluntario);
+    expect((tudo['itens'] as List).single['quantidade'], 3);
+    expect((tudo['doacoes'] as List).single['doador'], 'Família Rocha');
+    expect(tudo['motivosBaixa'], containsPair('doacao', 'Doado a outra instituição'));
+  });
+
+  test('etiquetas: PDF das pendentes e depois marcadas como impressas', () async {
+    expect((await chamar('GET', '/api/bazar/etiquetas.pdf', token: coordenacao)).$1, 404);
+    final (_, item) = await chamar('POST', '/api/bazar/itens', token: coordenacao,
+        json: {'nome': 'Bíblia de estudo', 'categoria': 'Livros', 'precoCentavos': 4000});
+    final (st, pdf) = await chamar('GET', '/api/bazar/etiquetas.pdf', token: voluntario);
+    expect(st, 200);
+    expect(String.fromCharCodes((pdf as List<int>).take(5)), '%PDF-');
+    final (_, marcadas) = await chamar('POST', '/api/bazar/etiquetas/impressas', token: coordenacao, json: {'ids': [item['id']]});
+    expect(marcadas['marcadas'], 1);
+    expect((await chamar('GET', '/api/bazar/etiquetas.pdf', token: coordenacao)).$1, 404);
+    expect((await chamar('GET', '/api/bazar/etiquetas.pdf?ids=${item['id']}', token: coordenacao)).$1, 200);
+  });
+
+  test('edições: só uma aberta', () async {
+    final (_, natal) = await chamar('POST', '/api/bazar/edicoes', token: admin,
+        json: {'nome': 'Bazar de Natal', 'inicio': '2026-12-05', 'fim': '2026-12-06', 'estado': 'aberta'});
+    expect(natal['estado'], 'aberta');
+    final (st, r) = await chamar('POST', '/api/bazar/edicoes', token: admin,
+        json: {'nome': 'Outra', 'inicio': '2027-01-10', 'estado': 'aberta'});
+    expect(st, 409);
+    expect(r['erro'], contains('Bazar de Natal'));
+  });
+}

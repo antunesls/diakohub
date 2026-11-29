@@ -63,6 +63,9 @@ enum Permissao {
   atasSigilosas('Ver e escrever atas sigilosas', AreaPermissao.gestao, ''),
   atasTodosMinisterios('Ver atas de todos os ministérios', AreaPermissao.gestao, 'Sem esta, a pessoa só vê as atas dos ministérios de que participa (pelo cadastro de membro ligado à conta).'),
   resumo('Resumo da semana', AreaPermissao.gestao, ''),
+  bazar('Ver o Bazar: estoque, doações e edições', AreaPermissao.gestao, 'Consulta do Bazar da igreja.'),
+  bazarGerenciar('Gerenciar o Bazar: cadastrar itens, preços, doações, baixas e inventário', AreaPermissao.gestao,
+      'Inclui imprimir etiquetas e abrir ou encerrar edições.'),
   admin('Administração', AreaPermissao.administracao, 'Página /admin: configurações, backup, integrações e auditoria.'),
   usuarios('Usuários e perfis', AreaPermissao.administracao, 'Página Usuários e acessos: criar contas, dar perfis, redefinir senhas e configurar perfis (só o que a própria pessoa pode).');
 
@@ -87,6 +90,7 @@ enum Permissao {
         agendaEditar => {agendaVer},
         casaisGerenciar => {casais},
         atasSigilosas || atasTodosMinisterios => {atas},
+        bazarGerenciar => {bazar},
         _ => const {},
       };
 
@@ -134,7 +138,7 @@ enum PerfilPadrao {
     Permissao.minhaEscala, Permissao.indisponibilidade,
     Permissao.acessosEscala, Permissao.palavras, Permissao.palavrasTodas, Permissao.atas, Permissao.atasSigilosas,
     Permissao.ministerios, Permissao.atasTodosMinisterios, Permissao.casais, Permissao.casaisGerenciar, Permissao.encontros,
-    Permissao.devocionais,
+    Permissao.devocionais, Permissao.bazar, Permissao.bazarGerenciar,
   }),
   pastor('Pastor', 'Todo o conteúdo, inclusive pedidos particulares. Sem configurações técnicas.', {
     ..._base, Permissao.motivosParticulares, Permissao.motivosEditar, Permissao.mensagens, Permissao.agendaEditar,
@@ -143,7 +147,7 @@ enum PerfilPadrao {
     Permissao.minhaEscala, Permissao.indisponibilidade,
     Permissao.palavras, Permissao.palavrasTodas, Permissao.atas, Permissao.atasSigilosas,
     Permissao.ministerios, Permissao.atasTodosMinisterios, Permissao.casais, Permissao.casaisGerenciar, Permissao.encontros,
-    Permissao.devocionais,
+    Permissao.devocionais, Permissao.bazar, Permissao.bazarGerenciar,
   }),
   secretaria('Secretaria', 'Recados, agenda, mensagens, aniversariantes e pedidos públicos.', {
     ..._base, Permissao.motivosEditar, Permissao.mensagens, Permissao.agendaEditar, Permissao.membros, Permissao.gestaoCasa, Permissao.resumo,
@@ -163,6 +167,12 @@ enum PerfilPadrao {
   }),
   gestaoCasa('Gestão da Casa', 'Cuida das pendências, compras planejadas e manutenções preventivas.', {
     Permissao.sessao, Permissao.gestaoCasa,
+  }),
+  bazar('Bazar', 'Voluntário do Bazar: consulta o estoque, as doações e as edições.', {
+    Permissao.sessao, Permissao.bazar,
+  }),
+  bazarCoordenacao('Coordenação do Bazar', 'Organiza o Bazar: edições, cadastro de itens e preços, doações, baixas, inventário e etiquetas.', {
+    Permissao.sessao, Permissao.bazar, Permissao.bazarGerenciar,
   }),
   liderCasais('Líder de Casais e Família', 'Cuida dos contatos e parabéns de Casais e Família; organiza encontros, inscrições, materiais e roteiros; escreve, publica e envia devocionais. Sem acesso às fichas completas.', {
     Permissao.sessao, Permissao.casais, Permissao.casaisGerenciar, Permissao.encontros, Permissao.devocionais,
@@ -256,12 +266,14 @@ class Perfil {
   static final pregador = PerfilPadrao.pregador.criar();
   static final integrante = PerfilPadrao.integrante.criar();
   static final player = PerfilPadrao.player.criar();
+  static final bazar = PerfilPadrao.bazar.criar();
+  static final bazarCoordenacao = PerfilPadrao.bazarCoordenacao.criar();
 
   /// Os padrões de fábrica, na ordem de [PerfilPadrao].
   static final List<Perfil> values = [
     administrador, pastor, secretaria, midia, telao, recepcao, gestaoCasa, comissaoLouvor, comissaoInfantil, comissaoRecepcao,
     louvor, ministro, pregador,
-    integrante, player, liderCasais,
+    integrante, player, liderCasais, bazar, bazarCoordenacao,
   ];
 
   /// Padrão de fábrica com este id (os perfis configurados ficam em `Perfis`).
@@ -313,6 +325,7 @@ Permissao permissaoDaRota(String metodo, String caminho) {
   // Certificado de batismo (geração do PDF e as imagens de assinatura/carimbo salvas).
   if (comeca('api/certificado')) return Permissao.membros;
   if (comeca('api/casa')) return Permissao.gestaoCasa;
+  if (comeca('api/bazar')) return leitura ? Permissao.bazar : Permissao.bazarGerenciar;
   // Atas sigilosas: cada handler confere atasSigilosas antes de mostrar ou alterar.
   if (comeca('api/atas')) return Permissao.atas;
   // A lista de ministérios (nomes) serve a todo mundo que escolhe um (atas, membros); quem

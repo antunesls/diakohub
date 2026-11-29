@@ -9,6 +9,7 @@
 <link rel="stylesheet" href="/casais.css?v=8">
 <link rel="stylesheet" href="/repertorio.css?v=1">
 <link rel="stylesheet" href="/musicas-culto.css?v=1">
+<link rel="stylesheet" href="/bazar.css?v=1">
 <style>
   .topo {
     display: flex; flex-wrap: wrap; align-items: center; gap: 16px;
@@ -866,6 +867,82 @@
       <div id="casa-rotinas" class="lista"></div>
     </section>
 
+    <section data-painel="bazar" hidden>
+      <div class="bz-topo">
+        <div><h1>Estoque do Bazar</h1><p class="dica">Peça única sai do estoque quando é vendida ou baixada. Produto com quantidade (bolo, livro) vai diminuindo.</p></div>
+        <div class="acoes-lista">
+          <button type="button" class="botao secundario pequeno" id="bz-exportar">Exportar CSV</button>
+          <button type="button" class="botao secundario pequeno" id="bz-inventario" data-permissao="bazarGerenciar">Contar inventário</button>
+        </div>
+      </div>
+      <div class="bz-resumo" id="bz-resumo" role="status"></div>
+      <div class="bz-cartao" data-permissao="bazarGerenciar">
+        <h2>Cadastro rápido</h2>
+        <p class="dica">Pensado para a triagem das doações: o formulário continua aberto e o código da etiqueta sai sozinho.</p>
+        <form id="bz-cadastro" class="bz-cadastro">
+          <label class="bz-largo">Descrição<input id="bz-novo-nome" required maxlength="120" placeholder="Casaco de lã cinza, M"></label>
+          <label>Categoria<input id="bz-novo-categoria" required maxlength="40" list="bz-categorias" placeholder="Roupas"></label>
+          <label>Tipo<select id="bz-novo-tipo"><option value="unico">Peça única</option><option value="quantidade">Com quantidade</option></select></label>
+          <label id="bz-novo-qtd-campo" class="bz-curto" hidden>Qtd<input id="bz-novo-qtd" type="number" min="1" max="100000" value="10"></label>
+          <label class="bz-curto">Preço (R$)<input id="bz-novo-preco" required inputmode="decimal" placeholder="15,00"></label>
+          <label>Doação<select id="bz-novo-doacao"></select></label>
+          <button class="botao" type="submit">Adicionar</button>
+        </form>
+        <datalist id="bz-categorias"></datalist>
+      </div>
+      <p id="bz-resultado" role="status"></p>
+      <div class="bz-filtros">
+        <label>Buscar<input id="bz-busca" type="search" placeholder="Código, descrição ou categoria"></label>
+        <label>Situação<select id="bz-situacao"><option value="disponiveis">Disponíveis</option><option value="esgotado">Esgotados</option><option value="vendido">Vendidos</option><option value="baixado">Baixados</option><option value="todos">Todos</option></select></label>
+        <label class="bz-check"><input id="bz-sem-etiqueta" type="checkbox"> Só sem etiqueta</label>
+      </div>
+      <div class="bz-chips" id="bz-chips" aria-label="Categorias"></div>
+      <p class="dica" id="bz-inventario-dica" hidden>Modo inventário: digite a quantidade contada de cada item. A diferença fica registrada no histórico.</p>
+      <div class="bz-rolagem"><table class="bz-tabela">
+        <thead><tr><th>Código</th><th>Descrição</th><th>Categoria</th><th>Tipo</th><th class="dir">Preço</th><th class="dir">Qtd</th><th>Situação</th><th></th></tr></thead>
+        <tbody id="bz-lista"></tbody>
+      </table></div>
+    </section>
+
+    <section data-painel="bazarDoacoes" hidden>
+      <div class="bz-topo">
+        <div><h1>Doações do Bazar</h1><p class="dica">Quem doou e o que chegou. Os itens cadastrados a partir da doação ficam ligados a ela.</p></div>
+        <div class="acoes-lista"><button type="button" class="botao pequeno" id="bz-nova-doacao" data-permissao="bazarGerenciar">+ Registrar doação</button></div>
+      </div>
+      <p id="bz-doacoes-resultado" role="status"></p>
+      <div class="bz-rolagem"><table class="bz-tabela">
+        <thead><tr><th class="dir">Data</th><th>Doador</th><th>O que chegou</th><th class="dir">Itens</th><th class="dir">No estoque</th><th>Agradecimento</th><th></th></tr></thead>
+        <tbody id="bz-doacoes-lista"></tbody>
+      </table></div>
+    </section>
+
+    <section data-painel="bazarEdicoes" hidden>
+      <div class="bz-topo">
+        <div><h1>Edições do Bazar</h1><p class="dica">Cada bazar é uma edição com data. Só uma fica aberta por vez; o estoque que sobra passa para a próxima.</p></div>
+        <div class="acoes-lista"><button type="button" class="botao pequeno" id="bz-nova-edicao" data-permissao="bazarGerenciar">+ Nova edição</button></div>
+      </div>
+      <p id="bz-edicoes-resultado" role="status"></p>
+      <div class="bz-edicoes" id="bz-edicoes-lista"></div>
+    </section>
+
+    <section data-painel="bazarEtiquetas" hidden>
+      <div class="bz-topo">
+        <div><h1>Etiquetas do Bazar</h1><p class="dica">PDF em folha A4 comum, 24 etiquetas por folha, com QR do código, nome e preço. Imprima e recorte nas linhas tracejadas.</p></div>
+        <div class="acoes-lista">
+          <button type="button" class="botao secundario pequeno" id="bz-etq-pendentes">Marcar as que faltam</button>
+          <button type="button" class="botao secundario pequeno" id="bz-etq-nenhuma">Desmarcar todas</button>
+          <button type="button" class="botao pequeno" id="bz-etq-gerar">Baixar PDF</button>
+        </div>
+      </div>
+      <div class="bz-resumo"><span id="bz-etq-contagem"></span></div>
+      <p id="bz-etq-resultado" role="status"></p>
+      <p><button type="button" class="botao pequeno" id="bz-etq-confirmar" hidden>Já imprimi: tirar da fila</button></p>
+      <div class="bz-rolagem"><table class="bz-tabela">
+        <thead><tr><th></th><th>Código</th><th>Descrição</th><th class="dir">Preço</th><th>Etiqueta</th></tr></thead>
+        <tbody id="bz-etq-lista"></tbody>
+      </table></div>
+    </section>
+
     <section data-painel="casais" hidden>
       <h1>Casais e Família</h1>
       <p class="dica">Aniversários de casamento e contatos para cuidar dos casais e das famílias. Não registre detalhes de aconselhamento, conflitos íntimos ou informações de saúde: o histórico guarda somente contatos operacionais.</p>
@@ -1561,7 +1638,7 @@
 <script src="/comum.js?v=7"></script>
 <script src="/primeiro-acesso.js?v=1"></script>
 <script src="/form-visitante.js?v=2"></script>
-<script src="/menu-lateral.js?v=11"></script>
+<script src="/menu-lateral.js?v=12"></script>
 <script src="/gestao-casa.js?v=1"></script>
 <script src="/atas.js?v=2"></script>
 <script src="/encontros.js?v=7"></script>
@@ -1585,5 +1662,6 @@
 <script src="/horarios-escalas.js?v=2"></script>
 <script src="/aviso-whatsapp.js?v=4"></script>
 <script src="/escalas.js?v=21"></script>
+<script src="/bazar.js?v=1"></script>
 </body>
 </html>

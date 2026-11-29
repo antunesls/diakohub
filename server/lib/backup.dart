@@ -9,6 +9,7 @@ import 'package:path/path.dart' as p;
 
 import 'cartazes.dart';
 import 'anexos_casa.dart';
+import 'bazar.dart';
 import 'fotos_membros.dart';
 import 'lgpd.dart';
 import 'limpeza_escalas.dart' show prefixoConvidado;
@@ -442,6 +443,8 @@ class Restauracao {
               if (doc['id'] is! String || doc['hash'] is! String) throw const FormatException('Link de escala inválido.');
             case 'repertorio':
               if (RepertorioMusica.fromJson(doc).id.isEmpty) throw const FormatException('Música sem id.');
+            case Bazar.colEdicoes || Bazar.colItens || Bazar.colDoacoes:
+              Bazar.validarBackup(nome, doc);
             case 'gestaoCasa':
               if (doc['id'] is! String || !{'tarefa', 'rotina'}.contains(doc['registro']) ||
                   (doc['anexos'] is List && (doc['anexos'] as List).any((a) => a is! String || !AnexosCasa.nomeValido(a)))) {

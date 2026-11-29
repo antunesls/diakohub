@@ -21,6 +21,8 @@ import 'atas.dart';
 import 'auditoria.dart';
 import 'auth.dart';
 import 'backup.dart';
+import 'bazar.dart';
+import 'bazar_pdf.dart';
 import 'backup_cifrado.dart';
 import 'cadastro_publico.dart';
 import 'cartazes.dart';
@@ -146,6 +148,7 @@ class Servidor {
       responsavelValido: (id) => _responsaveisEncontros().any((u) => u['id'] == id));
   late final Materiais materiais = Materiais(store, agora: _agora);
   late final GestaoCasa casa = GestaoCasa(store, agora: _agora);
+  late final Bazar bazar = Bazar(store, agora: _agora);
   late final AnexosCasa anexosCasa = AnexosCasa(store.pasta);
   late final Atas atas = Atas(store, agora: _agora);
   late final Devocionais devocionais = Devocionais(store,
@@ -462,6 +465,38 @@ class Servidor {
       ..get('/api/casa/anexos/<nome>', _verAnexoCasa)
       ..post('/api/casa/rotinas', _criarRotinaCasa)
       ..put('/api/casa/rotinas/<id>', _editarRotinaCasa)
+      // Bazar: ler pede "bazar"; qualquer alteração pede "bazarGerenciar" (ver permissaoDaRota).
+      ..get('/api/bazar', (Request _) => _json(bazar.listar()))
+      ..post('/api/bazar/edicoes', (Request req) => _operacaoCasais(() async =>
+          bazar.criarEdicao(await _corpo(req), por: _autorCasa(req)), status: 201))
+      ..put('/api/bazar/edicoes/<id>', (Request req, String id) => _operacaoCasais(() async =>
+          bazar.editarEdicao(id, await _corpo(req), por: _autorCasa(req))))
+      ..post('/api/bazar/doacoes', (Request req) => _operacaoCasais(() async =>
+          bazar.criarDoacao(await _corpo(req), por: _autorCasa(req)), status: 201))
+      ..put('/api/bazar/doacoes/<id>', (Request req, String id) => _operacaoCasais(() async =>
+          bazar.editarDoacao(id, await _corpo(req), por: _autorCasa(req))))
+      ..delete('/api/bazar/doacoes/<id>', (Request _, String id) => _operacaoCasais(() async {
+            await bazar.excluirDoacao(id);
+            return {'ok': true};
+          }))
+      // Etiquetas antes de /itens/<id>.
+      ..get('/api/bazar/etiquetas.pdf', _etiquetasBazar)
+      ..post('/api/bazar/etiquetas/impressas', (Request req) => _operacaoCasais(() async =>
+          {'marcadas': await bazar.marcarEtiquetasImpressas((await _corpo(req))['ids'])}))
+      ..post('/api/bazar/itens', (Request req) => _operacaoCasais(() async =>
+          bazar.criarItem(await _corpo(req), por: _autorCasa(req)), status: 201))
+      ..put('/api/bazar/itens/<id>', (Request req, String id) => _operacaoCasais(() async =>
+          bazar.editarItem(id, await _corpo(req), por: _autorCasa(req))))
+      ..delete('/api/bazar/itens/<id>', (Request _, String id) => _operacaoCasais(() async {
+            await bazar.excluirItem(id);
+            return {'ok': true};
+          }))
+      ..post('/api/bazar/itens/<id>/entrada', (Request req, String id) => _operacaoCasais(() async =>
+          bazar.entrada(id, await _corpo(req), por: _autorCasa(req))))
+      ..post('/api/bazar/itens/<id>/baixa', (Request req, String id) => _operacaoCasais(() async =>
+          bazar.baixa(id, await _corpo(req), por: _autorCasa(req))))
+      ..post('/api/bazar/itens/<id>/ajuste', (Request req, String id) => _operacaoCasais(() async =>
+          bazar.ajustar(id, await _corpo(req), por: _autorCasa(req))))
       // Atas de reunião (painel). As sigilosas só aparecem para quem tem atasSigilosas.
       ..get('/api/atas', (Request req) => _json(atas.listar(acesso: _acessoAtas(req))))
       ..get('/api/atas/encaminhamentos', (Request req) => _json(atas.pendentes(acesso: _acessoAtas(req))))
@@ -1656,6 +1691,26 @@ class Servidor {
     final novo = {...atual, ...corpo};
     await store.salvar('mensagens', novo);
     return _json(novo);
+  }
+
+  // ---------- Bazar ----------
+
+  /// Folha de etiquetas: ?ids=a,b,c escolhe os itens; sem ids, os disponíveis ainda sem etiqueta.
+  Future<Response> _etiquetasBazar(Request req) async {
+    final texto = req.url.queryParameters['ids'];
+    final ids = texto == null || texto.isEmpty ? null : texto.split(',');
+    if (ids != null && ids.length > 1000) return _erro(400, 'Escolha no máximo 1000 itens.');
+    final itens = bazar.itensParaEtiquetas(ids: ids);
+    if (itens.isEmpty) return _erro(404, 'Nenhuma etiqueta para imprimir.');
+    final edicao = bazar.edicaoAtual();
+    final pdf = await gerarEtiquetasPdf([
+      for (final i in itens)
+        EtiquetaBazar(codigo: i['codigo'] as String, nome: i['nome'] as String, precoCentavos: i['precoCentavos'] as int),
+    ], rodape: edicao?['nome'] as String? ?? 'Bazar');
+    return Response.ok(pdf, headers: {
+      'content-type': 'application/pdf',
+      'content-disposition': 'attachment; filename="etiquetas-bazar.pdf"',
+    });
   }
 
   // ---------- Gestão da Casa ----------

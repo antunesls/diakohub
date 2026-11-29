@@ -28,6 +28,12 @@ const MENU_GRUPOS = [
     { id: 'devocionais', titulo: 'Devocionais', permissao: 'devocionais' },
     { id: 'resumo', titulo: 'Resumo da semana', permissao: 'resumo' },
   ] },
+  { nome: 'Bazar', itens: [
+    { id: 'bazar', titulo: 'Estoque', permissao: 'bazar' },
+    { id: 'bazarDoacoes', titulo: 'Doações', permissao: 'bazar' },
+    { id: 'bazarEdicoes', titulo: 'Edições', permissao: 'bazar' },
+    { id: 'bazarEtiquetas', titulo: 'Etiquetas', permissao: 'bazar' },
+  ] },
   { nome: 'Operação', itens: [
     { id: 'gestaoCasa', titulo: 'Gestão da Casa', permissao: 'gestaoCasa', badge: 'badge-casa' },
     { id: 'atas', titulo: 'Atas de reunião', permissao: 'atas', badge: 'badge-atas' },
