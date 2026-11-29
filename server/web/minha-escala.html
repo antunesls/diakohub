@@ -24,9 +24,19 @@
   .chips-funcao { display: flex; flex-wrap: wrap; gap: 6px; }
   .chip { display: inline-flex; align-items: center; padding: 4px 10px; border-radius: 13px; font-size: 13px; font-weight: 600; background: var(--primaria-suave); color: var(--primaria-escura); }
   .chip.ceia { background: #fbefe2; color: #6b3d00; }
+  /* Semana em elaboração: o ministro vê o culto dele para escolher as músicas; a equipe ainda pode mudar. */
+  .chip.elaboracao, .destaque .chip.elaboracao { background: #fbefe2; color: #6b3d00; }
+  .aviso-ind.elaboracao { background: #fbefe2; color: #6b3d00; border: 1px dashed #e9c999; }
   .chip.falta, .destaque .chip.falta { background: #fbefe2; color: #6b3d00; }
   .item .txt .falta { color: #8a5a00; font-weight: 600; }
   .destaque .chip { background: rgb(255 255 255 / .16); color: #fff; }
+  /* Equipe do culto, como na página do convidado: função e nomes, o seu sublinhado. */
+  .equipe { margin: 0; display: grid; grid-template-columns: auto 1fr; gap: 4px 12px; font-size: 14.5px; }
+  .equipe dt { color: var(--suave); }
+  .equipe dd { margin: 0; font-weight: 600; overflow-wrap: anywhere; }
+  .equipe .voce { text-decoration: underline; text-underline-offset: 3px; }
+  .destaque .equipe dt { color: rgb(255 255 255 / .75); }
+  .destaque .secao-titulo { color: rgb(255 255 255 / .75); margin-bottom: 6px; }
   .musicas { margin: 0; padding: 0; list-style: none; display: grid; gap: 8px; counter-reset: m; }
   .musicas li { display: flex; gap: 10px; align-items: baseline; counter-increment: m; }
   .musicas li::before { content: counter(m); width: 20px; height: 20px; flex: none; border-radius: 50%; display: grid; place-items: center; font-size: 11.5px; font-weight: 700; background: var(--neutro); color: var(--suave); }
@@ -252,7 +262,7 @@
       else if (k === 'aria' || k === 'data') for (const [a, x] of Object.entries(v)) e.setAttribute(`${k}-${a}`, x);
       else e[k] = v;
     }
-    e.append(...filhos.flat().filter((f) => f !== null && f !== undefined && f !== false && f !== ''));
+    e.append(...filhos.flat(Infinity).filter((f) => f !== null && f !== undefined && f !== false && f !== ''));
     return e;
   }
   const botao = (texto, acao, classe = 'botao secundario pequeno') => criar('button', { type: 'button', className: classe, textContent: texto, onclick: acao });
@@ -292,10 +302,25 @@
   /** A pessoa avisou que não pode neste dia (a escala ainda não foi trocada). */
   const avisouFalta = (c) => dados.indisponibilidades.some((i) => i.de <= c.data && i.ate >= c.data);
   const chipsDoCulto = (c) => criar('div', { className: 'chips-funcao' },
+    c.emElaboracao ? criar('span', { className: 'chip elaboracao', textContent: '✎ Em elaboração · a equipe pode mudar' }) : null,
     avisouFalta(c) ? criar('span', { className: 'chip falta', textContent: 'Você avisou que não vai' }) : null,
     c.funcoes.map((f) => criar('span', { className: 'chip', textContent: nomeFuncao(f) })),
     c.nome && c.nome !== 'Culto' ? criar('span', { className: 'chip', textContent: c.nome }) : null,
     c.ceia ? criar('span', { className: 'chip ceia', textContent: 'Santa Ceia' }) : null);
+
+  /** Quem serve junto (só escalas firmes; o servidor manda vazio em elaboração). */
+  function blocoEquipe(c) {
+    const equipes = c.equipes || [];
+    if (!equipes.length) return null;
+    return equipes.map((e) => criar('div', {},
+      criar('h2', { className: 'secao-titulo', textContent: equipes.length > 1 ? e.titulo : 'Equipe' }),
+      criar('dl', { className: 'equipe' }, e.funcoes.map((f) => [
+        criar('dt', { textContent: f.funcao }),
+        criar('dd', {}, f.pessoas.map((p, i) => [i ? ', ' : '', p.voce
+          ? criar('span', { className: 'voce', textContent: p.nome + ' (você)' })
+          : p.nome])),
+      ]))));
+  }
 
   function listaMusicas(c) {
     if (!c.musicas || !c.musicas.length) return null;
@@ -316,7 +341,9 @@
       criar('span', { className: 'quando', textContent: 'Próximo · ' + quando(c) }),
       criar('span', { className: 'data', textContent: `${dataLonga(c)} · ${c.horaTexto}` }),
       chipsDoCulto(c),
-      listaMusicas(c),
+      blocoEquipe(c),
+      // Com a equipe em cima, as músicas ganham título, como na página do convidado.
+      (c.equipes || []).length && listaMusicas(c) ? criar('div', {}, criar('h2', { className: 'secao-titulo', textContent: 'Músicas' }), listaMusicas(c)) : listaMusicas(c),
       EnsaioPlayer.botaoEnsaio(`${dataLonga(c)} · ${c.horaTexto}`, c.musicas || [], 'botao claro ensaiar'),
       criar('div', { className: 'acoes' },
         c.podeEscolherMusicas ? botao(c.musicas.length ? 'Alterar as músicas' : 'Escolher as músicas', () => abrirEscolherMusicas(c), 'botao claro pequeno') : null,
@@ -348,6 +375,8 @@
     $('culto-sub').textContent = [c.nome, quando(c)].join(' · ');
     const corpo = $('culto-corpo');
     corpo.replaceChildren(chipsDoCulto(c));
+    const equipe = blocoEquipe(c);
+    if (equipe) corpo.append(...equipe);
     const musicas = listaMusicas(c);
     if (musicas) corpo.append(criar('div', {}, criar('h2', { className: 'secao-titulo', textContent: 'Músicas' }), musicas));
     const ensaiar = EnsaioPlayer.botaoEnsaio(`${dataLonga(c)} · ${c.horaTexto}`, c.musicas || [], 'botao ensaiar');
@@ -402,15 +431,21 @@
     $('abrir-conta').textContent = (dados.nome || '?').trim().charAt(0).toUpperCase();
     $('conta-nome').textContent = dados.nome + ' · ' + dados.igreja;
     const n = dados.cultos.length;
+    const montando = (dados.semanasEmElaboracao || []).length > 0;
     $('resumo').textContent = n === 0
-      ? 'Você não está escalado(a) nos próximos 60 dias.'
+      ? (montando ? 'Sua escala dos próximos dias ainda está sendo montada.' : 'Você não está escalado(a) nos próximos 60 dias.')
       : `Você serve em ${n} ${n === 1 ? 'culto' : 'cultos'} nos próximos 60 dias.`;
     const [proximo, ...depois] = dados.cultos;
     $('destaque').replaceChildren(proximo ? cartaoDestaque(proximo)
-      : criar('div', { className: 'cartao vazio-escala' }, criar('p', { textContent: 'Nenhum culto para você nos próximos 60 dias. Quando te escalarem, ele aparece aqui.' })));
+      : criar('div', { className: 'cartao vazio-escala' }, criar('p', { textContent: montando
+        ? 'Nenhum culto liberado ainda. Quando a semana for liberada, ele aparece aqui.'
+        : 'Nenhum culto para você nos próximos 60 dias. Quando te escalarem, ele aparece aqui.' })));
     $('depois-titulo').hidden = $('depois').hidden = depois.length === 0;
     $('depois').replaceChildren(...depois.map(itemDepois));
-    $('avisos').replaceChildren(...dados.indisponibilidades.map((i) => criar('div', { className: 'aviso-ind' },
+    // Semanas ainda em elaboração: só o aviso, sem nomes nem funções (que ainda podem mudar).
+    const emElaboracao = (dados.semanasEmElaboracao || []).map((s) => criar('div', { className: 'aviso-ind elaboracao' },
+      criar('span', {}, criar('strong', { textContent: `Semana de ${s.rotulo} em elaboração.` }), ' A escala ainda está sendo montada; ela aparece aqui quando for liberada.')));
+    $('avisos').replaceChildren(...emElaboracao, ...dados.indisponibilidades.map((i) => criar('div', { className: 'aviso-ind' },
       criar('span', {}, 'Você avisou: ', criar('strong', { textContent: `não pode ${i.de === i.ate ? 'em' : 'de'} ${periodo(i.de, i.ate)}` }), i.motivo ? ` (${i.motivo}).` : '.'),
       criar('button', { type: 'button', className: 'link', textContent: 'Desfazer', onclick: async () => {
         try {

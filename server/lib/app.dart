@@ -570,6 +570,7 @@ class Servidor {
       ..get('/api/escalas/pdf', _escalaPdf)
       ..post('/api/escalas', _criarCulto)
       ..post('/api/escalas/gerar', _gerarCultos)
+      ..post('/api/escalas/semana', _situacaoSemana)
        ..post('/api/escalas/repetir', _repetirEscala)
        ..get('/api/escalas/indisponibilidades', _listarTodasIndisponibilidades)
        ..post('/api/escalas/indisponibilidades', _criarIndisponibilidade)
@@ -4186,6 +4187,7 @@ class Servidor {
     // Avisos de conflito ("também na porta") só entre as escalas que a conta vê.
     final cultos = [for (final c in cultosDoMes) c.soComEscalas(visiveis)];
     final repertorio = _repertorioPorId();
+    final estadosSemanas = _estadosSemanas();
     final editor = _podeAlgumaEscala(req);
     final monta = [for (final t in TipoEscala.values) if (_podeEscala(req, t)) t];
     return _json({
@@ -4204,6 +4206,15 @@ class Servidor {
         for (final t in TipoEscala.values)
           if (visiveis.contains(t))
             t.name: textoEscalaWhatsapp(cultos, t, mes.mes, nome),
+      },
+      // Em elaboração ou firme, por escala e semana (segunda-feira); sem registro é firme.
+      'semanas': {
+        for (final t in TipoEscala.values)
+          if (visiveis.contains(t))
+            t.name: {
+              for (final semana in {for (final c in cultos) segundaDaSemana(c.data)})
+                semana: _semanaFirmeEm(estadosSemanas, t, semana) ? _semanaFirme : _semanaElaboracao,
+            },
       },
       // As escalas que a conta vê, na ordem das abas.
       'escalas': [for (final t in TipoEscala.values) if (visiveis.contains(t)) {'id': t.name, 'nome': t.nome, 'titulo': t.titulo}],
@@ -4290,6 +4301,12 @@ class Servidor {
         .toList()
       ..sort((a, b) => a.data == b.data ? a.hora.compareTo(b.hora) : a.data.compareTo(b.data));
     if (cultos.isEmpty) return _erro(400, 'Nenhuma pessoa escalada nesta escala para gerar o PDF.');
+    // Só o primeiro nome, como na grade e no WhatsApp (inicial do sobrenome quando repete no mês).
+    final curtos = nomesCurtosEscala({
+      for (final c in cultos)
+        for (final ids in c.da(tipo).values)
+          for (final id in ids) if (nomes[id] case final nome?) id: nome,
+    });
     final logo = File(p.join(pastaWeb, 'logo.png'));
     final pdf = await gerarEscalaPdf(
       cultos: [
@@ -4302,7 +4319,7 @@ class Servidor {
             funcoes: [
               for (final f in c.funcoes(tipo))
                 FuncaoEscalaPdf(f, [
-                  for (final id in c.da(tipo)[f] ?? const <String>[]) nomes[id] ?? '(pessoa removida)',
+                  for (final id in c.da(tipo)[f] ?? const <String>[]) curtos[id] ?? '(pessoa removida)',
                 ]),
             ],
             musicas: [for (final m in c.musicas) MusicaEscalaPdf(m.titulo, m.tom, _primeiraNota(m, repertorio))],
@@ -4321,6 +4338,44 @@ class Servidor {
   }
 
   /// POST /api/escalas/gerar {mes} — cria os cultos do mês a partir dos horários da página inicial.
+  // ---------- Semanas: em elaboração ou firme ----------
+
+  static const _semanaElaboracao = 'elaboracao', _semanaFirme = 'firme';
+
+  /// Situação gravada de cada escala e semana ('louvor@2026-12-07' → 'elaboracao'). Sem registro, firme.
+  Map<String, String> _estadosSemanas() => {
+        for (final d in store.listar('semanasEscala')) d['id'] as String: d['estado'] as String,
+      };
+
+  static bool _semanaFirmeEm(Map<String, String> estados, TipoEscala t, String segunda) =>
+      estados['${t.name}@$segunda'] != _semanaElaboracao;
+
+  /// POST /api/escalas/semana {tipo, semana (segunda-feira aaaa-mm-dd), estado: firme|elaboracao} —
+  /// libera a semana dessa escala para a Minha Escala ou volta para em elaboração. Só quem monta a escala.
+  Future<Response> _situacaoSemana(Request req) async {
+    final corpo = await _corpo(req);
+    final tipo = TipoEscala.porNome(corpo['tipo']);
+    if (tipo == null) return _erro(400, 'Escala inválida.');
+    if (!_podeEscala(req, tipo)) return _semPermissaoEscala(tipo);
+    final semana = corpo['semana'];
+    final dia = semana is String && RegExp(r'^\d{4}-\d{2}-\d{2}$').hasMatch(semana) ? DateTime.tryParse(semana) : null;
+    if (dia == null || diaIso(dia) != semana || dia.weekday != DateTime.monday) return _erro(400, 'Semana inválida.');
+    final estado = corpo['estado'];
+    if (estado != _semanaFirme && estado != _semanaElaboracao) return _erro(400, 'Situação inválida.');
+    final chave = '${tipo.name}@$semana';
+    final antes = _semanaFirmeEm(_estadosSemanas(), tipo, semana as String) ? _semanaFirme : _semanaElaboracao;
+    if (antes != estado) {
+      await store.salvar('semanasEscala', {
+        'id': chave, 'tipo': tipo.name, 'semana': semana, 'estado': estado,
+        'alteradoEm': _agora().toIso8601String(), 'alteradoPor': Auth.contaDa(req)?.nome ?? '',
+      });
+      await _auditar(req, tipo: 'escala', acao: estado == _semanaFirme ? 'semana-liberada' : 'semana-em-elaboracao',
+          alvo: 'Semana de ${rotuloSemana(semana)}',
+          detalhe: '${tipo.titulo}: ${estado == _semanaFirme ? 'firme, liberada na Minha Escala' : 'voltou para em elaboração'}');
+    }
+    return _json({'tipo': tipo.name, 'semana': semana, 'estado': estado});
+  }
+
   Future<Response> _gerarCultos(Request req) async {
     if (!_podeCultos(req)) return _semPermissaoCultos;
     final mes = _mesDe((await _corpo(req))['mes']);
@@ -4337,7 +4392,23 @@ class Servidor {
             if (culto.participaDeAlguma) culto.toJson(),
     ];
     if (novos.isNotEmpty) {
+      // Semana que só tem cultos novos começa em elaboração em cada escala do culto; semana que
+      // já tinha culto (virada do mês) fica como estava.
+      final semanasAntigas = {for (final e in existentes) segundaDaSemana(e.substring(0, 10))};
+      final estados = _estadosSemanas();
+      final emElaboracao = <String, Map<String, dynamic>>{};
+      for (final n in novos) {
+        final culto = CultoEscala.fromJson(n);
+        final semana = segundaDaSemana(culto.data);
+        if (semanasAntigas.contains(semana)) continue;
+        for (final t in TipoEscala.values) {
+          final chave = '${t.name}@$semana';
+          if (!culto.participa(t) || estados.containsKey(chave)) continue;
+          emElaboracao[chave] = {'id': chave, 'tipo': t.name, 'semana': semana, 'estado': _semanaElaboracao, 'alteradoEm': _agora().toIso8601String()};
+        }
+      }
       await store.salvarVarios('escalas', novos);
+      if (emElaboracao.isNotEmpty) await store.salvarVarios('semanasEscala', emElaboracao.values.toList());
       await _auditar(req, tipo: 'escala', acao: 'cultos-gerados', alvo: _nomeMes(mes.ano, mes.mes),
           detalhe: '${novos.length} culto(s) criado(s) a partir dos horários da página inicial');
     }
@@ -4655,6 +4726,35 @@ class Servidor {
     return _json({'link': '$_urlBase/convidado#$token', 'validoAte': diaIso(validoAte), 'nome': atual['nome']});
   }
 
+  /// Equipe completa das escalas [tipos] de um culto, como a pessoa [id] vê na Minha Escala e na
+  /// página do convidado: só o primeiro nome (inicial do sobrenome quando repete na equipe) e
+  /// "voce" no nome dela. Sem contatos nem avisos dos outros.
+  static List<Map<String, dynamic>> _equipesDoCulto(CultoEscala c, String id, Set<TipoEscala> tipos, Map<String, String> nomes) {
+    final curtos = nomesCurtosEscala({
+      for (final t in tipos)
+        for (final ids in c.da(t).values)
+          for (final p in ids) p: nomes[p] ?? '(pessoa removida)',
+    });
+    return [
+      for (final t in TipoEscala.values)
+        if (tipos.contains(t))
+          {
+            'tipo': t.name,
+            'titulo': t.titulo,
+            'funcoes': [
+              for (final f in c.funcoes(t))
+                if ((c.da(t)[f] ?? const <String>[]).isNotEmpty)
+                  {
+                    'funcao': f,
+                    'pessoas': [
+                      for (final p in c.da(t)[f]!) {'nome': curtos[p] ?? '(pessoa removida)', if (p == id) 'voce': true},
+                    ],
+                  },
+            ],
+          },
+    ];
+  }
+
   /// POST /api/public/convidado {token} — a página /convidado: cultos do convidado, a equipe de cada
   /// escala em que ele está (só o primeiro nome) e, no louvor, as músicas.
   Future<Response> _escalaDoConvidado(Request req) async {
@@ -4689,25 +4789,7 @@ class Servidor {
             'nome': c.nome,
             'ceia': c.ceia,
             'funcoes': [for (final s in c.servindo) if (s.membroId == id) {'tipo': s.tipo.name, 'funcao': s.funcao}],
-            'equipes': [
-              for (final t in TipoEscala.values)
-                if (c.servindo.any((s) => s.membroId == id && s.tipo == t))
-                  {
-                    'tipo': t.name,
-                    'titulo': t.titulo,
-                    'funcoes': [
-                      for (final f in c.funcoes(t))
-                        if ((c.da(t)[f] ?? const <String>[]).isNotEmpty)
-                          {
-                            'funcao': f,
-                            'pessoas': [
-                              for (final p in c.da(t)[f]!)
-                                {'nome': primeiroNomeEscala(nomes[p] ?? '(pessoa removida)'), if (p == id) 'voce': true},
-                            ],
-                          },
-                    ],
-                  },
-            ],
+            'equipes': _equipesDoCulto(c, id, {for (final s in c.servindo) if (s.membroId == id) s.tipo}, nomes),
             'musicas': [
               if (c.escalaLouvor && c.servindo.any((s) => s.membroId == id && s.tipo == TipoEscala.louvor))
                 for (final m in c.musicas)
@@ -4735,6 +4817,27 @@ class Servidor {
           null => null,
         };
     final ministro = _podeNaConta(req, Permissao.musicasMinistro);
+    final estados = _estadosSemanas();
+    // Semanas com alguma função da pessoa ainda em elaboração: só o aviso, sem nomes.
+    final semanasEmElaboracao = <String>{};
+    final meus = <({CultoEscala c, List<({TipoEscala tipo, String funcao, String membroId})> funcoes, bool emElaboracao, bool louvorVisivel})>[];
+    for (final c in _cultosVisiveis()) {
+      if (c.data.compareTo(hoje) < 0 || c.data.compareTo(limite) > 0) continue;
+      final minhas = [for (final s in c.servindo) if (s.membroId == id) s];
+      if (minhas.isEmpty) continue;
+      bool firme(TipoEscala t) => _semanaFirmeEm(estados, t, segundaDaSemana(c.data));
+      // O ministro vê o culto dele em elaboração, para escolher as músicas.
+      final visiveis = [for (final s in minhas) if (firme(s.tipo) || (s.tipo == TipoEscala.louvor && s.funcao == 'Ministro')) s];
+      if (visiveis.length < minhas.length) semanasEmElaboracao.add(segundaDaSemana(c.data));
+      if (visiveis.isEmpty) continue;
+      meus.add((
+        c: c,
+        funcoes: visiveis,
+        emElaboracao: visiveis.any((s) => !firme(s.tipo)),
+        louvorVisivel: firme(TipoEscala.louvor) || visiveis.any((s) => s.tipo == TipoEscala.louvor),
+      ));
+    }
+    final nomesEquipe = _nomesEscala();
     final uso = ministro ? _usoDoRepertorio() : const <String, ({String ultima, int vezes})>{};
     final meuUso = ministro ? _usoDoRepertorio(ministroId: id) : const <String, ({String ultima, int vezes})>{};
     return _json({
@@ -4756,10 +4859,10 @@ class Servidor {
               },
         ],
       'cultos': [
-        for (final c in _cultosVisiveis())
-          if (c.data.compareTo(hoje) >= 0 && c.data.compareTo(limite) <= 0 && c.servindo.any((s) => s.membroId == id))
+        for (final (:c, :funcoes, :emElaboracao, :louvorVisivel) in meus)
             {
               'id': c.id,
+              if (emElaboracao) 'emElaboracao': true,
               'podeEscolherMusicas': c.escalaLouvor && _podeNaConta(req, Permissao.musicasMinistro) &&
                   (c.da(TipoEscala.louvor)['Ministro'] ?? const <String>[]).contains(id),
               'data': c.data,
@@ -4768,9 +4871,14 @@ class Servidor {
               'horaTexto': horaCurtaEscala(c.hora),
               'nome': c.nome,
               'ceia': c.ceia,
-              'funcoes': [for (final s in c.servindo) if (s.membroId == id) {'tipo': s.tipo.name, 'funcao': s.funcao}],
+              'funcoes': [for (final s in funcoes) {'tipo': s.tipo.name, 'funcao': s.funcao}],
+              // Quem serve junto, só nas escalas firmes da pessoa (em elaboração a equipe ainda muda).
+              'equipes': _equipesDoCulto(c, id, {
+                for (final s in funcoes)
+                  if (_semanaFirmeEm(estados, s.tipo, segundaDaSemana(c.data))) s.tipo,
+              }, nomesEquipe),
               'musicas': [
-                for (final m in c.escalaLouvor ? c.musicas : <Musica>[])
+                for (final m in c.escalaLouvor && louvorVisivel ? c.musicas : <Musica>[])
                   {
                     ...m.toJson(),
                     if (_primeiraNota(m, repertorio) case final nota when nota.isNotEmpty) 'primeiraNota': nota,
@@ -4778,6 +4886,9 @@ class Servidor {
                   },
               ],
             },
+      ],
+      'semanasEmElaboracao': [
+        for (final semana in semanasEmElaboracao.toList()..sort()) {'semana': semana, 'rotulo': rotuloSemana(semana)},
       ],
       'indisponibilidades': [
         if (_podeNaConta(req, Permissao.indisponibilidade))

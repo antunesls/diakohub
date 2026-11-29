@@ -1,4 +1,5 @@
 import 'membro.dart';
+import 'visita.dart' show diaIso;
 
 /// As escalas do culto. Cada uma tem permissões próprias de ver e de montar.
 enum TipoEscala {
@@ -266,6 +267,19 @@ const nomesMeses = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 
 String rotuloDia(String data) {
   final d = DateTime.parse(data);
   return '${_diasCurtos[d.weekday - 1]} ${d.day.toString().padLeft(2, '0')}/${d.month.toString().padLeft(2, '0')}';
+}
+
+/// Segunda-feira da semana do dia (aaaa-mm-dd): a semana da escala vai de segunda a domingo.
+String segundaDaSemana(String data) {
+  final d = DateTime.utc(int.parse(data.substring(0, 4)), int.parse(data.substring(5, 7)), int.parse(data.substring(8, 10)));
+  return diaIso(d.subtract(Duration(days: d.weekday - 1)));
+}
+
+/// "07/12 a 13/12" para a semana que começa na segunda [segunda].
+String rotuloSemana(String segunda) {
+  final d = DateTime.utc(int.parse(segunda.substring(0, 4)), int.parse(segunda.substring(5, 7)), int.parse(segunda.substring(8, 10)));
+  String f(DateTime x) => '${x.day.toString().padLeft(2, '0')}/${x.month.toString().padLeft(2, '0')}';
+  return '${f(d)} a ${f(d.add(const Duration(days: 6)))}';
 }
 
 /// Um culto que se repete toda semana.
