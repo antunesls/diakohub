@@ -119,15 +119,32 @@ function desenharEscala() {
   const cabecalho = el('tr', {}, el('th', { scope: 'col' }, 'Culto'),
     ...colunas.map((f) => el('th', { scope: 'col' }, f)),
     tipo === 'louvor' ? el('th', { scope: 'col' }, 'Músicas') : null);
-  const linhas = d.cultos.map((c) => el('tr', {},
+  // Uma faixa por semana (segunda a domingo) com a chave Em elaboração | Firme da escala aberta.
+  const colunasTotal = 1 + colunas.length + (tipo === 'louvor' ? 1 : 0);
+  const linhas = [];
+  let semanaAtual = null;
+  for (const c of d.cultos) {
+    const semana = segundaDaSemanaEscala(c.data);
+    if (semana !== semanaAtual) {
+      semanaAtual = semana;
+      linhas.push(faixaSemana(semana, tipo, podeTipo, colunasTotal));
+    }
+    linhas.push(linhaCulto(c, semanaFirme(semana, tipo)));
+  }
+  function linhaCulto(c, firme) {
+    return el('tr', { class: firme ? '' : 'em-elaboracao' },
     el('td', { class: 'culto' },
       el('div', { style: 'font-weight:600' }, `${c.rotulo} · ${c.horaTexto}`),
       el('div', { class: 'sub' }, c.nome + (c.tema && tipo === 'pastoral' ? ' · ' + c.tema : '')),
       c.ceia ? el('span', { class: 'ceia' }, 'Santa Ceia') : null,
+      (c.observacoes || {})[tipo] ? el('div', { class: 'obs-culto', title: 'Observação desta escala' }, '📝 ' + c.observacoes[tipo]) : null,
+      podeTipo ? el('div', {}, el('button', { type: 'button', class: 'link', style: 'font-size:13px', onclick: () => abrirObservacao(c, tipo) },
+        (c.observacoes || {})[tipo] ? 'Editar observação' : 'Observação')) : null,
       d.pode.cultos ? el('div', {}, el('button', { type: 'button', class: 'link', style: 'font-size:13px', onclick: () => abrirCulto(c) }, 'Editar culto')) : null,
       el('div', {}, el('button', { type: 'button', class: 'link', style: 'font-size:13px', onclick: () => abrirAvisarGrupo(c.id) }, 'Avisar o grupo'))),
     ...colunas.map((f) => el('td', {}, celulaEscala(c, tipo, f, podeTipo))),
-    tipo === 'louvor' ? el('td', {}, celulaMusicas(c, d.pode.louvor)) : null));
+    tipo === 'louvor' ? el('td', {}, celulaMusicas(c, d.pode.louvor)) : null);
+  }
   $('escala-grade').replaceChildren(el('thead', {}, cabecalho), el('tbody', {}, ...linhas));
 
   $('escala-avisos').replaceChildren(...elementosAvisosEscala(avisos));
@@ -165,6 +182,60 @@ $('avisos-escala-fechar').addEventListener('click', () => $('dlg-avisos-escala')
 function periodo(de, ate) {
   const f = (iso) => iso.slice(8, 10) + '/' + iso.slice(5, 7);
   return de === ate ? f(de) : `${f(de)} a ${f(ate)}`;
+}
+
+// ---------- Semana: em elaboração ou firme (a Minha Escala só mostra a firme) ----------
+
+/** Segunda-feira da semana do dia aaaa-mm-dd (a semana da escala vai de segunda a domingo). */
+function segundaDaSemanaEscala(data) {
+  const d = new Date(data + 'T12:00:00');
+  d.setDate(d.getDate() - ((d.getDay() + 6) % 7));
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
+/** "07/12 a 13/12". */
+function rotuloSemanaEscala(segunda) {
+  const d = new Date(segunda + 'T12:00:00');
+  const fim = new Date(d);
+  fim.setDate(d.getDate() + 6);
+  const f = (x) => `${String(x.getDate()).padStart(2, '0')}/${String(x.getMonth() + 1).padStart(2, '0')}`;
+  return `${f(d)} a ${f(fim)}`;
+}
+
+/** Sem registro no servidor, a semana é firme. */
+const semanaFirme = (segunda, tipo) => ((escala.dados.semanas || {})[tipo] || {})[segunda] !== 'elaboracao';
+
+/** Linha de título da semana: a chave para quem monta esta escala, só o selo para quem vê. */
+function faixaSemana(segunda, tipo, podeTipo, colunas) {
+  const firme = semanaFirme(segunda, tipo);
+  const rotulo = rotuloSemanaEscala(segunda);
+  const controle = podeTipo
+    ? el('span', { class: 'chave-semana', role: 'group', 'aria-label': `Semana de ${rotulo}` },
+      ...[['elaboracao', 'Em elaboração'], ['firme', 'Firme']].map(([estado, texto]) => el('button', {
+        type: 'button', class: estado, 'aria-pressed': String((estado === 'firme') === firme),
+        onclick: () => mudarSemana(segunda, tipo, estado),
+      }, texto)))
+    : el('span', { class: 'selo-semana ' + (firme ? 'firme' : 'elaboracao') }, firme ? 'Firme' : 'Em elaboração');
+  return el('tr', { class: 'faixa-semana' }, el('td', { colspan: colunas },
+    el('div', { class: 'linha-semana' },
+      el('strong', {}, `Semana de ${rotulo}`),
+      el('small', {}, firme ? 'liberada na Minha Escala' : 'em elaboração: só quem monta a escala vê'),
+      controle)));
+}
+
+async function mudarSemana(segunda, tipo, estado) {
+  const firme = semanaFirme(segunda, tipo);
+  if ((estado === 'firme') === firme) return;
+  try {
+    await api('POST', '/api/escalas/semana', { tipo, semana: segunda, estado });
+    await carregarEscalas();
+    const rotulo = rotuloSemanaEscala(segunda);
+    mensagem($('resultado-escala'), estado === 'firme'
+      ? `Semana de ${rotulo} liberada: quem está escalado já vê na Minha Escala.`
+      : `Semana de ${rotulo} voltou para em elaboração. Quem já consultou pode ter anotado: avise o grupo da mudança.`);
+  } catch (err) {
+    mensagem($('resultado-escala'), err.message, false);
+  }
 }
 
 // ---------- Nomes na grade: só o primeiro ----------
@@ -288,6 +359,20 @@ function abrirEscalar(c, tipo, funcao) {
   });
 }
 $('escalar-busca').addEventListener('input', () => escalarAtual && desenharEscalar());
+
+// ---------- Observação da escala no culto ----------
+
+/** Recado para quem serve nesta escala neste culto ("Ensaio sábado 17h"): Minha Escala, WhatsApp, PDF e convidado. */
+function abrirObservacao(c, tipo) {
+  $('observacao-escala').textContent = `${tipoEscala(tipo).titulo} · observação`;
+  $('titulo-observacao').textContent = `${c.rotulo} · ${c.horaTexto}`;
+  $('observacao-texto').value = (c.observacoes || {})[tipo] || '';
+  abrirDialogo($('dlg-observacao'), $('erro-observacao'), async () => {
+    await api('PUT', '/api/escalas/' + c.id, { tipo, observacao: $('observacao-texto').value });
+    await carregarEscalas();
+  });
+  $('observacao-texto').focus();
+}
 
 // ---------- Convidado: nome livre na escala e link temporário ----------
 
@@ -536,6 +621,7 @@ const linkMinhaEscala = () => location.origin + '/minha-escala';
 function textoAvisarCulto(c, tipo) {
   return textoAvisoCulto({
     culto: { titulo: `${c.rotulo} · ${c.horaTexto}`, nome: c.nome, ceia: c.ceia, tema: tipo === 'pastoral' ? c.tema : '' },
+    observacao: (c.observacoes || {})[tipo] || '',
     // Os mesmos nomes curtos da grade (primeiro nome; inicial do sobrenome quando repete no mês).
     equipe: c.funcoes[tipo].map((f) => [f, (c[tipo][f] || []).map((p) => (escala.nomesGrade || {})[p.id] || primeiroNomeEscala(p.nome))]),
     musicas: tipo === 'louvor' ? (c.musicas || []).map((m) => ({ titulo: m.titulo, tom: m.tom, primeiraNota: m.primeiraNota })) : null,
@@ -548,6 +634,13 @@ function atualizarAvisarGrupo() {
   const qual = $('avisar-qual').value;
   const c = d.cultos.find((x) => x.id === qual);
   $('avisar-texto').value = c ? textoAvisarCulto(c, escala.tipo) : textoAvisoMes(d.whatsapp[escala.tipo] || '', linkMinhaEscala(), escala.tipo === 'louvor');
+  // Não bloqueia: só lembra que quem abrir a Minha Escala ainda não vê essas semanas.
+  const pendentes = [...new Set((c ? [c] : d.cultos).map((x) => segundaDaSemanaEscala(x.data)))]
+    .filter((s) => !semanaFirme(s, escala.tipo));
+  $('avisar-elaboracao').hidden = !pendentes.length;
+  $('avisar-elaboracao').textContent = pendentes.length
+    ? `${pendentes.length === 1 ? 'A semana de ' + rotuloSemanaEscala(pendentes[0]) + ' ainda está' : 'As semanas de ' + pendentes.map(rotuloSemanaEscala).join(', ') + ' ainda estão'} em elaboração: quem abrir a Minha Escala ainda não vê. Libere na grade antes de avisar.`
+    : '';
   $('avisar-abrir').href = linkWhatsappTexto($('avisar-texto').value);
   $('avisar-resultado').textContent = '';
 }

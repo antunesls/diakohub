@@ -18,9 +18,10 @@ const listaNomesAviso = (n) => (n.length <= 1 ? n.join('') : `${n.slice(0, -1).j
  * [culto]: { titulo: 'Dom 06/12 · 19h', nome, ceia, tema }.
  * [equipe]: [[função, [nomes curtos]]] na ordem das funções; vazias ficam de fora (a principal vira "a definir").
  * [musicas]: [{ titulo, tom, primeiraNota }] ou null quando a escala não tem músicas.
+ * [observacao]: recado da escala para este culto ('' omite), no fim do cartão com 📝.
  * [link]: endereço da Minha Escala ('' omite).
  */
-function textoAvisoCulto({ culto, equipe = [], musicas = null, link = '' }) {
+function textoAvisoCulto({ culto, equipe = [], musicas = null, link = '', observacao = '' }) {
   const extras = [culto.ceia && 'Santa Ceia', culto.nome && culto.nome !== 'Culto' && culto.nome].filter(Boolean);
   const linhas = [`📅 *${culto.titulo}*${extras.length ? ` — ${extras.join(' · ')}` : ''}`];
 
@@ -30,6 +31,8 @@ function textoAvisoCulto({ culto, equipe = [], musicas = null, link = '' }) {
     if (funcao !== (principal && principal[0]) && nomes && nomes.length) linhas.push(`> ${funcao}: ${listaNomesAviso(nomes)}`);
   }
   if (culto.tema) linhas.push(`> Tema: ${culto.tema}`);
+  String(observacao || '').split('\n').map((l) => l.trim()).filter(Boolean)
+    .forEach((l, i) => linhas.push(`> ${i ? '' : '📝 '}${l}`));
 
   if (musicas) {
     linhas.push('', SEPARADOR_AVISO, '', '🎵 *Repertório*');

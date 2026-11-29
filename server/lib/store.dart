@@ -41,7 +41,7 @@ class Store {
   static const colecoes = ['recados', 'motivos', 'membros', 'solicitacoesMembros', 'mensagens', 'galeria', 'visitas', 'escalas',
     'indisponibilidades', 'linksEscala', 'repertorio', 'palavras', 'roteiros', 'escolhasPalavra', 'gestaoCasa', 'atas',
     'ministerios', 'devocionais', 'assinaturasDevocionais', 'enviosDevocionais', 'trilhasDevocionais', 'configDevocionais',
-    'casaisContatos', 'casaisEnvios', 'encontros', 'inscricoes', 'tarefasEncontros', 'materiais', 'tiposMaterial', 'convidados',
+    'casaisContatos', 'casaisEnvios', 'encontros', 'inscricoes', 'tarefasEncontros', 'materiais', 'tiposMaterial', 'convidados', 'semanasEscala',
     'bazarEdicoes', 'bazarItens', 'bazarDoacoes', 'bazarCaixas', 'bazarVendas'];
 
   Stream<String> get mudancas => _mudancas.stream;

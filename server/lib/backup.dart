@@ -448,6 +448,11 @@ class Restauracao {
                   doc['nome'] is! String || (doc['nome'] as String).trim().isEmpty) {
                 throw const FormatException('Convidado da escala inválido.');
               }
+            case 'semanasEscala':
+              if (doc['id'] is! String || TipoEscala.porNome(doc['tipo']) == null ||
+                  !{'firme', 'elaboracao'}.contains(doc['estado']) || doc['semana'] is! String) {
+                throw const FormatException('Situação de semana da escala inválida.');
+              }
             case 'linksEscala':
               if (doc['id'] is! String || doc['hash'] is! String) throw const FormatException('Link de escala inválido.');
             case 'repertorio':

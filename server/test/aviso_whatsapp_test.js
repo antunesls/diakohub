@@ -36,6 +36,12 @@ test('o aviso nunca leva link do YouTube', () => {
   assert.doesNotMatch(texto, /youtu/);
 });
 
+test('observação da escala entra no fim do cartão, linha a linha, com 📝 na primeira', () => {
+  const texto = textoAvisoCulto({ culto: { titulo: 'Dom 06/12 · 19h' }, equipe: [['Ministro', ['Ana']]],
+    observacao: 'Ensaio sábado 17h\n\nChegar 18h30 ' });
+  assert.equal(texto, '📅 *Dom 06/12 · 19h*\n> *Ministro:* Ana\n> 📝 Ensaio sábado 17h\n> Chegar 18h30');
+});
+
 test('ministro a definir, culto sem músicas e escala sem repertório', () => {
   const louvor = textoAvisoCulto({ culto: { titulo: 'Qui 31/12 · 19h', nome: 'Culto da Virada' },
     equipe: [['Ministro', []], ['Vocal', ['Ana S.', 'Ana L.']]], musicas: [], link: LINK });
@@ -61,10 +67,10 @@ test('texto do mês ganha a linha e o link; o link do WhatsApp leva o texto codi
 
 test('painel e Minha Escala carregam o aviso e o painel não tem mais o cartão antigo', () => {
   const painel = fs.readFileSync(path.join(__dirname, '../web/painel.html'), 'utf8');
-  assert.match(painel, /<script src="\/aviso-whatsapp\.js\?v=4"><\/script>\r?\n<script src="\/escalas\.js/);
+  assert.match(painel, /<script src="\/aviso-whatsapp\.js\?v=5"><\/script>\r?\n<script src="\/escalas\.js/);
   assert.match(painel, /id="escala-avisar"/);
   assert.doesNotMatch(painel, /id="escala-whatsapp"/);
   const minha = fs.readFileSync(path.join(__dirname, '../web/minha-escala.html'), 'utf8');
-  assert.match(minha, /<script src="\/aviso-whatsapp\.js\?v=4"><\/script>/);
+  assert.match(minha, /<script src="\/aviso-whatsapp\.js\?v=5"><\/script>/);
   assert.match(minha, /Avisar o grupo do louvor/);
 });

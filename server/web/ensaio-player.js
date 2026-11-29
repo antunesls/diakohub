@@ -87,7 +87,8 @@
           el('div', {}, el('span', { class: 'ens-pos' }), el('h2', { class: 'ens-musica' })),
           el('div', { class: 'ens-notas' },
             el('div', { class: 'ens-nota' }, el('small', { text: 'Tom' }), el('b', { class: 'ens-tom' })),
-            el('div', { class: 'ens-nota' }, el('small', { text: '1ª nota' }), el('b', { class: 'ens-primeira' }))))),
+            el('div', { class: 'ens-nota' }, el('small', { text: '1ª nota' }), el('b', { class: 'ens-primeira' })))),
+        el('p', { class: 'ens-obs', hidden: true })),
       el('div', { class: 'ens-controles' },
         el('div', { class: 'ens-progresso', 'aria-hidden': 'true' }, el('div')),
         el('div', { class: 'ens-tempos' }, el('span', { class: 'ens-t' }), el('span', { class: 'ens-tt' })),
@@ -119,6 +120,10 @@
     q('.ens-musica').textContent = estado.fim ? 'Todas as músicas tocaram' : (m ? m.titulo : '');
     q('.ens-tom').textContent = (!estado.fim && m && m.tom) || '–';
     q('.ens-primeira').textContent = (!estado.fim && m && m.primeiraNota) || '–';
+    // "Observações para a banda" da ficha da música no repertório.
+    const obs = !estado.fim && m && m.observacoes ? m.observacoes : '';
+    q('.ens-obs').textContent = obs ? '📝 ' + obs : '';
+    q('.ens-obs').hidden = !obs;
     const play = q('.ens-play');
     play.replaceChildren(icone(estado.tocando ? 'pausa' : 'play'));
     play.setAttribute('aria-label', estado.tocando ? 'Pausar' : 'Tocar');

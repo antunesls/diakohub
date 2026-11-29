@@ -96,6 +96,15 @@ void main() {
 
     Future<Map> mes(String m, {String? token}) async => (await chamar('GET', '/api/escalas?mes=$m', token: token ?? admin)).$2 as Map;
     Map culto(Map escalas, String data) => (escalas['cultos'] as List).firstWhere((c) => c['data'] == data) as Map;
+    // Semanas geradas começam em elaboração: libera todas do mês (como quem monta faria na grade).
+    Future<void> liberarMes(String m) async {
+      final semanas = (await mes(m))['semanas'] as Map;
+      for (final MapEntry(key: tipo, value: porSemana) in semanas.entries) {
+        for (final semana in (porSemana as Map).keys) {
+          await chamar('POST', '/api/escalas/semana', token: admin, json: {'tipo': tipo, 'semana': semana, 'estado': 'firme'});
+        }
+      }
+    }
 
     setUp(() async {
       agora = DateTime(2026, 10, 28, 10);
@@ -574,6 +583,7 @@ void main() {
     test('Minha escala: login vinculado, isolamento, secretaria e QR comum', () async {
       await chamar('PUT', '/api/admin/configuracoes', token: admin, json: {'siteCultos': 'Domingo — 19h\nQuarta — 20h'});
       await chamar('POST', '/api/escalas/gerar', token: admin, json: {'mes': '2026-11'});
+      await liberarMes('2026-11');
       final bruno = await membro('Bruno Reis', ministerios: ['Louvor']);
       final ana = await membro('Ana Lima', ministerios: ['Louvor']);
       final nov = await mes('2026-11');
@@ -694,6 +704,7 @@ void main() {
     test('Louvor vê somente a própria escala e músicas, sem poder alterar dados', () async {
       await chamar('PUT', '/api/admin/configuracoes', token: admin, json: {'siteCultos': 'Domingo — 19h'});
       await chamar('POST', '/api/escalas/gerar', token: admin, json: {'mes': '2026-11'});
+      await liberarMes('2026-11');
       final idCulto = culto(await mes('2026-11'), '2026-11-01')['id'] as String;
       final bruno = await membro('Bruno', ministerios: ['Louvor']);
       final ana = await membro('Ana', ministerios: ['Louvor']);
@@ -844,6 +855,119 @@ void main() {
           pastaDados: store.pasta, pastaCartazes: p.join(tmp.path, 'cartazes'));
       await restauracao.restaurar(zip);
       expect(store.buscar('repertorio', id)?['titulo'], 'Bondade de Deus');
+    });
+
+    test('semana em elaboração ou firme: a Minha Escala só mostra a firme, menos para o ministro', () async {
+      await chamar('PUT', '/api/admin/configuracoes', token: admin, json: {'siteCultos': 'Domingo — 19h'});
+      // Culto que já existia na semana de 26/10: essa semana continua firme ao gerar novembro.
+      expect((await chamar('POST', '/api/escalas', token: admin, json: {'data': '2026-10-28', 'hora': '20:00', 'nome': 'Culto de oração'})).$1, 201);
+      await chamar('POST', '/api/escalas/gerar', token: admin, json: {'mes': '2026-11'});
+      var nov = await mes('2026-11');
+      expect(nov['semanas']['louvor']['2026-10-26'], 'firme');
+      expect(nov['semanas']['louvor']['2026-11-02'], 'elaboracao');
+      expect(nov['semanas']['pastoral']['2026-11-02'], 'elaboracao');
+
+      final ana = await membro('Ana Ministra', ministerios: ['Louvor']);
+      final bruno = await membro('Bruno Reis', ministerios: ['Louvor']);
+      final d01 = culto(nov, '2026-11-01')['id'], d08 = culto(nov, '2026-11-08')['id'];
+      await chamar('PUT', '/api/escalas/$d01', token: admin, json: {'tipo': 'louvor', 'funcao': 'Violão', 'membros': [bruno]});
+      await chamar('PUT', '/api/escalas/$d08', token: admin, json: {'tipo': 'louvor', 'funcao': 'Violão', 'membros': [bruno]});
+      await chamar('PUT', '/api/escalas/$d08', token: admin, json: {'tipo': 'louvor', 'funcao': 'Ministro', 'membros': [ana]});
+      final tokAna = await criarUsuario('ana.ministra', Perfil.ministro);
+      final tokBruno = await criarUsuario('bruno.reis', Perfil.integrante);
+      final usuarios = (await chamar('GET', '/api/acessos-escala', token: admin)).$2['usuarios'] as List;
+      for (final (login, membroId) in [('ana.ministra', ana), ('bruno.reis', bruno)]) {
+        final usuarioId = usuarios.firstWhere((u) => u['login'] == login)['id'];
+        expect((await chamar('POST', '/api/acessos-escala/vincular', token: admin, json: {'usuarioId': usuarioId, 'membroId': membroId})).$1, 200);
+      }
+
+      // Bruno vê só a semana firme e um aviso sem nomes da outra.
+      var minha = (await chamar('GET', '/api/minha-escala', token: tokBruno)).$2 as Map;
+      expect([for (final c in minha['cultos']) c['data']], ['2026-11-01']);
+      expect(minha['semanasEmElaboracao'], [{'semana': '2026-11-02', 'rotulo': '02/11 a 08/11'}]);
+      // Semana firme: a equipe completa da escala dele, só o primeiro nome e o dele marcado.
+      expect(minha['cultos'].single['equipes'], [
+        {'tipo': 'louvor', 'titulo': 'Escala do louvor', 'funcoes': [{'funcao': 'Violão', 'pessoas': [{'nome': 'Bruno', 'voce': true}]}]},
+      ]);
+      // A ministra vê o culto dela em elaboração, com o selo, para escolher as músicas; sem a equipe.
+      final daAna = (await chamar('GET', '/api/minha-escala', token: tokAna)).$2 as Map;
+      expect(daAna['cultos'].single, containsPair('emElaboracao', true));
+      expect(daAna['cultos'].single['podeEscolherMusicas'], isTrue);
+      expect(daAna['cultos'].single['equipes'], isEmpty);
+
+      // Só quem monta a escala muda a chave; semana tem de ser uma segunda-feira.
+      final comissao = await criarUsuario('comissao', Perfil.comissaoLouvor);
+      final midia = await criarUsuario('midia', Perfil.telao);
+      Future<int> semana(String token, Map<String, dynamic> corpo) async => (await chamar('POST', '/api/escalas/semana', token: token, json: corpo)).$1;
+      expect(await semana(midia, {'tipo': 'louvor', 'semana': '2026-11-02', 'estado': 'firme'}), 403);
+      expect(await semana(comissao, {'tipo': 'pastoral', 'semana': '2026-11-02', 'estado': 'firme'}), 403);
+      expect(await semana(comissao, {'tipo': 'louvor', 'semana': '2026-11-03', 'estado': 'firme'}), 400);
+      expect(await semana(comissao, {'tipo': 'louvor', 'semana': '2026-11-02', 'estado': 'pronta'}), 400);
+      expect(await semana(comissao, {'tipo': 'louvor', 'semana': '2026-11-02', 'estado': 'firme'}), 200);
+      minha = (await chamar('GET', '/api/minha-escala', token: tokBruno)).$2 as Map;
+      expect([for (final c in minha['cultos']) c['data']], ['2026-11-01', '2026-11-08']);
+      expect(minha['semanasEmElaboracao'], isEmpty);
+      expect(minha['cultos'].last.containsKey('emElaboracao'), isFalse);
+      final equipe08 = {for (final f in minha['cultos'].last['equipes'].single['funcoes']) f['funcao']: f['pessoas']};
+      expect(equipe08['Ministro'], [{'nome': 'Ana'}]);
+      expect(equipe08['Violão'], [{'nome': 'Bruno', 'voce': true}]);
+      nov = await mes('2026-11');
+      expect(nov['semanas']['louvor']['2026-11-02'], 'firme');
+      expect(nov['semanas']['pastoral']['2026-11-02'], 'elaboracao'); // cada escala tem a sua chave
+
+      // Pode voltar para em elaboração; a auditoria registra as duas mudanças.
+      expect(await semana(comissao, {'tipo': 'louvor', 'semana': '2026-11-02', 'estado': 'elaboracao'}), 200);
+      expect([for (final c in ((await chamar('GET', '/api/minha-escala', token: tokBruno)).$2 as Map)['cultos']) c['data']], ['2026-11-01']);
+      final trilha = (await chamar('GET', '/api/auditoria?tipo=escala', token: admin)).$2 as List;
+      expect([for (final e in trilha) e['acao']], containsAll(['semana-liberada', 'semana-em-elaboracao']));
+    });
+
+    test('observação da escala e observação da música chegam à Minha Escala e ao convidado', () async {
+      await chamar('PUT', '/api/admin/configuracoes', token: admin, json: {'siteCultos': 'Domingo — 19h'});
+      await chamar('POST', '/api/escalas/gerar', token: admin, json: {'mes': '2026-11'});
+      await liberarMes('2026-11');
+      final bruno = await membro('Bruno Reis', ministerios: ['Louvor']);
+      final (stMus, mus) = await chamar('POST', '/api/repertorio', token: admin,
+          json: {'titulo': 'Abertura', 'cantor': 'Cantor', 'tomDiakonia': 'G', 'observacoes': 'Intro só teclado; bateria entra no refrão'});
+      expect(stMus, 201);
+      final d01 = culto(await mes('2026-11'), '2026-11-01')['id'];
+      await chamar('PUT', '/api/escalas/$d01', token: admin, json: {'tipo': 'louvor', 'funcao': 'Violão', 'membros': [bruno]});
+      await chamar('PUT', '/api/escalas/$d01', token: admin, json: {'musicas': [{'repertorioId': mus['id'], 'tom': 'G'}]});
+
+      // Só quem monta aquela escala escreve a observação; até 500 letras.
+      final comissao = await criarUsuario('comissao', Perfil.comissaoLouvor);
+      expect((await chamar('PUT', '/api/escalas/$d01', token: comissao, json: {'tipo': 'pastoral', 'observacao': 'x'})).$1, 403);
+      expect((await chamar('PUT', '/api/escalas/$d01', token: comissao, json: {'tipo': 'louvor', 'observacao': 'x' * 501})).$1, 400);
+      final (stObs, c01) = await chamar('PUT', '/api/escalas/$d01', token: comissao,
+          json: {'tipo': 'louvor', 'observacao': ' Ensaio sábado 17h '});
+      expect(stObs, 200);
+      expect(c01['observacoes'], {'louvor': 'Ensaio sábado 17h'});
+      await chamar('PUT', '/api/escalas/$d01', token: admin, json: {'tipo': 'pastoral', 'observacao': 'Recado só da pastoral'});
+      // A comissão do louvor vê a pastoral (perfil padrão); a observação da pastoral vem junto, a da recepção não existiria.
+      expect(culto(await mes('2026-11', token: comissao), '2026-11-01')['observacoes'], containsPair('louvor', 'Ensaio sábado 17h'));
+
+      // Minha Escala: só a observação das escalas em que a pessoa está e a da música para a banda.
+      final tok = await criarUsuario('bruno.reis', Perfil.integrante);
+      final usuarioId = ((await chamar('GET', '/api/acessos-escala', token: admin)).$2['usuarios'] as List).firstWhere((u) => u['login'] == 'bruno.reis')['id'];
+      await chamar('POST', '/api/acessos-escala/vincular', token: admin, json: {'usuarioId': usuarioId, 'membroId': bruno});
+      final c = ((await chamar('GET', '/api/minha-escala', token: tok)).$2 as Map)['cultos'].single as Map;
+      expect(c['observacoes'], [{'tipo': 'louvor', 'titulo': 'Escala do louvor', 'texto': 'Ensaio sábado 17h'}]);
+      expect(c['musicas'].single['observacoes'], 'Intro só teclado; bateria entra no refrão');
+
+      // Apagar: texto vazio tira a observação; a auditoria registra.
+      await chamar('PUT', '/api/escalas/$d01', token: comissao, json: {'tipo': 'louvor', 'observacao': ''});
+      expect(culto(await mes('2026-11'), '2026-11-01')['observacoes'], {'pastoral': 'Recado só da pastoral'});
+      final trilha = (await chamar('GET', '/api/auditoria?tipo=escala', token: admin)).$2 as List;
+      expect([for (final e in trilha) e['acao']].where((a) => a == 'observacao-alterada').length, 3);
+
+      // Convidado: vê a observação da escala dele e a da música.
+      await chamar('PUT', '/api/escalas/$d01', token: comissao, json: {'tipo': 'louvor', 'observacao': 'Chegar 18h30'});
+      final conv = (await chamar('POST', '/api/convidados', token: comissao, json: {'nome': 'Marcos Lima'})).$2['id'];
+      await chamar('PUT', '/api/escalas/$d01', token: comissao, json: {'tipo': 'louvor', 'funcao': 'Baixo', 'membros': [conv]});
+      final link = (await chamar('POST', '/api/convidados/$conv/link', token: comissao)).$2['link'] as String;
+      final pub = (await chamar('POST', '/api/public/convidado', json: {'token': link.split('#').last})).$2 as Map;
+      expect(pub['cultos'].single['observacoes'].single['texto'], 'Chegar 18h30');
+      expect(pub['cultos'].single['musicas'].single['observacoes'], 'Intro só teclado; bateria entra no refrão');
     });
 
     test('convidado pelo nome livre: entra na escala e abre o link temporário só com os cultos dele', () async {
