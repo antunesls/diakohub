@@ -454,7 +454,7 @@ function atualizarPreviaResumo() {
     else if (/^_[^_\n]+_$/.test(p)) previa.append(el('em', {}, p.slice(1, -1)));
     else previa.append(p);
   }
-  $('whatsapp-resumo').href = 'https://wa.me/?text=' + encodeURIComponent(texto);
+  $('whatsapp-resumo').href = 'https://api.whatsapp.com/send/?text=' + encodeURIComponent(texto);
 }
 
 $('texto-resumo').addEventListener('input', atualizarPreviaResumo);
@@ -1155,7 +1155,7 @@ async function montarConviteCadastro() {
   atualizarLinkConvite();
 }
 function atualizarLinkConvite() {
-  $('whatsapp-convite-cadastro').href = 'https://wa.me/?text=' + encodeURIComponent($('texto-convite-cadastro').value);
+  $('whatsapp-convite-cadastro').href = 'https://api.whatsapp.com/send/?text=' + encodeURIComponent($('texto-convite-cadastro').value);
 }
 $('texto-convite-cadastro').addEventListener('input', atualizarLinkConvite);
 document.querySelector('.convite-cadastro').addEventListener('toggle', (e) => { if (e.target.open) montarConviteCadastro(); });
@@ -1801,7 +1801,7 @@ async function enviarLinkLgpd(m) {
     $('link-lgpd-resultado').textContent = '';
     const whatsapp = soDigitos(m.whatsapp || m.telefone);
     const numero = whatsapp.length === 10 || whatsapp.length === 11 ? '55' + whatsapp : '';
-    $('whatsapp-link-lgpd').href = `https://wa.me/${numero}?text=${encodeURIComponent(mensagemLinkLgpd)}`;
+    $('whatsapp-link-lgpd').href = `https://api.whatsapp.com/send/?phone=${numero}&text=${encodeURIComponent(mensagemLinkLgpd)}`;
     $('whatsapp-link-lgpd').textContent = numero ? 'Enviar pelo WhatsApp' : 'Abrir no WhatsApp';
     $('dlg-link-lgpd').showModal();
     atualizarFicha(m.id);
@@ -2315,7 +2315,7 @@ function itemAcompanhamento(v) {
         CONTATO_ROTULO[v.contato || 'aContatar'])),
     (v.interesses || []).length ? el('div', { style: 'margin-top:6px' }, ...v.interesses.map(pilulaInteresse)) : null,
     el('div', { class: 'contato-rapido' },
-      fone.length >= 10 ? el('a', { href: `https://wa.me/55${fone}?text=${encodeURIComponent(texto)}`, target: '_blank', rel: 'noopener' }, 'WhatsApp com mensagem') : null,
+      fone.length >= 10 ? el('a', { href: `https://api.whatsapp.com/send/?phone=55${fone}&text=${encodeURIComponent(texto)}`, target: '_blank', rel: 'noopener' }, 'WhatsApp com mensagem') : null,
       fone.length >= 10 ? el('a', { href: 'tel:+55' + fone }, 'Ligar') : el('span', { class: 'dica' }, 'Sem telefone cadastrado')),
     el('div', { style: 'display:flex;flex-wrap:wrap;gap:8px;margin-top:10px;align-items:center' },
       nota, botao('Contatado', salvar('contatado'), 'pequeno'), botao('Sem resposta', salvar('semResposta'))));

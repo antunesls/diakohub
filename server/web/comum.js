@@ -146,7 +146,8 @@ function cartaoEntregaAcesso(nome, login, r) {
   const abrir = el('a', { class: 'botao pequeno', target: '_blank', rel: 'noopener' },
     r.whatsapp ? 'Abrir conversa no WhatsApp' : 'Abrir no WhatsApp');
   const atualizar = () => {
-    abrir.href = 'https://wa.me/' + (r.whatsapp || '') + '?text=' + encodeURIComponent(texto.value);
+    // Direto no api.whatsapp.com/send/: o redirecionamento do wa.me troca os emojis por "?".
+    abrir.href = 'https://api.whatsapp.com/send/?' + (r.whatsapp ? 'phone=' + r.whatsapp + '&' : '') + 'text=' + encodeURIComponent(texto.value);
   };
   texto.addEventListener('input', atualizar);
   atualizar();

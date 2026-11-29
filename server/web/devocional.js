@@ -79,7 +79,7 @@
         caixa.append(ol);
         artigo.append(caixa);
       }
-      const compartilhar = link('https://wa.me/?text=' + encodeURIComponent(`${d.titulo}\n${location.origin}/devocional?id=${encodeURIComponent(d.id)}`),
+      const compartilhar = link('https://api.whatsapp.com/send/?text=' + encodeURIComponent(`${d.titulo}\n${location.origin}/devocional?id=${encodeURIComponent(d.id)}`),
         'Compartilhar no WhatsApp', 'botao secundario');
       compartilhar.target = '_blank'; compartilhar.rel = 'noopener';
       artigo.append(compartilhar);

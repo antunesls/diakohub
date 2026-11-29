@@ -56,15 +56,15 @@ test('texto do mês ganha a linha e o link; o link do WhatsApp leva o texto codi
   assert.equal(textoAvisoMes('*Louvor · dezembro*', LINK, true), `*Louvor · dezembro*\n\n${SEPARADOR_AVISO}\nOuça e ensaie na Minha Escala: ${LINK}`);
   assert.equal(textoAvisoMes('*Pastoral · dezembro*', LINK), `*Pastoral · dezembro*\n\n${SEPARADOR_AVISO}\nVeja sua escala na Minha Escala: ${LINK}`);
   assert.equal(textoAvisoMes('*Louvor*', ''), '*Louvor*');
-  assert.equal(linkWhatsappTexto('*Oi* & tchau'), 'https://wa.me/?text=*Oi*%20%26%20tchau');
+  assert.equal(linkWhatsappTexto('*Oi* & tchau'), 'https://api.whatsapp.com/send/?text=*Oi*%20%26%20tchau');
 });
 
 test('painel e Minha Escala carregam o aviso e o painel não tem mais o cartão antigo', () => {
   const painel = fs.readFileSync(path.join(__dirname, '../web/painel.html'), 'utf8');
-  assert.match(painel, /<script src="\/aviso-whatsapp\.js\?v=3"><\/script>\r?\n<script src="\/escalas\.js/);
+  assert.match(painel, /<script src="\/aviso-whatsapp\.js\?v=4"><\/script>\r?\n<script src="\/escalas\.js/);
   assert.match(painel, /id="escala-avisar"/);
   assert.doesNotMatch(painel, /id="escala-whatsapp"/);
   const minha = fs.readFileSync(path.join(__dirname, '../web/minha-escala.html'), 'utf8');
-  assert.match(minha, /<script src="\/aviso-whatsapp\.js\?v=3"><\/script>/);
+  assert.match(minha, /<script src="\/aviso-whatsapp\.js\?v=4"><\/script>/);
   assert.match(minha, /Avisar o grupo do louvor/);
 });

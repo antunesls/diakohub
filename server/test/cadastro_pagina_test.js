@@ -28,7 +28,7 @@ test('painel traz convite pronto para o WhatsApp com o link do cadastro', () => 
   const script = fs.readFileSync(path.join(__dirname, '../web/painel.js'), 'utf8');
   assert.match(pagina, /id="texto-convite-cadastro"/);
   assert.match(pagina, /id="whatsapp-convite-cadastro"/);
-  assert.match(script, /wa\.me\/\?text=/);
+  assert.match(script, /api\.whatsapp\.com\/send\/\?text=/);
 });
 
 test('formulário público não estoura a largura no celular', () => {

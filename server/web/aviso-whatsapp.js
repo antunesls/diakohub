@@ -50,9 +50,12 @@ function textoAvisoMes(texto, link, comMusicas = false) {
   return `${texto}\n\n${SEPARADOR_AVISO}\n${comMusicas ? 'Ouça e ensaie na Minha Escala' : 'Veja sua escala na Minha Escala'}: ${link}`;
 }
 
-/** Link que abre o WhatsApp com o texto pronto (a pessoa escolhe o grupo). */
+/**
+ * Link que abre o WhatsApp com o texto pronto (a pessoa escolhe o grupo). Direto no
+ * api.whatsapp.com/send/: o redirecionamento do wa.me troca os emojis por "?".
+ */
 function linkWhatsappTexto(texto) {
-  return 'https://wa.me/?text=' + encodeURIComponent(texto);
+  return 'https://api.whatsapp.com/send/?text=' + encodeURIComponent(texto);
 }
 
 if (typeof module !== 'undefined' && module.exports) module.exports = { textoAvisoCulto, textoAvisoMes, linkWhatsappTexto, SEPARADOR_AVISO };

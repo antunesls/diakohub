@@ -245,7 +245,7 @@ function prepararConviteEncontro(encontro) {
   const texto = el('textarea', { rows: 9, maxlength: 10000, 'aria-label': 'Texto do convite', class: 'encontro-campo-largo' });
   texto.value = textoConviteEncontro(encontro);
   const compartilhar = el('a', { class: 'botao secundario pequeno', target: '_blank', rel: 'noopener noreferrer' }, 'Abrir no WhatsApp');
-  const atualizar = () => { compartilhar.href = 'https://wa.me/?text=' + encodeURIComponent(texto.value); };
+  const atualizar = () => { compartilhar.href = 'https://api.whatsapp.com/send/?text=' + encodeURIComponent(texto.value); };
   texto.addEventListener('input', atualizar); atualizar();
   janela.conteudo.append(el('p', { class: 'dica' }, 'Confira o convite. Copiar ou abrir WhatsApp não envia, não confirma presença e não registra contato.'),
     texto, el('div', { class: 'barra' }, botao('Copiar convite', async () => {
@@ -606,7 +606,7 @@ function linkInscricaoEncontro(alvo, e, atualizar) {
             try { await navigator.clipboard.writeText(endereco); mensagem(status, 'Link copiado.'); }
             catch (_) { campo.select?.(); mensagem(status, 'Selecione o endereço e copie.', false); }
           }, 'pequeno'),
-          el('a', { class: 'botao secundario pequeno', href: 'https://wa.me/?text=' + encodeURIComponent(texto), target: '_blank', rel: 'noopener noreferrer' }, 'Enviar no WhatsApp'),
+          el('a', { class: 'botao secundario pequeno', href: 'https://api.whatsapp.com/send/?text=' + encodeURIComponent(texto), target: '_blank', rel: 'noopener noreferrer' }, 'Enviar no WhatsApp'),
           el('a', { class: 'botao secundario pequeno', href: endereco, target: '_blank', rel: 'noopener noreferrer' }, 'Abrir página'),
           el('a', { class: 'botao secundario pequeno', href: `/inscricao/${encodeURIComponent(link.codigo)}/qr.png`, download: `inscricao-${(e.titulo || 'encontro').toLowerCase().replace(/[^a-z0-9]+/g, '-')}.png` }, 'Baixar QR'),
           el('a', { class: 'botao secundario pequeno', href: `/inscricao/${encodeURIComponent(link.codigo)}/qr.png?telao=1`, download: `inscricao-${(e.titulo || 'encontro').toLowerCase().replace(/[^a-z0-9]+/g, '-')}-telao.png` }, 'QR para o telão')),

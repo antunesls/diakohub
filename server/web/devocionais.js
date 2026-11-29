@@ -513,7 +513,7 @@ function abrirEditorDevocional(d = {}, saidaConfirmada = false) {
           el('a', { class: 'botao secundario pequeno', href: link, target: '_blank', rel: 'noopener' }, 'Abrir página pública'),
           botao('Copiar link', copiar(() => link, 'Link copiado.')),
           botao('Copiar para o Canal', copiar(() => textoCanalDevocional(devocionalEdicao, link), 'Texto para o Canal do WhatsApp copiado. Cole no Canal da igreja.')),
-          el('a', { class: 'botao secundario pequeno', target: '_blank', rel: 'noopener', href: 'https://wa.me/?text=' + encodeURIComponent(`${devocionalEdicao.titulo}\nUm devocional para você. Leia: ${link}`) }, 'Compartilhar no WhatsApp'))) : null,
+          el('a', { class: 'botao secundario pequeno', target: '_blank', rel: 'noopener', href: 'https://api.whatsapp.com/send/?text=' + encodeURIComponent(`${devocionalEdicao.titulo}\nUm devocional para você. Leia: ${link}`) }, 'Compartilhar no WhatsApp'))) : null,
     ].filter(Boolean));
   }
   function agendadoTexto(st) {

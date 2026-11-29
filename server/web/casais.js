@@ -131,7 +131,7 @@ function abrirMensagemCasal(casal, editor, resultado) {
         let numero = (contato?.whatsapp || contato?.telefone || '').replace(/\D/g, '');
         if (numero.length === 10 || numero.length === 11) numero = `55${numero}`;
         if (numero.length < 12 || numero.length > 15) throw new Error('Contato sem número de WhatsApp válido.');
-        window.open(`https://wa.me/${numero}?text=${encodeURIComponent(texto.value)}`, '_blank', 'noopener,noreferrer');
+        window.open(`https://api.whatsapp.com/send/?phone=${numero}&text=${encodeURIComponent(texto.value)}`, '_blank', 'noopener,noreferrer');
         mensagem(resultado, 'WhatsApp aberto; envio e registro dependem de ação humana.');
       }, resultado),
       acaoCasal('Prévia de e-mail', async () => {

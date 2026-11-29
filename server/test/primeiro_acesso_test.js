@@ -42,7 +42,7 @@ test('a resposta "trocar-senha" de qualquer chamada recarrega e mostra a tela', 
 test('entrega do acesso: prévia editável, copiar e WhatsApp com ou sem número', () => {
   const js = web('comum.js');
   assert.match(js, /function cartaoEntregaAcesso\(nome, login, r\)/);
-  assert.match(js, /abrir\.href = 'https:\/\/wa\.me\/' \+ \(r\.whatsapp \|\| ''\) \+ '\?text=' \+ encodeURIComponent\(texto\.value\);/);
+  assert.match(js, /abrir\.href = 'https:\/\/api\.whatsapp\.com\/send\/\?' \+ \(r\.whatsapp \? 'phone=' \+ r\.whatsapp \+ '&' : ''\) \+ 'text=' \+ encodeURIComponent\(texto\.value\);/);
   assert.match(js, /texto\.addEventListener\('input', atualizar\);/);
   assert.match(web('acessos.js'), /caixa\.replaceChildren\(cartaoEntregaAcesso\(nome, login, r\),/);
   assert.match(web('acessos-escala.js'), /caixa\.replaceChildren\(cartaoEntregaAcesso\(nome, login, r\)\);/);
