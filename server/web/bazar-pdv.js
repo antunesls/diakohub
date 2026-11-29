@@ -206,14 +206,19 @@ function render() {
   const { itens, vendas = [] } = estado.dados;
   $('pdv-atalhos').replaceChildren(...itens.filter((i) => i.tipo === 'quantidade')
     .sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR'))
-    .map((i) => el('button', { type: 'button', onclick: () => adicionar(i) }, el('b', {}, i.nome), reais(i.precoCentavos))));
+    .map((i) => el('button', { type: 'button', class: i.promocao ? 'promo' : '', onclick: () => adicionar(i) }, el('b', {}, i.nome), reais(i.precoCentavos))));
+  const promocoes = estado.dados.promocoes || [];
+  $('pdv-promocoes').replaceChildren(...promocoes.map((x) => el('span', {}, `${x.nome}${x.categoria ? ` (${x.categoria})` : ''}`)));
+  $('pdv-promocoes').hidden = !promocoes.length;
   $('pdv-atalhos').hidden = !$('pdv-atalhos').children.length;
 
   $('pdv-carrinho').replaceChildren(...(estado.carrinho.length ? estado.carrinho.map((c) => {
     const i = itemPorId(c.id);
     const menos = () => { c.quantidade--; if (c.quantidade <= 0) estado.carrinho = estado.carrinho.filter((x) => x !== c); render(); };
     return el('div', { class: 'pdv-item' },
-      el('div', {}, el('div', { class: 'nome' }, i.nome), el('div', { class: 'det' }, `${i.codigo} · ${reais(i.precoCentavos)}${i.tipo === 'unico' ? ' · peça única' : ''}`)),
+      el('div', {}, el('div', { class: 'nome' }, i.nome), el('div', { class: 'det' }, `${i.codigo} · `,
+        i.promocao ? [el('s', {}, reais(i.precoOriginalCentavos)), ' '] : null, reais(i.precoCentavos),
+        i.tipo === 'unico' ? ' · peça única' : '', i.promocao ? el('span', { class: 'pdv-promo' }, i.promocao) : null)),
       el('div', { class: 'preco' }, reais(i.precoCentavos * c.quantidade)),
       el('span'),
       el('div', { class: 'pdv-qtd' },

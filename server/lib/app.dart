@@ -470,6 +470,24 @@ class Servidor {
       ..get('/api/bazar', (Request _) => _json(bazar.listar()))
       ..get('/api/bazar/pdv', (Request req) => _json(bazar.pdv(caixaId: req.url.queryParameters['caixa'])))
       ..get('/api/bazar/pix', _pixBazar)
+      ..get('/api/bazar/relatorio', (Request req) => _operacaoCasais(() => bazar.relatorio(_edicaoRelatorio(req))))
+      ..get('/api/bazar/relatorio.csv', (Request req) {
+        try {
+          return Response.ok(bazar.relatorioCsv(_edicaoRelatorio(req)), headers: {
+            'content-type': 'text/csv; charset=utf-8',
+            'content-disposition': 'attachment; filename="bazar-vendas.csv"',
+          });
+        } on FormatException catch (e) {
+          return _erro(409, e.message);
+        }
+      })
+      ..get('/api/bazar/relatorio.pdf', _pdfRelatorioBazar)
+      ..post('/api/bazar/edicoes/<id>/promocoes', (Request req, String id) => _operacaoCasais(() async =>
+          bazar.criarPromocao(id, await _corpo(req), por: _autorCasa(req)), status: 201))
+      ..delete('/api/bazar/edicoes/<id>/promocoes/<promocao>', (Request _, String id, String promocao) => _operacaoCasais(() async {
+            await bazar.excluirPromocao(id, promocao);
+            return {'ok': true};
+          }))
       ..get('/api/bazar/pix.png', _pngPixBazar)
       ..post('/api/bazar/caixas', (Request req) => _operacaoCasais(() async =>
           bazar.abrirCaixa(await _corpo(req), por: _autorCasa(req)), status: 201))
@@ -1720,6 +1738,29 @@ class Servidor {
     if (c == null || c.sitePixChave.trim().isEmpty || c.sitePixNome.trim().isEmpty || c.sitePixCidade.trim().isEmpty) return null;
     if (valor == null || valor <= 0 || valor > Bazar.precoMaximo * 200) throw const FormatException('Valor inválido.');
     return payloadPix(chave: c.sitePixChave, nome: c.sitePixNome, cidade: c.sitePixCidade, valorCentavos: valor, txid: 'BAZAR');
+  }
+
+  /// ?edicao=<id>; sem ela, a edição aberta (ou a mais recente).
+  String _edicaoRelatorio(Request req) {
+    final id = req.url.queryParameters['edicao'];
+    if (id != null && id.isNotEmpty) return id;
+    final atual = bazar.edicaoAtual() ?? ([...store.listar(Bazar.colEdicoes)]
+          ..sort((a, b) => (b['inicio'] as String).compareTo(a['inicio'] as String))).firstOrNull;
+    if (atual == null) throw const FormatException('Nenhuma edição do Bazar cadastrada.');
+    return atual['id'] as String;
+  }
+
+  Future<Response> _pdfRelatorioBazar(Request req) async {
+    try {
+      final dados = bazar.relatorio(_edicaoRelatorio(req));
+      final pdf = await gerarRelatorioBazarPdf(dados, igreja: nomeIgreja);
+      return Response.ok(pdf, headers: {
+        'content-type': 'application/pdf',
+        'content-disposition': 'attachment; filename="bazar-${dados['edicao']['inicio']}.pdf"',
+      });
+    } on FormatException catch (e) {
+      return _erro(409, e.message);
+    }
   }
 
   static const _semPixBazar = 'A chave PIX da igreja não está configurada (Administração › Site › PIX).';

@@ -151,6 +151,27 @@ void main() {
     expect((await chamar('GET', '/api/bazar/pix.png?valor=1500', token: voluntario)).$1, 409);
   });
 
+  test('relatórios: só quem tem a permissão; PDF e CSV saem da edição aberta', () async {
+    expect(permissaoDaRota('GET', 'api/bazar/relatorio.pdf'), Permissao.bazarRelatorios);
+    expect(Perfil.bazarCoordenacao.pode(Permissao.bazarRelatorios), isTrue);
+    expect(Perfil.bazar.pode(Permissao.bazarRelatorios), isFalse);
+    var (st, r) = await chamar('GET', '/api/bazar/relatorio', token: coordenacao);
+    expect((st, r['erro']), (400, 'Nenhuma edição do Bazar cadastrada.'));
+    await chamar('POST', '/api/bazar/edicoes', token: coordenacao, json: {'nome': 'Natal', 'inicio': '2026-12-05', 'estado': 'aberta'});
+    expect((await chamar('GET', '/api/bazar/relatorio', token: voluntario)).$1, 403);
+    (st, r) = await chamar('GET', '/api/bazar/relatorio', token: coordenacao);
+    expect((st, r['edicao']['nome'], r['totalCentavos']), (200, 'Natal', 0));
+    final (stPdf, pdf) = await chamar('GET', '/api/bazar/relatorio.pdf', token: coordenacao);
+    expect(stPdf, 200);
+    expect(String.fromCharCodes((pdf as List<int>).take(5)), '%PDF-');
+    expect((await chamar('GET', '/api/bazar/relatorio.csv?edicao=${r['edicao']['id']}', token: coordenacao)).$1, 200);
+    final (stP, promo) = await chamar('POST', '/api/bazar/edicoes/${r['edicao']['id']}/promocoes', token: coordenacao, json: {
+      'nome': 'Roupas a R\$ 5', 'categoria': 'Roupas', 'tipo': 'precoFixo', 'valor': 500, 'inicio': '2026-12-06T14:00', 'fim': '2026-12-06T18:00'});
+    expect((stP, promo['nome']), (201, 'Roupas a R\$ 5'));
+    expect((await chamar('POST', '/api/bazar/edicoes/${r['edicao']['id']}/promocoes', token: voluntario, json: {})).$1, 403);
+    expect((await chamar('DELETE', '/api/bazar/edicoes/${r['edicao']['id']}/promocoes/${promo['id']}', token: coordenacao)).$1, 200);
+  });
+
   test('edições: só uma aberta', () async {
     final (_, natal) = await chamar('POST', '/api/bazar/edicoes', token: admin,
         json: {'nome': 'Bazar de Natal', 'inicio': '2026-12-05', 'fim': '2026-12-06', 'estado': 'aberta'});

@@ -21,6 +21,7 @@ class Bazar {
   static const cedulas = [20000, 10000, 5000, 2000, 1000, 500, 200, 100, 50, 25, 10, 5];
 
   static const tipos = {'unico', 'quantidade'};
+  static const tiposPromocao = {'percentual', 'precoFixo'};
   static const estadosEdicao = {'planejada', 'aberta', 'encerrada'};
 
   /// Motivos de baixa (saída do estoque sem venda).
@@ -436,6 +437,7 @@ class Bazar {
   /// vendedor viu ([totalEsperado]) não bate, recusa para ele conferir.
   Future<Map<String, dynamic>> vender(Map<String, dynamic> corpo, {required String por}) => _serial(() async {
         final c = _caixaAberto(corpo['caixaId']);
+        final edicao = store.buscar(colEdicoes, c['edicaoId'] as String);
         final forma = corpo['forma'];
         if (!formas.containsKey(forma)) throw const FormatException('Escolha a forma de pagamento.');
         final pedidos = corpo['itens'];
@@ -461,9 +463,10 @@ class Bazar {
                 : '${i['codigo']} · ${i['nome']}: só há $disponivel.');
           }
           final preco = i['precoCentavos'] as int;
-          total += preco * qtd;
+          final (preco: precoFinal, :promocao) = precoAgora(i, edicao);
+          total += precoFinal * qtd;
           linhas.add({'itemId': id, 'codigo': i['codigo'], 'nome': i['nome'], 'categoria': i['categoria'],
-            'quantidade': qtd, 'precoCentavos': preco});
+            'quantidade': qtd, 'precoCentavos': preco, 'precoFinalCentavos': precoFinal, if (promocao != null) 'promocao': promocao});
           antes.add(i);
           depois.add(_comMovimento(i, {'tipo': 'venda', 'quantidade': -qtd, 'vendaId': vendaId, 'em': em, 'por': por}));
         }
@@ -527,10 +530,234 @@ class Bazar {
       'itens': [
         for (final i in store.listar(colItens))
           if ((i['quantidade'] as int) > 0)
-            {for (final k in ['id', 'numero', 'codigo', 'nome', 'categoria', 'tipo', 'precoCentavos', 'quantidade']) k: i[k]},
+            {
+              for (final k in ['id', 'numero', 'codigo', 'nome', 'categoria', 'tipo', 'quantidade']) k: i[k],
+              ...() {
+                final (:preco, :promocao) = precoAgora(i, edicao);
+                return {'precoCentavos': preco, 'precoOriginalCentavos': i['precoCentavos'], if (promocao != null) 'promocao': promocao};
+              }(),
+            },
       ],
+      'promocoes': [for (final p in promocoesVigentes(edicao)) {'nome': p['nome'], 'categoria': p['categoria'], 'fim': p['fim']}],
       if (caixaId != null) 'vendas': vendasDoCaixa(caixaId).take(15).toList(),
     };
+  }
+
+  // ---------- promoções ----------
+
+  String _agoraLocal() => _agora().toIso8601String().substring(0, 16);
+
+  static String _dataHora(Object? v, String campo) {
+    final s = _texto(v, campo, maximo: 16, obrigatorio: true);
+    final d = RegExp(r'^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$').hasMatch(s) ? DateTime.tryParse(s) : null;
+    if (d == null || d.toIso8601String().substring(0, 16) != s) throw FormatException('$campo inválido.');
+    return s;
+  }
+
+  List<Map<String, dynamic>> promocoesVigentes(Map<String, dynamic>? edicao) {
+    if (edicao == null || edicao['estado'] != 'aberta') return const [];
+    final agora = _agoraLocal();
+    return [
+      for (final p in (edicao['promocoes'] as List? ?? const []).cast<Map<String, dynamic>>())
+        if ((p['inicio'] as String).compareTo(agora) <= 0 && agora.compareTo(p['fim'] as String) < 0) p,
+    ];
+  }
+
+  /// Preço do item agora: o do cadastro ou o da melhor promoção vigente da edição aberta.
+  ({int preco, String? promocao}) precoAgora(Map<String, dynamic> item, Map<String, dynamic>? edicao) {
+    final base = item['precoCentavos'] as int;
+    var melhor = base;
+    String? nome;
+    for (final p in promocoesVigentes(edicao)) {
+      if ((p['categoria'] as String).isNotEmpty && p['categoria'] != item['categoria']) continue;
+      final valor = p['valor'] as int;
+      final preco = p['tipo'] == 'percentual' ? (base * (100 - valor) + 50) ~/ 100 : (valor < base ? valor : base);
+      if (preco < melhor) {
+        melhor = preco;
+        nome = p['nome'] as String;
+      }
+    }
+    return (preco: melhor, promocao: nome);
+  }
+
+  Future<Map<String, dynamic>> criarPromocao(String edicaoId, Map<String, dynamic> corpo, {required String por}) => _serial(() async {
+        final e = store.buscar(colEdicoes, edicaoId) ?? (throw const NaoEncontrado('Edição não encontrada.'));
+        final atuais = (e['promocoes'] as List? ?? const []);
+        if (atuais.length >= 30) throw StateError('Esta edição já tem 30 promoções. Apague as antigas antes.');
+        final tipo = corpo['tipo'];
+        if (!tiposPromocao.contains(tipo)) throw const FormatException('Escolha o tipo de desconto.');
+        final valor = tipo == 'percentual'
+            ? _inteiro(corpo['valor'], 'Desconto (%)', minimo: 1, maximo: 90)
+            : _preco(corpo['valor']);
+        final inicio = _dataHora(corpo['inicio'], 'Início');
+        final fim = _dataHora(corpo['fim'], 'Fim');
+        if (fim.compareTo(inicio) <= 0) throw const FormatException('O fim da promoção precisa ser depois do início.');
+        final promocao = {
+          'id': novoId(), 'nome': _texto(corpo['nome'], 'Nome da promoção', maximo: 60, obrigatorio: true),
+          'categoria': _texto(corpo['categoria'], 'Categoria', maximo: 40), 'tipo': tipo, 'valor': valor,
+          'inicio': inicio, 'fim': fim, 'criadoPor': por, 'criadoEm': _agoraIso(),
+        };
+        await store.salvar(colEdicoes, {...e, 'promocoes': [...atuais, promocao]});
+        return promocao;
+      });
+
+  Future<void> excluirPromocao(String edicaoId, String promocaoId) => _serial(() async {
+        final e = store.buscar(colEdicoes, edicaoId) ?? (throw const NaoEncontrado('Edição não encontrada.'));
+        final atuais = (e['promocoes'] as List? ?? const []);
+        if (!atuais.any((p) => p['id'] == promocaoId)) throw const NaoEncontrado('Promoção não encontrada.');
+        await store.salvar(colEdicoes, {...e, 'promocoes': [for (final p in atuais) if (p['id'] != promocaoId) p]});
+      });
+
+  // ---------- relatórios ----------
+
+  /// Período de uma edição para baixas: do início dela até o início da próxima (sobras
+  /// doadas depois do bazar entram nesta edição). Doações: depois do fim da anterior até o fim desta.
+  ({String baixasDe, String? baixasAte, String? doacoesDe, String doacoesAte}) _periodo(Map<String, dynamic> e) {
+    final todas = [...store.listar(colEdicoes)]..sort((a, b) => (a['inicio'] as String).compareTo(b['inicio'] as String));
+    final i = todas.indexWhere((x) => x['id'] == e['id']);
+    return (
+      baixasDe: e['inicio'] as String,
+      baixasAte: i + 1 < todas.length ? todas[i + 1]['inicio'] as String : null,
+      doacoesDe: i > 0 ? todas[i - 1]['fim'] as String : null,
+      doacoesAte: e['fim'] as String,
+    );
+  }
+
+  static List<Map<String, dynamic>> _ranking(Map<String, Map<String, dynamic>> grupos) =>
+      grupos.values.toList()..sort((a, b) => (b['totalCentavos'] as int).compareTo(a['totalCentavos'] as int));
+
+  Map<String, dynamic> _somar(Map<String, Map<String, dynamic>> grupos, String chave, Map<String, dynamic> base, int total, int qtd) {
+    final g = grupos.putIfAbsent(chave, () => {...base, 'quantidade': 0, 'totalCentavos': 0});
+    g['quantidade'] = (g['quantidade'] as int) + qtd;
+    g['totalCentavos'] = (g['totalCentavos'] as int) + total;
+    return g;
+  }
+
+  Map<String, dynamic> relatorio(String edicaoId) {
+    final e = store.buscar(colEdicoes, edicaoId) ?? (throw const NaoEncontrado('Edição não encontrada.'));
+    final vendas = [for (final v in store.listar(colVendas)) if (v['edicaoId'] == edicaoId) v];
+    final ativas = [for (final v in vendas) if (v['cancelada'] != true) v];
+    final porForma = {for (final f in formas.keys) f: 0};
+    final categorias = <String, Map<String, dynamic>>{};
+    final itens = <String, Map<String, dynamic>>{};
+    final vendedores = <String, Map<String, dynamic>>{};
+    final dias = <String, Map<String, dynamic>>{};
+    final horas = <String, Map<String, dynamic>>{};
+    final promocoes = <String, Map<String, dynamic>>{};
+    var total = 0, pecas = 0, descontos = 0;
+    for (final v in ativas) {
+      final t = v['totalCentavos'] as int;
+      total += t;
+      porForma[v['forma'] as String] = porForma[v['forma']]! + t;
+      final em = v['em'] as String;
+      _somar(vendedores, v['vendedor'] as String, {'vendedor': v['vendedor']}, t, 1);
+      _somar(dias, em.substring(0, 10), {'dia': em.substring(0, 10)}, t, 1);
+      _somar(horas, em.substring(11, 13), {'hora': int.parse(em.substring(11, 13))}, t, 1);
+      for (final l in (v['itens'] as List).cast<Map<String, dynamic>>()) {
+        final qtd = l['quantidade'] as int;
+        final unit = (l['precoFinalCentavos'] ?? l['precoCentavos']) as int;
+        pecas += qtd;
+        descontos += ((l['precoCentavos'] as int) - unit) * qtd;
+        _somar(categorias, l['categoria'] as String? ?? 'Sem categoria', {'categoria': l['categoria'] ?? 'Sem categoria'}, unit * qtd, qtd);
+        _somar(itens, l['itemId'] as String, {'codigo': l['codigo'], 'nome': l['nome']}, unit * qtd, qtd);
+        if (l['promocao'] != null) {
+          final g = _somar(promocoes, l['promocao'] as String, {'promocao': l['promocao'], 'descontoCentavos': 0}, unit * qtd, qtd);
+          g['descontoCentavos'] = (g['descontoCentavos'] as int) + ((l['precoCentavos'] as int) - unit) * qtd;
+        }
+      }
+    }
+    final caixas = [
+      for (final c in store.listar(colCaixas))
+        if (c['edicaoId'] == edicaoId)
+          {
+            'nome': c['nome'], 'estado': c['estado'], 'abertoEm': c['abertoEm'], 'abertoPor': c['abertoPor'],
+            'totalCentavos': resumoCaixa(c)['totalCentavos'],
+            if (c['fechamento'] != null) ...{
+              'fechadoEm': c['fechamento']['em'], 'fechadoPor': c['fechamento']['por'],
+              'contadoCentavos': c['fechamento']['contadoCentavos'], 'diferencaCentavos': c['fechamento']['diferencaCentavos'],
+            },
+          },
+    ]..sort((a, b) => (a['abertoEm'] as String).compareTo(b['abertoEm'] as String));
+    final periodo = _periodo(e);
+    final baixas = <String, Map<String, dynamic>>{};
+    for (final i in store.listar(colItens)) {
+      for (final m in (i['movimentos'] as List? ?? const []).cast<Map<String, dynamic>>()) {
+        if (m['tipo'] != 'baixa') continue;
+        final dia = (m['em'] as String).substring(0, 10);
+        if (dia.compareTo(periodo.baixasDe) < 0 || (periodo.baixasAte != null && dia.compareTo(periodo.baixasAte!) >= 0)) continue;
+        final qtd = -(m['quantidade'] as int);
+        _somar(baixas, m['motivo'] as String, {'motivo': motivosBaixa[m['motivo']] ?? m['motivo']},
+            qtd * (i['precoCentavos'] as int), qtd);
+      }
+    }
+    final doacoes = [
+      for (final d in store.listar(colDoacoes))
+        if ((periodo.doacoesDe == null || (d['data'] as String).compareTo(periodo.doacoesDe!) > 0) &&
+            (d['data'] as String).compareTo(periodo.doacoesAte) <= 0) d,
+    ];
+    final disponiveis = [for (final i in store.listar(colItens)) if ((i['quantidade'] as int) > 0) i];
+    final todas = [...store.listar(colEdicoes)]..sort((a, b) => (a['inicio'] as String).compareTo(b['inicio'] as String));
+    return {
+      'edicao': {for (final k in ['id', 'nome', 'inicio', 'fim', 'local', 'estado']) k: e[k]},
+      'totalCentavos': total,
+      'vendas': ativas.length,
+      'canceladas': vendas.length - ativas.length,
+      'ticketMedioCentavos': ativas.isEmpty ? 0 : (total / ativas.length).round(),
+      'pecasVendidas': pecas,
+      'descontosCentavos': descontos,
+      'porForma': porForma,
+      'porCategoria': _ranking(categorias),
+      'maisVendidos': _ranking(itens).take(15).toList(),
+      'porVendedor': _ranking(vendedores),
+      'porDia': dias.values.toList()..sort((a, b) => (a['dia'] as String).compareTo(b['dia'] as String)),
+      'porHora': horas.values.toList()..sort((a, b) => (a['hora'] as int).compareTo(b['hora'] as int)),
+      'promocoes': _ranking(promocoes),
+      'caixas': caixas,
+      'diferencaCaixasCentavos': caixas.fold<int>(0, (s, c) => s + (c['diferencaCentavos'] as int? ?? 0)),
+      'baixas': _ranking(baixas),
+      'doacoes': {'quantidade': doacoes.length, 'itens': store.listar(colItens).where((i) => doacoes.any((d) => d['id'] == i['doacaoId'])).length},
+      'estoqueHoje': {
+        'pecas': disponiveis.fold<int>(0, (s, i) => s + (i['quantidade'] as int)),
+        'valorCentavos': disponiveis.fold<int>(0, (s, i) => s + (i['quantidade'] as int) * (i['precoCentavos'] as int)),
+      },
+      'comparativo': [
+        for (final x in todas)
+          () {
+            final vs = store.listar(colVendas).where((v) => v['edicaoId'] == x['id'] && v['cancelada'] != true).toList();
+            final t = vs.fold<int>(0, (s, v) => s + (v['totalCentavos'] as int));
+            return {'id': x['id'], 'nome': x['nome'], 'inicio': x['inicio'], 'totalCentavos': t, 'vendas': vs.length,
+              'ticketMedioCentavos': vs.isEmpty ? 0 : (t / vs.length).round()};
+          }(),
+      ],
+    };
+  }
+
+  /// Uma linha por item vendido, para planilha.
+  String relatorioCsv(String edicaoId) {
+    if (store.buscar(colEdicoes, edicaoId) == null) throw const NaoEncontrado('Edição não encontrada.');
+    final caixas = {for (final c in store.listar(colCaixas)) c['id']: c['nome']};
+    String celula(Object? v) => '"${'${v ?? ''}'.replaceAll('"', '""')}"';
+    String dinheiro(int c) => '${c ~/ 100},${(c.abs() % 100).toString().padLeft(2, '0')}';
+    final linhas = [
+      ['Venda', 'Data', 'Hora', 'Caixa', 'Vendedor', 'Forma', 'Código', 'Item', 'Categoria', 'Quantidade', 'Preço', 'Preço pago',
+        'Promoção', 'Total', 'Situação'],
+    ];
+    final vendas = [for (final v in store.listar(colVendas)) if (v['edicaoId'] == edicaoId) v]
+      ..sort((a, b) => (a['numero'] as int).compareTo(b['numero'] as int));
+    for (final v in vendas) {
+      final em = v['em'] as String;
+      for (final l in (v['itens'] as List).cast<Map<String, dynamic>>()) {
+        final unit = (l['precoFinalCentavos'] ?? l['precoCentavos']) as int;
+        linhas.add([
+          '${v['numero']}', '${em.substring(8, 10)}/${em.substring(5, 7)}/${em.substring(0, 4)}', em.substring(11, 16),
+          '${caixas[v['caixaId']] ?? ''}', '${v['vendedor']}', formas[v['forma']] ?? '', '${l['codigo']}', '${l['nome']}',
+          '${l['categoria'] ?? ''}', '${l['quantidade']}', dinheiro(l['precoCentavos'] as int), dinheiro(unit),
+          '${l['promocao'] ?? ''}', dinheiro(unit * (l['quantidade'] as int)), v['cancelada'] == true ? 'cancelada' : 'ok',
+        ]);
+      }
+    }
+    // Ponto e vírgula e BOM: o Excel em português abre direto, com acentos.
+    return '﻿${linhas.map((l) => l.map(celula).join(';')).join('\r\n')}\r\n';
   }
 
   static String _reais(int centavos) => 'R\$ ${centavos ~/ 100},${(centavos % 100).toString().padLeft(2, '0')}';

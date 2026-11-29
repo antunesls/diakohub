@@ -67,6 +67,7 @@ enum Permissao {
   bazarGerenciar('Gerenciar o Bazar: cadastrar itens, preços, doações, baixas e inventário', AreaPermissao.gestao,
       'Inclui imprimir etiquetas e abrir ou encerrar edições.'),
   bazarCaixa('Abrir e fechar o caixa do Bazar', AreaPermissao.gestao, 'Troco inicial, sangria, suprimento, fechamento com contagem e cancelamento de vendas.'),
+  bazarRelatorios('Relatórios do Bazar', AreaPermissao.gestao, 'Quanto cada edição arrecadou: formas de pagamento, categorias, vendedores, caixas e comparativo, em PDF e planilha.'),
   admin('Administração', AreaPermissao.administracao, 'Página /admin: configurações, backup, integrações e auditoria.'),
   usuarios('Usuários e perfis', AreaPermissao.administracao, 'Página Usuários e acessos: criar contas, dar perfis, redefinir senhas e configurar perfis (só o que a própria pessoa pode).');
 
@@ -91,7 +92,7 @@ enum Permissao {
         agendaEditar => {agendaVer},
         casaisGerenciar => {casais},
         atasSigilosas || atasTodosMinisterios => {atas},
-        bazarGerenciar || bazarCaixa => {bazar},
+        bazarGerenciar || bazarCaixa || bazarRelatorios => {bazar},
         _ => const {},
       };
 
@@ -139,7 +140,7 @@ enum PerfilPadrao {
     Permissao.minhaEscala, Permissao.indisponibilidade,
     Permissao.acessosEscala, Permissao.palavras, Permissao.palavrasTodas, Permissao.atas, Permissao.atasSigilosas,
     Permissao.ministerios, Permissao.atasTodosMinisterios, Permissao.casais, Permissao.casaisGerenciar, Permissao.encontros,
-    Permissao.devocionais, Permissao.bazar, Permissao.bazarGerenciar, Permissao.bazarCaixa,
+    Permissao.devocionais, Permissao.bazar, Permissao.bazarGerenciar, Permissao.bazarCaixa, Permissao.bazarRelatorios,
   }),
   pastor('Pastor', 'Todo o conteúdo, inclusive pedidos particulares. Sem configurações técnicas.', {
     ..._base, Permissao.motivosParticulares, Permissao.motivosEditar, Permissao.mensagens, Permissao.agendaEditar,
@@ -148,7 +149,7 @@ enum PerfilPadrao {
     Permissao.minhaEscala, Permissao.indisponibilidade,
     Permissao.palavras, Permissao.palavrasTodas, Permissao.atas, Permissao.atasSigilosas,
     Permissao.ministerios, Permissao.atasTodosMinisterios, Permissao.casais, Permissao.casaisGerenciar, Permissao.encontros,
-    Permissao.devocionais, Permissao.bazar, Permissao.bazarGerenciar, Permissao.bazarCaixa,
+    Permissao.devocionais, Permissao.bazar, Permissao.bazarGerenciar, Permissao.bazarCaixa, Permissao.bazarRelatorios,
   }),
   secretaria('Secretaria', 'Recados, agenda, mensagens, aniversariantes e pedidos públicos.', {
     ..._base, Permissao.motivosEditar, Permissao.mensagens, Permissao.agendaEditar, Permissao.membros, Permissao.gestaoCasa, Permissao.resumo,
@@ -173,7 +174,7 @@ enum PerfilPadrao {
     Permissao.sessao, Permissao.bazar,
   }),
   bazarCoordenacao('Coordenação do Bazar', 'Organiza o Bazar: edições, cadastro de itens e preços, doações, baixas, inventário, etiquetas e o caixa.', {
-    Permissao.sessao, Permissao.bazar, Permissao.bazarGerenciar, Permissao.bazarCaixa,
+    Permissao.sessao, Permissao.bazar, Permissao.bazarGerenciar, Permissao.bazarCaixa, Permissao.bazarRelatorios,
   }),
   liderCasais('Líder de Casais e Família', 'Cuida dos contatos e parabéns de Casais e Família; organiza encontros, inscrições, materiais e roteiros; escreve, publica e envia devocionais. Sem acesso às fichas completas.', {
     Permissao.sessao, Permissao.casais, Permissao.casaisGerenciar, Permissao.encontros, Permissao.devocionais,
@@ -329,6 +330,7 @@ Permissao permissaoDaRota(String metodo, String caminho) {
   if (comeca('api/certificado')) return Permissao.membros;
   if (comeca('api/casa')) return Permissao.gestaoCasa;
   if (comeca('api/bazar')) {
+    if (caminho.startsWith('api/bazar/relatorio')) return Permissao.bazarRelatorios;
     // Vender é do voluntário; caixa (abrir, sangria, fechar) e cancelar venda, de quem cuida do caixa.
     if (leitura || caminho == 'api/bazar/vendas') return Permissao.bazar;
     if (comeca('api/bazar/caixas') || (comeca('api/bazar/vendas') && caminho.endsWith('/cancelar'))) return Permissao.bazarCaixa;

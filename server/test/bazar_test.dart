@@ -216,6 +216,76 @@ void main() {
     });
   });
 
+  group('promoções e relatório', () {
+    late Map<String, dynamic> edicao;
+    late Map<String, dynamic> caixa;
+    setUp(() async {
+      edicao = await bazar.criarEdicao({'nome': 'Natal', 'inicio': '2026-11-29', 'fim': '2026-11-30', 'estado': 'aberta'}, por: 'x');
+      caixa = await bazar.abrirCaixa({'nome': 'Caixa 1'}, por: 'Marta');
+    });
+    Future<Map<String, dynamic>> livro() =>
+        bazar.criarItem({'nome': 'Livro', 'categoria': 'Livros', 'tipo': 'quantidade', 'quantidade': 10, 'precoCentavos': 1250}, por: 'x');
+
+    test('promoção vale só na categoria e no horário; a melhor vence; venda guarda preço e desconto', () async {
+      final l = await livro();
+      final casaco = await peca();
+      // Agora (fixo nos testes) é 29/11/2026 10:00.
+      await bazar.criarPromocao(edicao['id'], {'nome': 'Livros pela metade', 'categoria': 'Livros', 'tipo': 'percentual', 'valor': 50,
+        'inicio': '2026-11-29T08:00', 'fim': '2026-11-29T18:00'}, por: 'x');
+      await bazar.criarPromocao(edicao['id'], {'nome': 'Tudo a R\$ 3', 'categoria': '', 'tipo': 'precoFixo', 'valor': 300,
+        'inicio': '2026-11-30T14:00', 'fim': '2026-11-30T18:00'}, por: 'x');
+      final e = store.buscar(Bazar.colEdicoes, edicao['id'])!;
+      expect(bazar.precoAgora(l, e), (preco: 625, promocao: 'Livros pela metade'));
+      expect(bazar.precoAgora(casaco, e), (preco: 2500, promocao: null));
+      final pdv = (bazar.pdv()['itens'] as List).firstWhere((i) => i['id'] == l['id']);
+      expect((pdv['precoCentavos'], pdv['precoOriginalCentavos'], pdv['promocao']), (625, 1250, 'Livros pela metade'));
+      expect((bazar.pdv()['promocoes'] as List).single['nome'], 'Livros pela metade');
+      final venda = await bazar.vender({'caixaId': caixa['id'], 'forma': 'pix', 'totalEsperado': 625 * 2 + 2500,
+        'itens': [{'itemId': l['id'], 'quantidade': 2}, {'itemId': casaco['id']}]}, por: 'Rute');
+      expect(venda['totalCentavos'], 3750);
+      final linha = (venda['itens'] as List).firstWhere((i) => i['itemId'] == l['id']);
+      expect((linha['precoCentavos'], linha['precoFinalCentavos'], linha['promocao']), (1250, 625, 'Livros pela metade'));
+    });
+
+    test('promoção inválida é recusada e pode ser apagada', () async {
+      expect(() => bazar.criarPromocao(edicao['id'], {'nome': 'X', 'tipo': 'percentual', 'valor': 95,
+        'inicio': '2026-11-29T08:00', 'fim': '2026-11-29T18:00'}, por: 'x'), throwsFormatException);
+      expect(() => bazar.criarPromocao(edicao['id'], {'nome': 'X', 'tipo': 'percentual', 'valor': 10,
+        'inicio': '2026-11-29T18:00', 'fim': '2026-11-29T08:00'}, por: 'x'), throwsFormatException);
+      final p = await bazar.criarPromocao(edicao['id'], {'nome': 'Dez', 'tipo': 'percentual', 'valor': 10,
+        'inicio': '2026-11-29T08:00', 'fim': '2026-11-29T18:00'}, por: 'x');
+      await bazar.excluirPromocao(edicao['id'], p['id']);
+      expect(store.buscar(Bazar.colEdicoes, edicao['id'])!['promocoes'], isEmpty);
+    });
+
+    test('relatório soma por forma, categoria, vendedor, dia e hora, sem as canceladas', () async {
+      final l = await livro();
+      final casaco = await peca();
+      await bazar.vender({'caixaId': caixa['id'], 'forma': 'dinheiro', 'itens': [{'itemId': l['id'], 'quantidade': 3}]}, por: 'Rute');
+      await bazar.vender({'caixaId': caixa['id'], 'forma': 'pix', 'itens': [{'itemId': casaco['id']}]}, por: 'Ana');
+      final cancelada = await bazar.vender({'caixaId': caixa['id'], 'forma': 'cartao', 'itens': [{'itemId': l['id']}]}, por: 'Ana');
+      await bazar.cancelarVenda(cancelada['id'], {'motivo': 'erro'}, por: 'Marta');
+      await bazar.baixa(l['id'], {'quantidade': 2, 'motivo': 'doacao'}, por: 'x');
+      final r = bazar.relatorio(edicao['id']);
+      expect(r['totalCentavos'], 3750 + 2500);
+      expect((r['vendas'], r['canceladas'], r['pecasVendidas']), (2, 1, 4));
+      expect(r['ticketMedioCentavos'], 3125);
+      expect(r['porForma'], {'dinheiro': 3750, 'pix': 2500, 'cartao': 0});
+      expect((r['porCategoria'] as List).map((c) => c['categoria']), ['Livros', 'Roupas']);
+      expect((r['porVendedor'] as List).map((v) => (v['vendedor'], v['quantidade'])), [('Rute', 1), ('Ana', 1)]);
+      expect((r['porDia'] as List).single['dia'], '2026-11-29');
+      expect((r['porHora'] as List).single['hora'], 10);
+      expect((r['baixas'] as List).single, containsPair('quantidade', 2));
+      expect((r['comparativo'] as List).single['totalCentavos'], 6250);
+      final csv = bazar.relatorioCsv(edicao['id']);
+      expect(csv, startsWith('﻿"Venda";"Data"'));
+      expect(csv, contains('"1";"29/11/2026";"10:00";"Caixa 1";"Rute";"Dinheiro";"BZ-0001";"Livro";"Livros";"3";"12,50";"12,50";"";"37,50";"ok"'));
+      expect(csv, contains('"cancelada"'));
+      final pdf = await gerarRelatorioBazarPdf(r, igreja: 'Igreja Teste');
+      expect(String.fromCharCodes(pdf.take(5)), '%PDF-');
+    });
+  });
+
   test('PIX com valor: campo 54 no lugar certo e CRC válido; sem valor continua igual', () {
     final semValor = payloadPix(chave: 'igreja@exemplo.com', nome: 'Igreja', cidade: 'Sao Paulo');
     expect(semValor, isNot(contains('5405')));

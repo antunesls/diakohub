@@ -16,6 +16,9 @@ test('Bazar tem suas páginas no painel, no grupo próprio do menu, só para que
   assert.equal(grupos[0].itens[0].href, '/bazar/pdv');
   // O caixa só aparece para quem abre e fecha caixa.
   assert.ok(menu.gruposPermitidos(['bazar', 'bazarCaixa'])[0].itens.some((i) => i.id === 'bazarCaixa'));
+  // Relatórios: permissão própria (tesouraria pode ver sem mexer no estoque).
+  assert.match(html, /data-painel="bazarRelatorios"/);
+  assert.ok(menu.gruposPermitidos(['bazar', 'bazarRelatorios'])[0].itens.some((i) => i.id === 'bazarRelatorios'));
   assert.ok(!menu.gruposPermitidos(['painel', 'gestaoCasa']).some((g) => g.nome === 'Bazar'));
   // Cadastro e botões de alteração ficam escondidos para o voluntário (o servidor também recusa).
   assert.match(html, /class="bz-cartao" data-permissao="bazarGerenciar"/);
@@ -30,7 +33,8 @@ test('bazar.js carrega depois de painel.js (usa carregar) e registra as abas', (
   const js = ler('bazar.js');
   for (const aba of ['bazar', 'bazarCaixa', 'bazarDoacoes', 'bazarEdicoes', 'bazarEtiquetas']) assert.ok(js.includes(`carregar.${aba} = carregarBazar`), aba);
   for (const rota of ['/api/bazar/itens', '/baixa', '/ajuste', '/entrada', '/api/bazar/doacoes', '/api/bazar/edicoes',
-    '/api/bazar/etiquetas.pdf', '/api/bazar/etiquetas/impressas', '/api/bazar/caixas', '/movimentos', '/fechar', '/cancelar']) {
+    '/api/bazar/etiquetas.pdf', '/api/bazar/etiquetas/impressas', '/api/bazar/caixas', '/movimentos', '/fechar', '/cancelar',
+    '/api/bazar/relatorio?edicao=', '/api/bazar/relatorio.pdf', '/api/bazar/relatorio.csv', '/promocoes']) {
     assert.ok(js.includes(rota), rota);
   }
 });

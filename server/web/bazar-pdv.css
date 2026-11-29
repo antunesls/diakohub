@@ -62,3 +62,9 @@
 .pdv-mira { position: absolute; width: min(60vw, 260px); aspect-ratio: 1; border: 3px solid rgba(255,255,255,.85); border-radius: 18px; pointer-events: none; }
 .pdv-camera p { color: #fff; margin: 0; font-weight: 600; text-align: center; }
 .pdv-camera .botao { min-width: 160px; }
+.pdv-promocoes { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+.pdv-promocoes span { background: #e1f0e6; color: #1f5c38; border-radius: 12px; padding: 4px 10px; font-size: 13px; font-weight: 600; }
+.pdv-promocoes span::before { content: "Promoção: "; font-weight: 500; }
+.pdv-promo { display: inline-block; margin-left: 6px; background: #e1f0e6; color: #1f5c38; border-radius: 10px; padding: 0 8px; font-size: 12px; font-weight: 600; }
+.pdv-item s { color: var(--suave); }
+.pdv-atalhos button.promo { border-color: #8cc4a2; }

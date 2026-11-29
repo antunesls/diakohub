@@ -1,7 +1,9 @@
 /* Bazar da igreja (painel). Prefixo bz- para não colidir com as classes do painel. */
 .bz-topo { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px; margin-bottom: 16px; }
 .bz-topo h1 { margin: 0; }
-.bz-topo .acoes-lista { margin-left: auto; display: flex; flex-wrap: wrap; gap: 8px; }
+.bz-topo .acoes-lista { margin-left: auto; display: flex; flex-wrap: wrap; gap: 8px; align-items: flex-end; }
+.bz-rel-escolha { margin: 0; font-size: 14px; }
+.bz-rel-escolha select { display: block; margin-top: 4px; padding: 8px 10px; }
 .bz-resumo { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0 18px; }
 .bz-resumo span { padding: 8px 12px; border-radius: 8px; background: var(--neutro); font-variant-numeric: tabular-nums; }
 .bz-resumo b { font-weight: 700; }
@@ -57,3 +59,24 @@
   .bz-cadastro .botao { flex: 1 1 100%; }
   .bz-historico div { grid-template-columns: 96px minmax(0, 1fr) 44px; }
 }
+.bz-promos { margin-bottom: 8px; }
+input[type=datetime-local] { width: 100%; padding: 12px 14px; border: 1px solid var(--borda); border-radius: 12px; background: var(--campo); }
+.bz-promo { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 10px; align-items: center; padding: 8px 0; border-bottom: 1px solid var(--linha); }
+.bz-tiles { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; margin-bottom: 18px; }
+.bz-tile { display: flex; flex-direction: column; gap: 2px; margin: 0; }
+.bz-tile span { font-size: 13px; color: var(--suave); font-weight: 500; }
+.bz-tile strong { font-family: var(--fonte-titulo); font-size: 28px; font-weight: 600; line-height: 1.15; font-variant-numeric: tabular-nums; }
+.bz-tile small { color: var(--suave); font-size: 13px; }
+.bz-duas { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+.bz-duas > .bz-cartao { margin: 0; min-width: 0; }
+.bz-relatorio { display: flex; flex-direction: column; gap: 16px; }
+.bz-relatorio .bz-cartao { margin: 0; }
+.bz-relatorio h2 { font-size: 18px; margin: 0 0 10px; }
+.bz-barras { display: flex; flex-direction: column; gap: 9px; }
+.bz-barra { display: grid; grid-template-columns: 110px minmax(0, 1fr) 100px; gap: 4px 10px; align-items: center; font-size: 14px; }
+.bz-barra small { grid-column: 2 / 4; color: var(--suave); font-size: 12px; margin-top: -4px; }
+.bz-barra b { text-align: right; font-variant-numeric: tabular-nums; }
+.bz-trilho { height: 12px; border-radius: 6px; background: var(--neutro); overflow: hidden; }
+.bz-trilho i { display: block; height: 100%; border-radius: 6px; background: var(--primaria); }
+@media (max-width: 900px) { .bz-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); } .bz-duas { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 480px) { .bz-tiles { grid-template-columns: minmax(0, 1fr); } .bz-barra { grid-template-columns: 80px minmax(0, 1fr) 84px; } }

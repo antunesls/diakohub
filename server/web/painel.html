@@ -9,7 +9,7 @@
 <link rel="stylesheet" href="/casais.css?v=8">
 <link rel="stylesheet" href="/repertorio.css?v=1">
 <link rel="stylesheet" href="/musicas-culto.css?v=1">
-<link rel="stylesheet" href="/bazar.css?v=2">
+<link rel="stylesheet" href="/bazar.css?v=3">
 <style>
   .topo {
     display: flex; flex-wrap: wrap; align-items: center; gap: 16px;
@@ -921,6 +921,35 @@
       </table></div>
     </section>
 
+    <section data-painel="bazarRelatorios" hidden>
+      <div class="bz-topo">
+        <div><h1>Relatórios do Bazar</h1><p class="dica">Quanto cada edição arrecadou. O PDF vai para a tesouraria; a planilha traz uma linha por peça vendida.</p></div>
+        <div class="acoes-lista">
+          <label class="bz-rel-escolha">Edição <select id="bz-rel-edicao"></select></label>
+          <button type="button" class="botao secundario pequeno" id="bz-rel-csv">Planilha (CSV)</button>
+          <button type="button" class="botao pequeno" id="bz-rel-pdf">PDF</button>
+        </div>
+      </div>
+      <p id="bz-rel-resultado" role="status"></p>
+      <div id="bz-rel-conteudo" class="bz-relatorio" hidden>
+        <div><h2 id="bz-rel-titulo"></h2><p class="dica" id="bz-rel-periodo"></p></div>
+        <div class="bz-tiles" id="bz-rel-tiles"></div>
+        <div class="bz-duas">
+          <div class="bz-cartao"><h2>Por forma de pagamento</h2><div class="bz-barras" id="bz-rel-formas"></div></div>
+          <div class="bz-cartao"><h2>Por categoria</h2><div class="bz-barras" id="bz-rel-categorias"></div></div>
+          <div class="bz-cartao"><h2>Por dia</h2><div class="bz-barras" id="bz-rel-dias"></div></div>
+          <div class="bz-cartao"><h2>Por horário</h2><div class="bz-barras" id="bz-rel-horas"></div></div>
+          <div class="bz-cartao"><h2>Mais vendidos</h2><div class="bz-rolagem" id="bz-rel-itens"></div></div>
+          <div class="bz-cartao"><h2>Por vendedor</h2><div class="bz-rolagem" id="bz-rel-vendedores"></div></div>
+          <div class="bz-cartao"><h2>Caixas</h2><div class="bz-rolagem" id="bz-rel-caixas"></div></div>
+          <div class="bz-cartao"><h2>Promoções</h2><div class="bz-rolagem" id="bz-rel-promocoes"></div></div>
+          <div class="bz-cartao"><h2>Baixas (saídas sem venda)</h2><div class="bz-rolagem" id="bz-rel-baixas"></div></div>
+          <div class="bz-cartao"><h2>Comparativo das edições</h2><div class="bz-rolagem" id="bz-rel-comparativo"></div></div>
+        </div>
+        <p class="dica" id="bz-rel-rodape"></p>
+      </div>
+    </section>
+
     <section data-painel="bazarDoacoes" hidden>
       <div class="bz-topo">
         <div><h1>Doações do Bazar</h1><p class="dica">Quem doou e o que chegou. Os itens cadastrados a partir da doação ficam ligados a ela.</p></div>
@@ -1655,7 +1684,7 @@
 <script src="/comum.js?v=7"></script>
 <script src="/primeiro-acesso.js?v=1"></script>
 <script src="/form-visitante.js?v=2"></script>
-<script src="/menu-lateral.js?v=13"></script>
+<script src="/menu-lateral.js?v=14"></script>
 <script src="/gestao-casa.js?v=1"></script>
 <script src="/atas.js?v=2"></script>
 <script src="/encontros.js?v=7"></script>
@@ -1679,6 +1708,6 @@
 <script src="/horarios-escalas.js?v=2"></script>
 <script src="/aviso-whatsapp.js?v=4"></script>
 <script src="/escalas.js?v=21"></script>
-<script src="/bazar.js?v=2"></script>
+<script src="/bazar.js?v=3"></script>
 </body>
 </html>

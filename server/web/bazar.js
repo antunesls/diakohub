@@ -41,6 +41,7 @@ carregar.bazarDoacoes = carregarBazar;
 carregar.bazarEdicoes = carregarBazar;
 carregar.bazarEtiquetas = carregarBazar;
 carregar.bazarCaixa = carregarBazar;
+carregar.bazarRelatorios = carregarRelatorioBazar;
 
 function categoriasBazar() {
   const usadas = dadosBazar.itens.map((i) => i.categoria);
@@ -334,12 +335,14 @@ function renderEdicoesBazar() {
       el('h3', {}, e.nome),
       el('p', {}, periodoBazar(e) + (e.local ? ` · ${e.local}` : '')),
       e.descricao ? el('p', { class: 'dica' }, e.descricao) : null,
+      (e.promocoes || []).length ? el('p', { class: 'dica' }, `${e.promocoes.length} promoç${e.promocoes.length > 1 ? 'ões' : 'ão'}: ${e.promocoes.map((x) => x.nome).join(', ')}`) : null,
       gerir ? el('div', { class: 'bz-acoes' },
         e.estado === 'planejada' ? botao('Abrir edição', () => estadoEdicaoBazar(e, 'aberta'), 'pequeno') : null,
         e.estado === 'aberta' ? botao('Encerrar edição', () => {
           if (confirm(`Encerrar ${e.nome}? O que sobrou continua no estoque para a próxima edição.`)) estadoEdicaoBazar(e, 'encerrada');
         }) : null,
         e.estado === 'encerrada' ? botao('Reabrir', () => estadoEdicaoBazar(e, 'aberta')) : null,
+        e.estado !== 'encerrada' ? botao('Promoções', () => promocoesBazar(e)) : null,
         botao('Editar', () => formEdicaoBazar(e))) : null);
   }) : [el('p', { class: 'bz-vazio' }, 'Nenhuma edição cadastrada. Crie a primeira, por exemplo "Bazar de Natal".')]));
 }
@@ -590,3 +593,156 @@ function fecharCaixaBazar(c) {
   conta();
   inputs[CEDULAS_BAZAR[0]].focus();
 }
+
+// ---------- Promoções ----------
+
+const descricaoPromocao = (x) => `${x.tipo === 'percentual' ? `${x.valor}% de desconto` : `tudo a ${reaisBazar(x.valor)}`}` +
+  ` em ${x.categoria || 'todas as categorias'} · ${dataHoraBazar(x.inicio)} até ${dataHoraBazar(x.fim)}`;
+
+function promocoesBazar(e) {
+  const { dlg, corpo } = janelaBazar(`Promoções · ${e.nome}`);
+  const erro = el('p', { class: 'erro', role: 'alert' });
+  const lista = el('div', { class: 'bz-promos' });
+  function mostrar(promocoes) {
+    lista.replaceChildren(...(promocoes.length ? promocoes.map((x) => el('div', { class: 'bz-promo' },
+      el('span', {}, el('b', {}, x.nome), el('br'), el('small', { class: 'dica' }, descricaoPromocao(x))),
+      botao('Apagar', async () => {
+        try {
+          await api('DELETE', `/api/bazar/edicoes/${e.id}/promocoes/${x.id}`);
+          e.promocoes = e.promocoes.filter((y) => y.id !== x.id); mostrar(e.promocoes); await carregarBazar();
+        } catch (ex) { erro.textContent = ex.message; }
+      })))
+      : [el('p', { class: 'dica' }, 'Nenhuma promoção. O preço vale o da etiqueta.')]));
+  }
+  e.promocoes = e.promocoes || [];
+  mostrar(e.promocoes);
+  corpo.append(el('p', { class: 'dica' }, 'A promoção entra sozinha no preço do PDV, no horário marcado. A etiqueta continua com o preço cheio. Se duas promoções valem para a mesma peça, fica a mais barata.'), lista);
+  const form = el('form', { class: 'casa-form' });
+  const inicioPadrao = `${e.inicio}T08:00`, fimPadrao = `${e.fim}T18:00`;
+  const campos = {
+    nome: el('input', { required: true, maxlength: 60, placeholder: 'Ex.: Roupas a R$ 5 no domingo' }),
+    categoria: el('select', {}, el('option', { value: '' }, 'Todas as categorias'), ...categoriasBazar().map((c) => el('option', { value: c }, c))),
+    tipo: el('select', {}, el('option', { value: 'percentual' }, 'Desconto em %'), el('option', { value: 'precoFixo' }, 'Preço fixo (tudo a R$ X)')),
+    valor: el('input', { required: true, inputmode: 'decimal', placeholder: '50' }),
+    inicio: el('input', { type: 'datetime-local', required: true, value: inicioPadrao }),
+    fim: el('input', { type: 'datetime-local', required: true, value: fimPadrao }),
+  };
+  const rotuloValor = el('span', {}, 'Desconto (%)');
+  campos.tipo.addEventListener('change', () => {
+    rotuloValor.textContent = campos.tipo.value === 'percentual' ? 'Desconto (%)' : 'Preço de cada peça (R$)';
+    campos.valor.placeholder = campos.tipo.value === 'percentual' ? '50' : '5,00';
+  });
+  form.append(
+    el('label', { class: 'largo' }, 'Nome', campos.nome),
+    el('label', {}, 'Vale para', campos.categoria),
+    el('label', {}, 'Tipo', campos.tipo),
+    el('label', {}, rotuloValor, campos.valor),
+    el('span'),
+    el('label', {}, 'Começa', campos.inicio),
+    el('label', {}, 'Termina', campos.fim),
+    erro,
+    el('div', { class: 'dialogo-acoes largo' }, botao('Fechar', () => dlg.close(), 'secundario'),
+      el('button', { class: 'botao', type: 'submit' }, 'Criar promoção')));
+  corpo.append(el('h3', {}, 'Nova promoção'), form);
+  form.addEventListener('submit', async (ev) => {
+    ev.preventDefault();
+    erro.textContent = '';
+    const percentual = campos.tipo.value === 'percentual';
+    const valor = percentual ? Number(campos.valor.value.replace(',', '.')) : centavosBazar(campos.valor.value);
+    if (!valor || (percentual && !Number.isInteger(valor))) { erro.textContent = percentual ? 'Desconto em % inteiro, de 1 a 90.' : 'Preço inválido. Exemplo: 5,00'; return; }
+    try {
+      const nova = await api('POST', `/api/bazar/edicoes/${e.id}/promocoes`, {
+        nome: campos.nome.value.trim(), categoria: campos.categoria.value, tipo: campos.tipo.value, valor,
+        inicio: campos.inicio.value, fim: campos.fim.value,
+      });
+      e.promocoes = [...e.promocoes, nova]; mostrar(e.promocoes);
+      campos.nome.value = ''; campos.valor.value = '';
+      await carregarBazar();
+    } catch (ex) { erro.textContent = ex.message; }
+  });
+}
+
+// ---------- Relatórios ----------
+
+let relatorioBazar = null;
+
+async function carregarRelatorioBazar() {
+  try {
+    if (!dadosBazar.edicoes.length) dadosBazar = await api('GET', '/api/bazar');
+    const select = $('bz-rel-edicao');
+    const atual = select.value;
+    const ordenadas = [...dadosBazar.edicoes].sort((a, b) => b.inicio.localeCompare(a.inicio));
+    select.replaceChildren(...ordenadas.map((e) => el('option', { value: e.id }, `${e.nome}${e.estado === 'aberta' ? ' (aberta)' : ''}`)));
+    if (!ordenadas.length) {
+      $('bz-rel-conteudo').hidden = true;
+      mensagem($('bz-rel-resultado'), 'Nenhuma edição do Bazar cadastrada ainda.', false);
+      return;
+    }
+    select.value = ordenadas.some((e) => e.id === atual) ? atual
+      : (ordenadas.find((e) => e.estado === 'aberta') || ordenadas[0]).id;
+    relatorioBazar = await api('GET', `/api/bazar/relatorio?edicao=${encodeURIComponent(select.value)}`);
+    $('bz-rel-resultado').textContent = '';
+    $('bz-rel-conteudo').hidden = false;
+    renderRelatorioBazar();
+  } catch (e) { mensagem($('bz-rel-resultado'), e.message, false); }
+}
+$('bz-rel-edicao').addEventListener('change', carregarRelatorioBazar);
+
+function barrasBazar(alvo, linhas) {
+  const max = Math.max(1, ...linhas.map((l) => l.valor));
+  $(alvo).replaceChildren(...(linhas.length ? linhas.map((l) => el('div', { class: 'bz-barra' },
+    el('span', {}, l.rotulo),
+    el('div', { class: 'bz-trilho' }, el('i', { style: `width:${(l.valor / max) * 100}%` })),
+    el('b', {}, reaisBazar(l.valor)),
+    l.detalhe ? el('small', {}, l.detalhe) : null)) : [el('p', { class: 'dica' }, 'Nenhuma venda ainda.')]));
+}
+
+function tabelaBazar(alvo, cabecalho, linhas, direita = []) {
+  $(alvo).replaceChildren(linhas.length ? el('table', { class: 'bz-tabela' },
+    el('thead', {}, el('tr', {}, ...cabecalho.map((c, i) => el('th', { class: direita.includes(i) ? 'dir' : '' }, c)))),
+    el('tbody', {}, ...linhas.map((l) => el('tr', {}, ...l.map((c, i) => el('td', { class: direita.includes(i) ? 'dir' : '' }, c))))))
+    : el('p', { class: 'dica' }, 'Nada registrado.'));
+}
+
+function renderRelatorioBazar() {
+  const r = relatorioBazar;
+  const e = r.edicao;
+  $('bz-rel-titulo').textContent = e.nome;
+  $('bz-rel-periodo').textContent = `${periodoBazar(e)}${e.local ? ` · ${e.local}` : ''}`;
+  const tile = (rotulo, valor, detalhe) => el('div', { class: 'bz-cartao bz-tile' }, el('span', {}, rotulo), el('strong', {}, valor), el('small', {}, detalhe));
+  $('bz-rel-tiles').replaceChildren(
+    tile('Arrecadado', reaisBazar(r.totalCentavos), `${r.vendas} venda${r.vendas === 1 ? '' : 's'}${r.canceladas ? ` · ${r.canceladas} cancelada${r.canceladas > 1 ? 's' : ''}` : ''}`),
+    tile('Ticket médio', reaisBazar(r.ticketMedioCentavos), `${r.pecasVendidas} ${r.pecasVendidas === 1 ? 'peça vendida' : 'peças vendidas'}`),
+    tile('Descontos', reaisBazar(r.descontosCentavos), 'dados nas promoções'),
+    tile('Diferença de caixa', reaisBazar(r.diferencaCaixasCentavos),
+      `${r.caixas.filter((c) => c.estado === 'fechado').length} de ${r.caixas.length} caixa${r.caixas.length === 1 ? '' : 's'} fechado${r.caixas.length === 1 ? '' : 's'}`));
+  barrasBazar('bz-rel-formas', Object.entries(FORMAS_BAZAR).map(([f, nome]) => ({ rotulo: nome, valor: r.porForma[f] })));
+  barrasBazar('bz-rel-categorias', r.porCategoria.map((c) => ({ rotulo: c.categoria, valor: c.totalCentavos, detalhe: `${c.quantidade} ${c.quantidade === 1 ? 'peça' : 'peças'}` })));
+  barrasBazar('bz-rel-dias', r.porDia.map((d) => ({ rotulo: dataBazar(d.dia).slice(0, 5), valor: d.totalCentavos, detalhe: `${d.quantidade} ${d.quantidade === 1 ? 'venda' : 'vendas'}` })));
+  barrasBazar('bz-rel-horas', r.porHora.map((h) => ({ rotulo: `${String(h.hora).padStart(2, '0')}h`, valor: h.totalCentavos, detalhe: `${h.quantidade} ${h.quantidade === 1 ? 'venda' : 'vendas'}` })));
+  tabelaBazar('bz-rel-itens', ['Código', 'Item', 'Qtd', 'Total'],
+    r.maisVendidos.map((i) => [el('span', { class: 'bz-codigo' }, i.codigo), i.nome, String(i.quantidade), reaisBazar(i.totalCentavos)]), [2, 3]);
+  tabelaBazar('bz-rel-vendedores', ['Vendedor', 'Vendas', 'Total'],
+    r.porVendedor.map((v) => [v.vendedor, String(v.quantidade), reaisBazar(v.totalCentavos)]), [1, 2]);
+  tabelaBazar('bz-rel-caixas', ['Caixa', 'Aberto por', 'Fechado por', 'Vendido', 'Conferência'],
+    r.caixas.map((c) => [c.nome, c.abertoPor, c.fechadoPor || 'ainda aberto', reaisBazar(c.totalCentavos),
+      c.diferencaCentavos == null ? el('span', { class: 'bz-pill' }, 'aberto') : pillDiferenca(c.diferencaCentavos)]), [3]);
+  tabelaBazar('bz-rel-promocoes', ['Promoção', 'Peças', 'Vendido', 'Desconto'],
+    r.promocoes.map((x) => [x.promocao, String(x.quantidade), reaisBazar(x.totalCentavos), reaisBazar(x.descontoCentavos)]), [1, 2, 3]);
+  tabelaBazar('bz-rel-baixas', ['Motivo', 'Peças', 'Valor de etiqueta'],
+    r.baixas.map((b) => [b.motivo, String(b.quantidade), reaisBazar(b.totalCentavos)]), [1, 2]);
+  tabelaBazar('bz-rel-comparativo', ['Edição', 'Início', 'Vendas', 'Ticket médio', 'Arrecadado'],
+    r.comparativo.map((c) => [c.id === e.id ? el('b', {}, c.nome) : c.nome, dataBazar(c.inicio), String(c.vendas),
+      reaisBazar(c.ticketMedioCentavos), reaisBazar(c.totalCentavos)]), [2, 3, 4]);
+  $('bz-rel-rodape').textContent = `Estoque hoje: ${r.estoqueHoje.pecas} peças, ${reaisBazar(r.estoqueHoje.valorCentavos)} pelo preço de etiqueta. ` +
+    `Doações recebidas para esta edição: ${r.doacoes.quantidade} (${r.doacoes.itens} itens cadastrados).`;
+}
+
+$('bz-rel-pdf').addEventListener('click', async () => {
+  try { await baixarArquivo(`/api/bazar/relatorio.pdf?edicao=${encodeURIComponent($('bz-rel-edicao').value)}`, 'relatorio-bazar.pdf'); }
+  catch (e) { mensagem($('bz-rel-resultado'), e.message, false); }
+});
+$('bz-rel-csv').addEventListener('click', async () => {
+  try { await baixarArquivo(`/api/bazar/relatorio.csv?edicao=${encodeURIComponent($('bz-rel-edicao').value)}`, 'vendas-bazar.csv'); }
+  catch (e) { mensagem($('bz-rel-resultado'), e.message, false); }
+});
