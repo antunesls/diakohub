@@ -302,8 +302,8 @@ void main() {
       final avisosLouvor = nov['avisos']['louvor'] as List;
       expect(avisosLouvor.first['titulo'], 'Bruno Reis em duas funções no dia 08/11');
       expect(avisosLouvor.last['tipo'], 'vazias');
-      expect(nov['whatsapp']['pastoral'], contains('*Dom 01/11 · 19h* (Santa Ceia)\nPregação: Pr. Souza\nTema: Graça'));
-      expect(nov['whatsapp']['louvor'], contains('Músicas: Abertura (G)'));
+      expect(nov['whatsapp']['pastoral'], contains('📅 *Dom 01/11 · 19h* — Santa Ceia\n> *Pregação:* Pr. André\n> Tema: Graça'));
+      expect(nov['whatsapp']['louvor'], contains('🎵 _Repertório_\n1. Abertura — `G`'));
 
       // Primeira nota: cadastrada no Tom Diakonia (G) e transposta para o tom do culto.
       expect((await chamar('PUT', '/api/repertorio/$abertura', token: admin, json: {'primeiraNota': 'H'})).$1, 400);
@@ -312,7 +312,9 @@ void main() {
       await chamar('PUT', '/api/escalas/${dom1['id']}', token: admin, json: {'musicas': [{'repertorioId': abertura, 'tom': 'A'}]});
       nov = await mes('2026-11');
       expect(culto(nov, '2026-11-01')['musicas'].single, {'repertorioId': abertura, 'titulo': 'Abertura', 'tom': 'A', 'primeiraNota': 'E'});
-      expect(nov['whatsapp']['louvor'], contains('Músicas: Abertura (A · 1ª nota E)'));
+      // No texto do mês vai só o tom; a 1ª nota fica no aviso de um culto.
+      expect(nov['whatsapp']['louvor'], contains('1. Abertura — `A`'));
+      expect(nov['whatsapp']['louvor'], isNot(contains('1ª nota')));
 
       // Uso no seletor: só conta culto que já aconteceu.
       expect((await chamar('GET', '/api/repertorio/uso', token: admin)).$2, isEmpty);
@@ -411,10 +413,11 @@ void main() {
       final daRecepcao = culto(tudo, '2026-11-01')['recepcao'];
       expect(daRecepcao['Café'].single['nome'], 'Jonas Porteiro');
       expect(daRecepcao['Porta'].single['aviso'], 'Também no café');
-      expect(tudo['whatsapp']['recepcao'], contains('Café: Jonas Porteiro'));
+      expect(tudo['whatsapp']['recepcao'], contains('> *Porta:* Jonas'));
+      expect(tudo['whatsapp']['recepcao'], contains('> Café: Jonas'));
       expect(culto(tudo, '2026-11-01')['funcoes']['recepcao'], ['Porta', 'Boas-vindas', 'Estacionamento', 'Café']);
       expect((culto(tudo, '2026-11-01')['louvor']['Vocal'] as List).first['aviso'], 'Também como professor(a)');
-      expect(tudo['whatsapp']['recepcao'], contains('*Escala da recepção'));
+      expect(tudo['whatsapp']['recepcao'], startsWith('*Recepção · novembro*'));
     });
 
     test('repetir o mês anterior preenche só as funções vazias, pelo mesmo culto da semana', () async {
@@ -875,7 +878,7 @@ void main() {
       // O seletor continua mostrando o convidado do mês; o texto do WhatsApp leva o nome dele.
       final nov = await mes('2026-11', token: comissao);
       expect((nov['pessoas'] as List).firstWhere((p) => p['id'] == marcos), containsPair('convidado', true));
-      expect(nov['whatsapp']['louvor'], contains('Marcos Lima'));
+      expect(nov['whatsapp']['louvor'], contains('> Violão: Marcos'));
 
       // A limpeza de órfãos ao iniciar não tira o convidado (não tem ficha em membros).
       expect(await limparEscalasOrfas(store), 0);

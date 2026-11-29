@@ -113,16 +113,56 @@ void main() {
     });
   });
 
-  test('texto do WhatsApp com nomes curtos, ceia, tema e músicas', () {
+  test('texto do WhatsApp: resumo, cartão da equipe e repertório embaixo de cada culto', () {
     final cultos = [
       CultoEscala(id: '1', data: '2026-11-01', hora: '19:00', nome: 'Culto da família', ceia: true, tema: 'Graça',
           pastoral: {'Pregação': ['a'], funcaoCeia: ['b']},
-          louvor: {'Violão': ['b']}, musicas: [Musica('Abertura', tom: 'G'), Musica('Final')]),
+          louvor: {'Violão': ['b'], 'Vocal': ['c', 'a']}, musicas: [Musica('Abertura', tom: 'G'), Musica('Final')]),
       CultoEscala(id: '2', data: '2026-11-04', hora: '20:30'),
+      CultoEscala(id: '3', data: '2026-11-08', hora: '19:00', louvor: {'Ministro': ['b']}),
     ];
-    expect(textoEscalaWhatsapp(cultos, TipoEscala.pastoral, 11, nomeDe),
-        '*Escala pastoral — novembro*\n\n*Dom 01/11 · 19h* (Santa Ceia) — Culto da família\nPregação: Ana Souza · Santa Ceia: Bruno Reis\nTema: Graça');
-    expect(textoEscalaWhatsapp(cultos, TipoEscala.louvor, 11, nomeDe),
-        '*Escala do louvor — novembro*\n\n*Dom 01/11 · 19h* (Santa Ceia) — Culto da família\nViolão: Bruno Reis\nMúsicas: Abertura (G); Final');
+    expect(textoEscalaWhatsapp(cultos, TipoEscala.pastoral, 11, nomeDe), [
+      '*Pastoral · novembro* (1 culto)',
+      '',
+      '▸ Dom 01/11 · Ana · Santa Ceia · Culto da família',
+      '',
+      '────────────',
+      '',
+      '📅 *Dom 01/11 · 19h* — Santa Ceia · Culto da família',
+      '> *Pregação:* Ana',
+      '> Santa Ceia: Bruno',
+      '> Tema: Graça',
+    ].join('\n'));
+    expect(textoEscalaWhatsapp(cultos, TipoEscala.louvor, 11, nomeDe), [
+      '*Louvor · novembro* (2 cultos)',
+      '',
+      '▸ Dom 01/11 · _ministro a definir_ · Santa Ceia · Culto da família',
+      '▸ Dom 08/11 · Bruno',
+      '',
+      '────────────',
+      '',
+      '📅 *Dom 01/11 · 19h* — Santa Ceia · Culto da família',
+      '> *Ministro:* _a definir_',
+      '> Vocal: Carla e Ana',
+      '> Violão: Bruno',
+      '',
+      '🎵 _Repertório_',
+      '1. Abertura — `G`',
+      '2. Final',
+      '',
+      '────────────',
+      '',
+      '📅 *Dom 08/11 · 19h*',
+      '> *Ministro:* Bruno',
+      '',
+      '🎵 _Repertório_',
+      '_O ministro ainda vai escolher._',
+    ].join('\n'));
+  });
+
+  test('nomes curtos: primeiro nome, título junto e inicial do sobrenome quando repete', () {
+    expect(nomesCurtosEscala({'1': 'Ana Maria Souza', '2': 'Ana Lima', '3': 'Bruno Reis', '4': 'Pr. João Silva', '5': 'Ana'}),
+        {'1': 'Ana S.', '2': 'Ana L.', '3': 'Bruno', '4': 'Pr. João', '5': 'Ana'});
+    expect(listaNomes(['Ana', 'Bruno', 'Carla']), 'Ana, Bruno e Carla');
   });
 }

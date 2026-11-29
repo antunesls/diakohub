@@ -423,31 +423,89 @@ String primeiroNomeEscala(String nome) {
   return p.length > 1 && titulo.hasMatch(p.first) ? '${p[0]} ${p[1]}' : p.first;
 }
 
-/// Texto da escala do mês para o grupo do WhatsApp (o envio é feito pela pessoa).
-/// [primeiraNota] devolve a nota em que a voz entra (já no tom do culto) ou '' quando não há.
-String textoEscalaWhatsapp(List<CultoEscala> cultos, TipoEscala tipo, int mes, String Function(String membroId) nomeDe,
-    {String Function(Musica m)? primeiraNota}) {
-  final linhas = <String>['*${tipo.titulo} — ${nomesMeses[mes - 1]}*'];
-  for (final c in cultos) {
-    if (!c.participa(tipo)) continue;
-    final partes = <String>[
-      for (final f in c.funcoes(tipo))
-        if ((c.da(tipo)[f] ?? const []).isNotEmpty) '$f: ${c.da(tipo)[f]!.map((id) => nomeCurto(nomeDe(id))).join(', ')}',
-    ];
-    if (partes.isEmpty && (tipo != TipoEscala.louvor || c.musicas.isEmpty)) continue;
-    linhas
-      ..add('')
-      ..add('*${rotuloDia(c.data)} · ${horaCurtaEscala(c.hora)}*${c.ceia ? ' (Santa Ceia)' : ''}${c.nome != 'Culto' ? ' — ${c.nome}' : ''}');
-    if (partes.isNotEmpty) linhas.add(partes.join(' · '));
-    if (tipo == TipoEscala.pastoral && c.tema.isNotEmpty) linhas.add('Tema: ${c.tema}');
-    if (tipo == TipoEscala.louvor && c.musicas.isNotEmpty) {
-      String musica(Musica m) {
-        final nota = primeiraNota?.call(m) ?? '';
-        final extra = [if (m.tom.isNotEmpty) m.tom, if (nota.isNotEmpty) '1ª nota $nota'].join(' · ');
-        return extra.isEmpty ? m.titulo : '${m.titulo} ($extra)';
-      }
+/// Nome curto de cada pessoa ([nomes]: id → nome completo): só o primeiro nome; quando duas
+/// pessoas diferentes têm o mesmo, entra a inicial do sobrenome ("Ana S." e "Ana L."). Igual à grade.
+Map<String, String> nomesCurtosEscala(Map<String, String> nomes) {
+  final porPrimeiro = <String, int>{};
+  for (final nome in nomes.values) {
+    final chave = primeiroNomeEscala(nome).toLowerCase();
+    porPrimeiro[chave] = (porPrimeiro[chave] ?? 0) + 1;
+  }
+  return {
+    for (final MapEntry(key: id, value: nome) in nomes.entries)
+      id: () {
+        final curto = primeiroNomeEscala(nome);
+        final partes = nome.trim().split(RegExp(r'\s+'));
+        final repetido = porPrimeiro[curto.toLowerCase()]! > 1 && partes.length > curto.split(' ').length;
+        return repetido ? '$curto ${partes.last[0].toUpperCase()}.' : curto;
+      }(),
+  };
+}
 
-      linhas.add('Músicas: ${[for (final m in c.musicas) musica(m)].join('; ')}');
+/// "Ana", "Ana e Bruno", "Ana, Bruno e Carla".
+String listaNomes(List<String> nomes) =>
+    nomes.length <= 1 ? nomes.join() : '${nomes.sublist(0, nomes.length - 1).join(', ')} e ${nomes.last}';
+
+/// A função que abre o cartão de cada culto e o resumo do mês.
+const funcaoPrincipal = {
+  TipoEscala.pastoral: 'Pregação',
+  TipoEscala.louvor: 'Ministro',
+  TipoEscala.infantil: 'Professor(a)',
+  TipoEscala.recepcao: 'Porta',
+};
+
+/// Linha que separa os cultos (e o link do fim) no texto do WhatsApp.
+const separadorWhatsapp = '────────────';
+
+/// Texto da escala do mês para o grupo do WhatsApp (o envio é feito pela pessoa). Resumo de uma
+/// linha por culto e, para cada culto, o cartão da equipe (citação do WhatsApp) e, no louvor, o
+/// repertório logo abaixo e fora do cartão. Só o primeiro nome; o link entra no painel.
+String textoEscalaWhatsapp(List<CultoEscala> cultos, TipoEscala tipo, int mes, String Function(String membroId) nomeDe) {
+  final principal = funcaoPrincipal[tipo]!;
+  final doMes = [
+    for (final c in cultos)
+      if (c.participa(tipo) &&
+          (c.funcoes(tipo).any((f) => (c.da(tipo)[f] ?? const []).isNotEmpty) || (tipo == TipoEscala.louvor && c.musicas.isNotEmpty)))
+        c,
+  ];
+  final curtos = nomesCurtosEscala({
+    for (final c in doMes)
+      for (final ids in c.da(tipo).values)
+        for (final id in ids) id: nomeDe(id),
+  });
+  List<String> pessoas(CultoEscala c, String f) => [for (final id in c.da(tipo)[f] ?? const <String>[]) curtos[id] ?? nomeDe(id)];
+  List<String> extras(CultoEscala c) => [if (c.ceia) 'Santa Ceia', if (c.nome != 'Culto') c.nome];
+  String quem(CultoEscala c) {
+    final p = pessoas(c, principal);
+    return p.isEmpty ? '_${principal.toLowerCase()} a definir_' : listaNomes(p);
+  }
+
+  final linhas = <String>['*${tipo.nome} · ${nomesMeses[mes - 1]}* (${doMes.length} ${doMes.length == 1 ? 'culto' : 'cultos'})'];
+  if (doMes.isNotEmpty) linhas.add('');
+  for (final c in doMes) {
+    linhas.add(['▸ ${rotuloDia(c.data)}', if (c.funcoes(tipo).contains(principal)) quem(c), ...extras(c)].join(' · '));
+  }
+  for (final c in doMes) {
+    final extra = extras(c);
+    linhas
+      ..addAll(['', separadorWhatsapp, ''])
+      ..add('📅 *${rotuloDia(c.data)} · ${horaCurtaEscala(c.hora)}*${extra.isEmpty ? '' : ' — ${extra.join(' · ')}'}');
+    if (c.funcoes(tipo).contains(principal)) {
+      final p = pessoas(c, principal);
+      linhas.add('> *$principal:* ${p.isEmpty ? '_a definir_' : listaNomes(p)}');
+    }
+    for (final f in c.funcoes(tipo)) {
+      if (f == principal) continue;
+      final p = pessoas(c, f);
+      if (p.isNotEmpty) linhas.add('> $f: ${listaNomes(p)}');
+    }
+    if (tipo == TipoEscala.pastoral && c.tema.isNotEmpty) linhas.add('> Tema: ${c.tema}');
+    if (tipo == TipoEscala.louvor) {
+      linhas.addAll(['', '🎵 _Repertório_']);
+      if (c.musicas.isEmpty) linhas.add('_O ministro ainda vai escolher._');
+      for (final (i, m) in c.musicas.indexed) {
+        linhas.add('${i + 1}. ${m.titulo}${m.tom.isEmpty ? '' : ' — `${m.tom}`'}');
+      }
     }
   }
   return linhas.join('\n');

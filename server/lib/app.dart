@@ -4203,7 +4203,7 @@ class Servidor {
       'whatsapp': {
         for (final t in TipoEscala.values)
           if (visiveis.contains(t))
-            t.name: textoEscalaWhatsapp(cultos, t, mes.mes, nome, primeiraNota: (m) => _primeiraNota(m, repertorio)),
+            t.name: textoEscalaWhatsapp(cultos, t, mes.mes, nome),
       },
       // As escalas que a conta vê, na ordem das abas.
       'escalas': [for (final t in TipoEscala.values) if (visiveis.contains(t)) {'id': t.name, 'nome': t.nome, 'titulo': t.titulo}],

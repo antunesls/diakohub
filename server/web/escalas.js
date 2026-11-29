@@ -534,11 +534,10 @@ const linkMinhaEscala = () => location.origin + '/minha-escala';
 
 /** Texto de um culto da aba aberta: equipe com nomes curtos e, no louvor, as músicas. */
 function textoAvisarCulto(c, tipo) {
-  const t = TIPOS_ESCALA.find((x) => x.id === tipo);
   return textoAvisoCulto({
     culto: { titulo: `${c.rotulo} · ${c.horaTexto}`, nome: c.nome, ceia: c.ceia, tema: tipo === 'pastoral' ? c.tema : '' },
-    escala: t ? t.titulo : '',
-    equipe: c.funcoes[tipo].map((f) => [f, (c[tipo][f] || []).map((p) => nomeCurtoAviso(p.nome))]),
+    // Os mesmos nomes curtos da grade (primeiro nome; inicial do sobrenome quando repete no mês).
+    equipe: c.funcoes[tipo].map((f) => [f, (c[tipo][f] || []).map((p) => (escala.nomesGrade || {})[p.id] || primeiroNomeEscala(p.nome))]),
     musicas: tipo === 'louvor' ? (c.musicas || []).map((m) => ({ titulo: m.titulo, tom: m.tom, primeiraNota: m.primeiraNota })) : null,
     link: linkMinhaEscala(),
   });

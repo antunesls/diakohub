@@ -211,7 +211,7 @@
 <script src="/musicas-culto.js?v=1"></script>
 <script src="/primeiro-acesso.js?v=1"></script>
 <script src="/ensaio-player.js?v=1"></script>
-<script src="/aviso-whatsapp.js?v=2"></script>
+<script src="/aviso-whatsapp.js?v=3"></script>
 <script>
   const $ = (id) => document.getElementById(id);
   // O QR é comum a todos; o servidor identifica o membro pela sessão autenticada.
@@ -366,7 +366,6 @@
   function textoAvisarGrupo(c) {
     return textoAvisoCulto({
       culto: { titulo: `${dataLonga(c)} · ${c.horaTexto}`, nome: c.nome, ceia: c.ceia },
-      escala: 'Louvor',
       musicas: c.musicas.map((m) => ({ titulo: m.titulo, tom: m.tom, primeiraNota: m.primeiraNota })),
       link: location.origin + '/minha-escala',
     });
