@@ -17,6 +17,9 @@ class AnexosCasa {
   /// Anexos das atas de reunião (data/anexos-atas).
   AnexosCasa.atas(String pastaDados) : this(pastaDados, subpasta: 'anexos-atas');
 
+  /// Fotos das peças do Bazar (data/bazar-fotos); só fotos, nunca PDF.
+  AnexosCasa.bazar(String pastaDados) : this(pastaDados, subpasta: 'bazar-fotos');
+
   final String pasta;
   static const tamanhoMaximo = 15 * 1024 * 1024;
 

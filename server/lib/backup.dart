@@ -187,6 +187,15 @@ class Backup {
         }
       }
     }
+    final dirFotosBazar = Directory(AnexosCasa.bazar(pastaDados).pasta);
+    if (await dirFotosBazar.exists()) {
+      await for (final e in dirFotosBazar.list()) {
+        final nome = p.basename(e.path);
+        if (e is File && AnexosCasa.nomeValido(nome)) {
+          arquivo.add(ArchiveFile.bytes('bazar-fotos/$nome', await e.readAsBytes()));
+        }
+      }
+    }
     // Termos da LGPD assinados: são a prova da autorização, precisam ir junto.
     final dirTermos = Directory(TermosAssinados(pastaDados).pasta);
     if (await dirTermos.exists()) {
@@ -542,6 +551,14 @@ class Restauracao {
       final nome = f.name.substring('anexos-atas/'.length);
       if (AnexosCasa.nomeValido(nome)) anexosAtas[nome] = f.content;
     }
+    final fotosBazar = <String, List<int>>{};
+    var temPastaFotosBazar = false;
+    for (final f in arquivo.files) {
+      if (!f.isFile || !f.name.startsWith('bazar-fotos/')) continue;
+      temPastaFotosBazar = true;
+      final nome = f.name.substring('bazar-fotos/'.length);
+      if (AnexosCasa.nomeValido(nome)) fotosBazar[nome] = f.content;
+    }
     final historico = arquivo.findFile('data/historico.jsonl');
     final auditoria = arquivo.findFile('data/auditoria.jsonl');
     Map<String, dynamic>? cfg;
@@ -653,6 +670,17 @@ class Restauracao {
         if (e is File && AnexosCasa.nomeValido(p.basename(e.path))) await e.delete();
       }
       for (final a in anexosCasa.entries) {
+        await File(p.join(dir.path, a.key)).writeAsBytes(a.value, flush: true);
+      }
+    }
+    // Fotos do Bazar (backups de antes do Bazar mantêm as atuais).
+    if (temPastaFotosBazar) {
+      final dir = Directory(AnexosCasa.bazar(pastaDados).pasta);
+      await dir.create(recursive: true);
+      await for (final e in dir.list()) {
+        if (e is File && AnexosCasa.nomeValido(p.basename(e.path))) await e.delete();
+      }
+      for (final a in fotosBazar.entries) {
         await File(p.join(dir.path, a.key)).writeAsBytes(a.value, flush: true);
       }
     }

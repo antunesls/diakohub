@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bazar da Igreja</title>
+<meta name="description" content="Datas, horários e destaques do Bazar da igreja.">
+<link rel="icon" href="/logo.png" type="image/png">
+<link rel="stylesheet" href="/estilo.css?v=5">
+<style>
+  body { background: var(--fundo); }
+  .vit { max-width: 980px; margin: 0 auto; padding: 0 16px 56px; }
+  .vit-topo { display: flex; justify-content: center; padding: 22px 0 18px; }
+  .vit-topo img { width: min(220px, 60%); height: auto; }
+  .vit-hero { background: var(--primaria); color: var(--primaria-texto); border-radius: 22px; padding: clamp(24px, 5vw, 44px); display: flex; flex-direction: column; gap: 10px; }
+  .vit-hero .sobretitulo { color: inherit; opacity: .8; margin: 0; }
+  .vit-hero h1 { font-size: clamp(32px, 6vw, 52px); margin: 0; color: inherit; text-wrap: balance; }
+  .vit-hero p { margin: 0; max-width: 60ch; opacity: .92; font-size: 17px; }
+  .vit-chips { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+  .vit-chips span { background: rgba(255, 255, 255, .16); border-radius: 16px; padding: 6px 14px; font-weight: 600; font-size: 15px; }
+  .vit-promos { display: flex; flex-direction: column; gap: 8px; margin: 22px 0 0; }
+  .vit-promo { background: #e1f0e6; color: #1f5c38; border-radius: 14px; padding: 12px 16px; font-weight: 600; }
+  .vit-promo small { display: block; font-weight: 500; opacity: .85; }
+  .vit h2 { font-size: 24px; margin: 30px 0 14px; }
+  .vit-grade { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 16px; }
+  .vit-peca { background: var(--superficie); border: 1px solid var(--linha); border-radius: 16px; overflow: hidden; display: flex; flex-direction: column; }
+  .vit-foto { aspect-ratio: 4 / 3; max-width: 100%; background: var(--neutro); display: grid; place-items: center; color: var(--suave); font-weight: 600; font-size: 14px; }
+  .vit-foto img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .vit-info { padding: 12px 14px 14px; display: flex; flex-direction: column; gap: 4px; }
+  .vit-peca b { font-size: 15px; line-height: 1.3; }
+  .vit-peca small { color: var(--suave); }
+  .vit-preco { color: var(--primaria); font-weight: 700; font-size: 17px; font-variant-numeric: tabular-nums; }
+  .vit-preco s { color: var(--suave); font-weight: 500; font-size: 14px; margin-right: 6px; }
+  .vit-vazio { text-align: center; padding: 48px 16px; color: var(--suave); }
+  .vit-vazio h1 { color: var(--texto); font-size: 30px; }
+  .vit-rodape { text-align: center; color: var(--suave); font-size: 14px; margin-top: 36px; }
+</style>
+</head>
+<body>
+<main class="vit">
+  <header class="vit-topo"><a href="/"><img src="/logo.png" alt="Página inicial da igreja"></a></header>
+  <p id="carregando" class="vit-vazio">Carregando…</p>
+  <section id="vazio" class="vit-vazio" hidden>
+    <h1>Nenhum bazar marcado agora</h1>
+    <p>Quando a data do próximo bazar for definida, ela aparece aqui.</p>
+    <p><a href="/">Voltar à página inicial</a></p>
+  </section>
+  <section id="conteudo" hidden>
+    <div class="vit-hero">
+      <p class="sobretitulo">Bazar da igreja</p>
+      <h1 id="nome"></h1>
+      <p id="descricao"></p>
+      <div class="vit-chips" id="chips"></div>
+    </div>
+    <div class="vit-promos" id="promos"></div>
+    <h2 id="titulo-destaques">Alguns destaques</h2>
+    <div class="vit-grade" id="destaques"></div>
+    <p class="vit-rodape">Peças únicas podem ser vendidas a qualquer momento. Aceitamos dinheiro, PIX e cartão.</p>
+  </section>
+</main>
+<script>
+  'use strict';
+  const $ = (id) => document.getElementById(id);
+  const reais = (c) => 'R$ ' + (c / 100).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const data = (iso, opcoes) => new Date(iso.length === 10 ? iso + 'T12:00:00' : iso).toLocaleDateString('pt-BR', opcoes);
+  function el(tag, props = {}, ...filhos) {
+    const e = document.createElement(tag);
+    for (const [k, v] of Object.entries(props)) if (v != null) e.setAttribute(k, v);
+    for (const f of filhos.flat()) if (f != null && f !== false) e.append(f);
+    return e;
+  }
+  function periodo(e) {
+    const dia = { weekday: 'short', day: '2-digit', month: '2-digit' };
+    return e.inicio === e.fim ? data(e.inicio, dia) : `${data(e.inicio, dia)} a ${data(e.fim, dia)}`;
+  }
+  fetch('/api/public/bazar').then((r) => r.json()).then(({ edicao: e }) => {
+    $('carregando').hidden = true;
+    if (!e) { $('vazio').hidden = false; return; }
+    document.title = `${e.nome} · Bazar da Igreja`;
+    $('nome').textContent = e.nome;
+    $('descricao').textContent = e.descricao || 'Roupas, livros, louças, brinquedos e muito mais, a preços simbólicos. Toda a renda vai para a obra da igreja.';
+    $('chips').replaceChildren(...[e.estado === 'aberta' ? 'Acontecendo agora' : periodo(e), e.horario, e.local].filter(Boolean).map((t) => el('span', {}, t)));
+    const dia = { weekday: 'short', day: '2-digit', month: '2-digit' };
+    const quando = (p) => {
+      const inicio = `${data(p.inicio, dia)} ${p.inicio.slice(11, 16)}`;
+      const fim = p.fim.slice(0, 10) === p.inicio.slice(0, 10) ? p.fim.slice(11, 16) : `${data(p.fim, dia)} ${p.fim.slice(11, 16)}`;
+      return `de ${inicio} até ${fim}`;
+    };
+    $('promos').replaceChildren(...e.promocoes.map((p) => el('div', { class: 'vit-promo' }, p.nome,
+      el('small', {}, `${p.categoria || 'Todas as categorias'} · ${quando(p)}`))));
+    $('titulo-destaques').hidden = !e.destaques.length;
+    $('destaques').replaceChildren(...e.destaques.map((d) => el('article', { class: 'vit-peca' },
+      el('div', { class: 'vit-foto' }, d.foto ? el('img', { src: d.foto, alt: d.nome, loading: 'lazy' }) : d.categoria),
+      el('div', { class: 'vit-info' }, el('b', {}, d.nome), el('small', {}, d.categoria),
+        el('span', { class: 'vit-preco' }, d.precoOriginalCentavos ? el('s', {}, reais(d.precoOriginalCentavos)) : null, reais(d.precoCentavos))))));
+    $('conteudo').hidden = false;
+  }).catch(() => {
+    $('carregando').textContent = 'Não foi possível carregar agora. Tente de novo em instantes.';
+  });
+</script>
+</body>
+</html>

@@ -12,7 +12,7 @@ test('Bazar tem suas páginas no painel, no grupo próprio do menu, só para que
   for (const id of ['bazar', 'bazarCaixa', 'bazarDoacoes', 'bazarEdicoes', 'bazarEtiquetas']) assert.match(html, new RegExp(`data-painel="${id}"`));
   const grupos = menu.gruposPermitidos(['bazar']);
   assert.deepEqual(grupos.map((g) => g.nome), ['Bazar']);
-  assert.deepEqual(grupos[0].itens.map((i) => i.id), ['bazarPdv', 'bazar', 'bazarDoacoes', 'bazarEdicoes', 'bazarEtiquetas']);
+  assert.deepEqual(grupos[0].itens.map((i) => i.id), ['bazarPdv', 'bazar', 'bazarEquipe', 'bazarDoacoes', 'bazarEdicoes', 'bazarEtiquetas']);
   assert.equal(grupos[0].itens[0].href, '/bazar/pdv');
   // O caixa só aparece para quem abre e fecha caixa.
   assert.ok(menu.gruposPermitidos(['bazar', 'bazarCaixa'])[0].itens.some((i) => i.id === 'bazarCaixa'));
@@ -78,4 +78,21 @@ test('PDV acha o item pelo número, com ou sem BZ e zeros', () => {
   assert.equal(ctx.achar('7')?.codigo, 'BZ-0007');
   assert.equal(ctx.achar('bolo'), null);
   assert.equal(ctx.achar('99'), null);
+});
+
+test('etapa 4: vitrine pública, equipe, foto da peça e ajuda', () => {
+  const html = ler('painel.html');
+  const js = ler('bazar.js');
+  const vitrine = ler('bazar.html');
+  const ajuda = ler('ajuda-bazar.html');
+  assert.match(html, /data-painel="bazarEquipe"/);
+  assert.ok(js.includes('carregar.bazarEquipe = carregarEquipeBazar'));
+  for (const rota of ['/api/bazar/pessoas', '/turnos', '/foto', '/api/bazar/fotos/']) assert.ok(js.includes(rota), rota);
+  // O texto da escala não leva link (avisos a membros só levam o da Minha Escala).
+  const texto = js.slice(js.indexOf('function textoEquipeBazar'), js.indexOf("$('bz-eq-copiar')"));
+  assert.doesNotMatch(texto, /https?:|\/bazar/);
+  assert.ok(vitrine.includes("fetch('/api/public/bazar')"));
+  assert.match(vitrine, /name="viewport"/);
+  for (const ancora of ['id="estoque"', 'id="caixa"', 'id="pdv"', 'id="equipe"', 'id="edicoes"', 'id="relatorios"']) assert.ok(ajuda.includes(ancora), ancora);
+  assert.match(html, /href="\/ajuda\/bazar/);
 });

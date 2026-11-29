@@ -149,6 +149,7 @@ class Servidor {
   late final Materiais materiais = Materiais(store, agora: _agora);
   late final GestaoCasa casa = GestaoCasa(store, agora: _agora);
   late final Bazar bazar = Bazar(store, agora: _agora);
+  late final AnexosCasa fotosBazar = AnexosCasa.bazar(store.pasta);
   late final AnexosCasa anexosCasa = AnexosCasa(store.pasta);
   late final Atas atas = Atas(store, agora: _agora);
   late final Devocionais devocionais = Devocionais(store,
@@ -270,6 +271,17 @@ class Servidor {
       ..post('/api/public/convidado', _escalaDoConvidado)
       ..get('/recepcao', (Request _) => _pagina('recepcao.html'))
       ..get('/bazar/pdv', (Request _) => _pagina('bazar-pdv.html'))
+      // Vitrine pública do Bazar: página, dados, fotos dos destaques e o QR que a TV mostra.
+      ..get('/bazar', (Request _) => _pagina('bazar.html'))
+      ..get('/api/public/bazar', (Request _) => _json({'edicao': bazar.vitrine()}))
+      ..get('/bazar/foto/<nome>', (Request _, String nome) async {
+        final f = fotosBazar.arquivo(nome);
+        if (f == null || !bazar.fotoPublica(nome) || !await f.exists()) return Response.notFound('Foto não encontrada.');
+        return Response.ok(f.openRead(), headers: {'content-type': 'image/jpeg', 'cache-control': 'public, max-age=3600'});
+      })
+      ..get('/bazar/qr.png', (Request _) => Response.ok(gerarPngQrQuadrado('$_urlBase/bazar'),
+          headers: {'content-type': 'image/png', 'cache-control': 'no-cache'}))
+      ..get('/ajuda/bazar', (Request _) => _pagina('ajuda-bazar.html'))
       ..get('/visitante', (Request _) => cfg?.visitanteQrAtivo == false ? _paginaDesligada() : _pagina('visitante.html'))
       ..get('/cadastro', (Request _) => _pagina('cadastro.html'))
       ..get('/devocional', (Request _) => _pagina('devocional.html'))
@@ -470,6 +482,20 @@ class Servidor {
       ..get('/api/bazar', (Request _) => _json(bazar.listar()))
       ..get('/api/bazar/pdv', (Request req) => _json(bazar.pdv(caixaId: req.url.queryParameters['caixa'])))
       ..get('/api/bazar/pix', _pixBazar)
+      ..get('/api/bazar/pessoas', _pessoasBazar)
+      ..get('/api/bazar/fotos/<nome>', (Request _, String nome) async {
+        final f = fotosBazar.arquivo(nome);
+        if (f == null || !await f.exists()) return _erro(410, 'Foto não encontrada.');
+        return Response.ok(f.openRead(), headers: {'content-type': 'image/jpeg', 'cache-control': 'private, max-age=3600'});
+      })
+      ..post('/api/bazar/itens/<id>/foto', _enviarFotoBazar)
+      ..delete('/api/bazar/itens/<id>/foto', (Request _, String id) => _operacaoCasais(() async {
+            final anterior = await bazar.definirFoto(id, null);
+            if (anterior != null) await fotosBazar.excluir(anterior);
+            return {'ok': true};
+          }))
+      ..put('/api/bazar/edicoes/<id>/turnos', (Request req, String id) => _operacaoCasais(() async =>
+          bazar.salvarTurnos(id, await _corpo(req), por: _autorCasa(req))))
       ..get('/api/bazar/relatorio', (Request req) => _operacaoCasais(() => bazar.relatorio(_edicaoRelatorio(req))))
       ..get('/api/bazar/relatorio.csv', (Request req) {
         try {
@@ -1760,6 +1786,33 @@ class Servidor {
       });
     } on FormatException catch (e) {
       return _erro(409, e.message);
+    }
+  }
+
+  /// Nomes para a escala de voluntários: membros ativos e quem tem acesso ao Bazar.
+  /// Só nomes (sem telefone nem ficha), para não abrir o cadastro de membros.
+  Response _pessoasBazar(Request _) {
+    final nomes = <String>{
+      for (final m in _listaMembros()) if (m.ativo) m.nome,
+      for (final u in auth.usuarios?.lista ?? const []) if (u.ativo && u.perfil.pode(Permissao.bazar)) u.nome,
+    }.toList()..sort((a, b) => a.toLowerCase().compareTo(b.toLowerCase()));
+    return _json(nomes);
+  }
+
+  Future<Response> _enviarFotoBazar(Request req, String id) async {
+    final bytes = await _lerBytes(req, AnexosCasa.tamanhoMaximo);
+    if (bytes == null) return _erro(413, 'Foto maior que 15 MB.');
+    if (Cartazes.tipoImagem(bytes) == null) return _erro(400, 'Envie uma foto JPG ou PNG.');
+    try {
+      bazar.item(id);
+      final nome = await fotosBazar.salvar(bytes);
+      final anterior = await bazar.definirFoto(id, nome);
+      if (anterior != null) await fotosBazar.excluir(anterior);
+      return _json({'foto': nome});
+    } on NaoEncontrado catch (e) {
+      return _erro(410, e.message);
+    } on FormatException catch (e) {
+      return _erro(400, e.message);
     }
   }
 
@@ -5404,9 +5457,14 @@ class Servidor {
       mostrarDescricao: cfg?.agendaMostrarDescricao ?? true,
       textoMotivos: cfg?.textoMotivos ?? true,
     );
+    // Bazar perto (ou acontecendo): primeiro slide, com o QR da vitrine.
+    final slideBazar = bazar.slideTv();
     return _json({
       'atualizado': _agora().toIso8601String(),
-      'slides': [for (final s in slides) s.toJson()],
+      'slides': [
+        if (slideBazar != null) SlideMural.qr(slideBazar.titulo, slideBazar.texto, '/bazar/qr.png').toJson(),
+        for (final s in slides) s.toJson(),
+      ],
       'fundo': _fundoTv('mural'),
     });
   }

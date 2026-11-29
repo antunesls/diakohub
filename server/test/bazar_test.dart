@@ -286,6 +286,66 @@ void main() {
     });
   });
 
+  group('vitrine, TV e equipe', () {
+    test('vitrine: só com edição visível; destaques à venda, com preço da promoção', () async {
+      expect(bazar.vitrine(), isNull);
+      final e = await bazar.criarEdicao({'nome': 'Natal', 'inicio': '2026-11-29', 'fim': '2026-11-30', 'estado': 'aberta',
+        'horario': 'Sáb 8h às 18h', 'local': 'Salão'}, por: 'x');
+      final bolsa = await peca(nome: 'Bolsa');
+      await bazar.editarItem(bolsa['id'], {'destaque': true}, por: 'x');
+      final vendida = await peca(nome: 'Vestido');
+      await bazar.editarItem(vendida['id'], {'destaque': true}, por: 'x');
+      await bazar.baixa(vendida['id'], {'motivo': 'perda'}, por: 'x');
+      await peca(nome: 'Sem destaque');
+      await bazar.criarPromocao(e['id'], {'nome': 'Roupas -20%', 'categoria': 'Roupas', 'tipo': 'percentual', 'valor': 20,
+        'inicio': '2026-11-29T00:00', 'fim': '2026-11-30T23:00'}, por: 'x');
+      final v = bazar.vitrine()!;
+      expect((v['nome'], v['horario'], v['local']), ('Natal', 'Sáb 8h às 18h', 'Salão'));
+      final destaques = v['destaques'] as List;
+      expect(destaques.map((d) => d['nome']), ['Bolsa']);
+      expect((destaques.single['precoCentavos'], destaques.single['precoOriginalCentavos']), (2000, 2500));
+      expect((v['promocoes'] as List).single['nome'], 'Roupas -20%');
+      await bazar.definirFoto(bolsa['id'], 'aaaaaaaaaaaaaaaaaaaa.jpg');
+      expect(bazar.fotoPublica('aaaaaaaaaaaaaaaaaaaa.jpg'), isTrue);
+      await bazar.editarItem(bolsa['id'], {'destaque': false}, por: 'x');
+      expect(bazar.fotoPublica('aaaaaaaaaaaaaaaaaaaa.jpg'), isFalse);
+      await bazar.editarEdicao(e['id'], {'mostrarNoSite': false}, por: 'x');
+      expect(bazar.vitrine(), isNull);
+    });
+
+    test('TV: edição aberta sempre; planejada só nos 21 dias antes', () async {
+      final longe = await bazar.criarEdicao({'nome': 'Páscoa', 'inicio': '2027-03-27'}, por: 'x');
+      expect(bazar.slideTv(), isNull);
+      await bazar.editarEdicao(longe['id'], {'inicio': '2026-12-12', 'fim': '2026-12-13', 'horario': '9h às 17h'}, por: 'x');
+      expect(bazar.slideTv()?.titulo, 'Páscoa');
+      expect(bazar.slideTv()?.texto, startsWith('12/12 a 13/12 · 9h às 17h'));
+      await bazar.editarEdicao(longe['id'], {'mostrarNaTv': false}, por: 'x');
+      expect(bazar.slideTv(), isNull);
+      await bazar.editarEdicao(longe['id'], {'mostrarNaTv': true, 'estado': 'aberta'}, por: 'x');
+      expect(bazar.slideTv()?.texto, startsWith('Acontecendo agora'));
+    });
+
+    test('turnos: validados, ordenados por dia e hora, com id estável', () async {
+      final e = await bazar.criarEdicao({'nome': 'Natal', 'inicio': '2026-12-05', 'fim': '2026-12-06'}, por: 'x');
+      final salvo = await bazar.salvarTurnos(e['id'], {'turnos': [
+        {'dia': '2026-12-06', 'inicio': '09:00', 'fim': '13:00', 'funcao': 'Caixa', 'pessoas': ['Ana']},
+        {'id': 'fixo', 'dia': '2026-12-05', 'inicio': '08:00', 'fim': '13:00', 'funcao': 'Caixa', 'pessoas': [' Marta ', 'Joel']},
+      ]}, por: 'x');
+      final turnos = salvo['turnos'] as List;
+      expect(turnos.map((t) => t['dia']), ['2026-12-05', '2026-12-06']);
+      expect(turnos.first['id'], 'fixo');
+      expect(turnos.first['pessoas'], ['Marta', 'Joel']);
+      for (final ruim in [
+        {'dia': '2026-12-05', 'inicio': '13:00', 'fim': '08:00', 'funcao': 'Caixa', 'pessoas': []},
+        {'dia': '2026-12-05', 'inicio': '8h', 'fim': '13:00', 'funcao': 'Caixa', 'pessoas': []},
+        {'dia': '2026-12-05', 'inicio': '08:00', 'fim': '13:00', 'funcao': '', 'pessoas': []},
+        {'dia': '2026-12-05', 'inicio': '08:00', 'fim': '13:00', 'funcao': 'Caixa', 'pessoas': ['']},
+      ]) {
+        expect(() => bazar.salvarTurnos(e['id'], {'turnos': [ruim]}, por: 'x'), throwsFormatException, reason: '$ruim');
+      }
+    });
+  });
+
   test('PIX com valor: campo 54 no lugar certo e CRC válido; sem valor continua igual', () {
     final semValor = payloadPix(chave: 'igreja@exemplo.com', nome: 'Igreja', cidade: 'Sao Paulo');
     expect(semValor, isNot(contains('5405')));

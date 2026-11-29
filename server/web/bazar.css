@@ -80,3 +80,12 @@ input[type=datetime-local] { width: 100%; padding: 12px 14px; border: 1px solid 
 .bz-trilho i { display: block; height: 100%; border-radius: 6px; background: var(--primaria); }
 @media (max-width: 900px) { .bz-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); } .bz-duas { grid-template-columns: minmax(0, 1fr); } }
 @media (max-width: 480px) { .bz-tiles { grid-template-columns: minmax(0, 1fr); } .bz-barra { grid-template-columns: 80px minmax(0, 1fr) 84px; } }
+.bz-destaque { margin-left: 6px; }
+.bz-foto-item { border-top: 1px solid var(--linha); margin-top: 16px; padding-top: 8px; }
+.bz-foto-item h3 { margin: 0 0 8px; }
+.bz-foto-previa { width: 220px; max-width: 100%; aspect-ratio: 4 / 3; border-radius: 12px; background: var(--neutro); display: grid; place-items: center; color: var(--suave); overflow: hidden; margin-bottom: 8px; }
+.bz-foto-previa img { width: 100%; height: 100%; object-fit: cover; }
+.bz-foto-item label.botao input { display: none; }
+#bz-eq-lista { display: flex; flex-direction: column; gap: 14px; }
+#bz-eq-lista .bz-cartao { margin: 0; }
+#bz-eq-lista h2 { text-transform: capitalize; }

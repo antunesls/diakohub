@@ -42,6 +42,7 @@ carregar.bazarEdicoes = carregarBazar;
 carregar.bazarEtiquetas = carregarBazar;
 carregar.bazarCaixa = carregarBazar;
 carregar.bazarRelatorios = carregarRelatorioBazar;
+carregar.bazarEquipe = carregarEquipeBazar;
 
 function categoriasBazar() {
   const usadas = dadosBazar.itens.map((i) => i.categoria);
@@ -149,7 +150,8 @@ function renderEstoqueBazar() {
     }
     return el('tr', {},
       el('td', { class: 'bz-codigo' }, i.codigo),
-      el('td', {}, i.nome, doacao ? el('small', {}, `Doação: ${doacao.doador}`) : null, i.observacao ? el('small', {}, i.observacao) : null),
+      el('td', {}, i.nome, i.destaque ? el('span', { class: 'bz-pill primaria bz-destaque' }, i.foto ? 'vitrine · foto' : 'vitrine') : null,
+        doacao ? el('small', {}, `Doação: ${doacao.doador}`) : null, i.observacao ? el('small', {}, i.observacao) : null),
       el('td', {}, i.categoria),
       el('td', {}, i.tipo === 'unico' ? 'Peça única' : 'Quantidade'),
       el('td', { class: 'dir' }, reaisBazar(i.precoCentavos)),
@@ -206,12 +208,47 @@ function editarItemBazar(i) {
       ajuda: 'Mudar o preço coloca a etiqueta de volta na fila de impressão.' }],
     ['Doação', 'doacaoId', { valor: i.doacaoId || '', largo: true,
       opcoes: [['', 'Sem doação'], ...dadosBazar.doacoes.map((d) => [d.id, `${dataBazar(d.data)} · ${d.doador}`])] }],
+    ['Vitrine', 'destaque', { valor: String(!!i.destaque), largo: true, opcoes: [['false', 'Não aparece na vitrine'], ['true', 'Destaque na vitrine pública (/bazar)']] }],
     ['Observação', 'observacao', { valor: i.observacao || '', tipo: 'textarea', largo: true, maximo: 500 }],
   ], async (v) => {
     const precoCentavos = centavosBazar(v.preco);
     if (!precoCentavos) throw new Error('Preço inválido. Exemplo: 15,00');
-    await api('PUT', `/api/bazar/itens/${i.id}`, { nome: v.nome, categoria: v.categoria, precoCentavos, doacaoId: v.doacaoId || null, observacao: v.observacao });
-  });
+    await api('PUT', `/api/bazar/itens/${i.id}`, { nome: v.nome, categoria: v.categoria, precoCentavos, doacaoId: v.doacaoId || null,
+      observacao: v.observacao, destaque: v.destaque === 'true' });
+  }).corpo.append(fotoItemBazar(i));
+}
+
+/** Foto da peça (para a vitrine): mostra a atual e troca ou remove na hora. */
+function fotoItemBazar(i) {
+  const area = el('div', { class: 'bz-foto-item' });
+  const erro = el('p', { class: 'erro', role: 'alert' });
+  async function mostrar() {
+    const previa = el('div', { class: 'bz-foto-previa' }, i.foto ? 'Carregando…' : 'Sem foto');
+    const arquivo = el('input', { type: 'file', accept: 'image/jpeg,image/png', 'aria-label': 'Escolher foto da peça' });
+    arquivo.addEventListener('change', async () => {
+      const f = arquivo.files[0];
+      if (!f) return;
+      if (f.size > 15 * 1024 * 1024) { erro.textContent = 'Foto maior que 15 MB.'; return; }
+      erro.textContent = 'Enviando…';
+      try {
+        const r = await api('POST', `/api/bazar/itens/${i.id}/foto`, f, { bruto: true, tipo: f.type });
+        i.foto = r.foto; erro.textContent = ''; mostrar(); carregarBazar();
+      } catch (e) { erro.textContent = e.message; }
+    });
+    area.replaceChildren(el('h3', {}, 'Foto da peça'), previa,
+      el('div', { class: 'bz-acoes' }, el('label', { class: 'botao secundario pequeno' }, i.foto ? 'Trocar foto' : 'Escolher foto', arquivo),
+        i.foto ? botao('Remover foto', async () => {
+          try { await api('DELETE', `/api/bazar/itens/${i.id}/foto`); i.foto = null; mostrar(); carregarBazar(); }
+          catch (e) { erro.textContent = e.message; }
+        }) : null),
+      el('p', { class: 'dica' }, 'A foto aparece na vitrine pública quando a peça está marcada como destaque.'), erro);
+    if (i.foto) {
+      const url = await urlAutenticada(`/api/bazar/fotos/${i.foto}`).catch(() => null);
+      previa.replaceChildren(url ? el('img', { src: url, alt: `Foto de ${i.nome}` }) : 'Foto indisponível');
+    }
+  }
+  mostrar();
+  return area;
 }
 
 function reporBazar(i) {
@@ -335,6 +372,7 @@ function renderEdicoesBazar() {
       el('h3', {}, e.nome),
       el('p', {}, periodoBazar(e) + (e.local ? ` · ${e.local}` : '')),
       e.descricao ? el('p', { class: 'dica' }, e.descricao) : null,
+      el('p', { class: 'dica' }, [e.horario, e.mostrarNoSite === false ? 'fora do site' : 'no site /bazar', e.mostrarNaTv === false ? 'fora da TV' : 'na TV'].filter(Boolean).join(' · ')),
       (e.promocoes || []).length ? el('p', { class: 'dica' }, `${e.promocoes.length} promoç${e.promocoes.length > 1 ? 'ões' : 'ão'}: ${e.promocoes.map((x) => x.nome).join(', ')}`) : null,
       gerir ? el('div', { class: 'bz-acoes' },
         e.estado === 'planejada' ? botao('Abrir edição', () => estadoEdicaoBazar(e, 'aberta'), 'pequeno') : null,
@@ -358,9 +396,14 @@ function formEdicaoBazar(e) {
     ['Começa em', 'inicio', { tipo: 'date', valor: e?.inicio, obrigatorio: true }],
     ['Termina em', 'fim', { tipo: 'date', valor: e?.fim }],
     ['Local', 'local', { valor: e?.local, largo: true, maximo: 100, ajuda: 'Ex.: Salão social' }],
+    ['Horário', 'horario', { valor: e?.horario, largo: true, maximo: 120, ajuda: 'Ex.: Sáb 8h às 18h · Dom 9h às 13h' }],
     ['Descrição (aparece na divulgação)', 'descricao', { tipo: 'textarea', valor: e?.descricao, largo: true }],
+    ['Página pública /bazar', 'mostrarNoSite', { valor: String(e?.mostrarNoSite ?? true), opcoes: [['true', 'Mostrar'], ['false', 'Não mostrar']] }],
+    ['Mural da TV', 'mostrarNaTv', { valor: String(e?.mostrarNaTv ?? true), opcoes: [['true', 'Mostrar (21 dias antes)'], ['false', 'Não mostrar']] }],
   ], (v) => {
     if (!v.fim) v.fim = v.inicio;
+    v.mostrarNoSite = v.mostrarNoSite === 'true';
+    v.mostrarNaTv = v.mostrarNaTv === 'true';
     return e ? api('PUT', `/api/bazar/edicoes/${e.id}`, v) : api('POST', '/api/bazar/edicoes', v);
   }, e ? 'Salvar' : 'Criar edição');
 }
@@ -745,4 +788,116 @@ $('bz-rel-pdf').addEventListener('click', async () => {
 $('bz-rel-csv').addEventListener('click', async () => {
   try { await baixarArquivo(`/api/bazar/relatorio.csv?edicao=${encodeURIComponent($('bz-rel-edicao').value)}`, 'vendas-bazar.csv'); }
   catch (e) { mensagem($('bz-rel-resultado'), e.message, false); }
+});
+
+// ---------- Equipe (turnos de voluntários) ----------
+
+const FUNCOES_BAZAR = ['Caixa', 'Arrumação', 'Triagem', 'Cozinha', 'Recepção', 'Montagem', 'Desmontagem'];
+let pessoasBazar = null;
+
+function edicaoEquipeBazar() {
+  return dadosBazar.edicoes.find((e) => e.id === $('bz-eq-edicao').value);
+}
+
+async function carregarEquipeBazar() {
+  try {
+    if (!pessoasBazar) pessoasBazar = await api('GET', '/api/bazar/pessoas').catch(() => []);
+    dadosBazar = await api('GET', '/api/bazar');
+    const select = $('bz-eq-edicao');
+    const atual = select.value;
+    const edicoes = [...dadosBazar.edicoes].sort((a, b) => b.inicio.localeCompare(a.inicio));
+    select.replaceChildren(...edicoes.map((e) => el('option', { value: e.id }, `${e.nome}${e.estado === 'aberta' ? ' (aberta)' : e.estado === 'encerrada' ? ' (encerrada)' : ''}`)));
+    if (!edicoes.length) { $('bz-eq-conteudo').hidden = true; mensagem($('bz-eq-resultado'), 'Crie uma edição do Bazar antes de montar a equipe.', false); return; }
+    const preferida = edicoes.find((e) => e.estado === 'aberta') || [...edicoes].reverse().find((e) => e.estado === 'planejada') || edicoes[0];
+    select.value = edicoes.some((e) => e.id === atual) ? atual : preferida.id;
+    $('bz-eq-conteudo').hidden = false;
+    $('bz-eq-resultado').textContent = '';
+    renderEquipeBazar();
+  } catch (e) { mensagem($('bz-eq-resultado'), e.message, false); }
+}
+$('bz-eq-edicao').addEventListener('change', renderEquipeBazar);
+
+const diaSemanaBazar = (iso) => new Date(`${iso}T12:00:00`).toLocaleDateString('pt-BR', { weekday: 'long', day: '2-digit', month: '2-digit' });
+
+function renderEquipeBazar() {
+  const e = edicaoEquipeBazar();
+  if (!e) return;
+  const gerir = podeGerirBazar();
+  const turnos = e.turnos || [];
+  $('bz-eq-novo').hidden = !gerir;
+  $('bz-eq-copiar').disabled = !turnos.length;
+  $('bz-eq-whatsapp').hidden = !turnos.length;
+  $('bz-eq-whatsapp').href = linkWhatsappTexto(textoEquipeBazar(e));
+  const dias = [...new Set(turnos.map((t) => t.dia))];
+  $('bz-eq-lista').replaceChildren(...(dias.length ? dias.map((dia) => el('div', { class: 'bz-cartao' },
+    el('h2', {}, diaSemanaBazar(dia)),
+    el('div', { class: 'bz-rolagem' }, el('table', { class: 'bz-tabela' },
+      el('thead', {}, el('tr', {}, el('th', {}, 'Horário'), el('th', {}, 'Função'), el('th', {}, 'Quem'), el('th', {}))),
+      el('tbody', {}, ...turnos.filter((t) => t.dia === dia).map((t) => el('tr', {},
+        el('td', { class: 'bz-codigo' }, `${t.inicio}–${t.fim}`),
+        el('td', {}, t.funcao),
+        el('td', {}, t.pessoas.length ? t.pessoas.join(', ') : el('span', { class: 'bz-pill alerta' }, 'falta gente')),
+        el('td', {}, gerir ? el('div', { class: 'bz-acoes' },
+          botao('Editar', () => turnoBazar(e, t)),
+          botao('Remover', () => salvarTurnosBazar(e, turnos.filter((x) => x !== t)).catch(() => {}))) : null))))))))
+    : [el('p', { class: 'bz-vazio' }, gerir ? 'Nenhum turno ainda. Crie o primeiro: dia, horário, função e quem vai servir.' : 'A equipe desta edição ainda não foi montada.')]));
+}
+
+async function salvarTurnosBazar(e, turnos) {
+  try {
+    const salvo = await api('PUT', `/api/bazar/edicoes/${e.id}/turnos`, { turnos });
+    Object.assign(e, salvo);
+    renderEquipeBazar();
+  } catch (ex) { mensagem($('bz-eq-resultado'), ex.message, false); throw ex; }
+}
+
+function turnoBazar(e, atual) {
+  const turnos = e.turnos || [];
+  const ultimo = turnos[turnos.length - 1];
+  const inicioPadrao = ultimo && ultimo.fim < '22:00' ? ultimo.fim : '08:00';
+  // Fim padrão: 5 horas depois, sem passar das 23h.
+  const [h, m] = inicioPadrao.split(':').map(Number);
+  const fimPadrao = `${String(Math.min(h + 5, 23)).padStart(2, '0')}:${String(m).padStart(2, '0')}`;
+  const { inputs, corpo } = formularioBazar(atual ? 'Editar turno' : 'Novo turno', [
+    ['Dia', 'dia', { tipo: 'date', valor: atual?.dia || ultimo?.dia || e.inicio, obrigatorio: true }],
+    ['Função', 'funcao', { valor: atual?.funcao || 'Caixa', obrigatorio: true, lista: 'bz-funcoes', maximo: 40 }],
+    ['Começa', 'inicio', { tipo: 'time', valor: atual?.inicio || inicioPadrao, obrigatorio: true }],
+    ['Termina', 'fim', { tipo: 'time', valor: atual?.fim || fimPadrao, obrigatorio: true }],
+    ['Quem vai servir (separe por vírgula)', 'pessoas', { valor: (atual?.pessoas || []).join(', '), largo: true, maximo: 600 }],
+  ], async (v) => {
+    const pessoas = v.pessoas.split(',').map((x) => x.trim()).filter(Boolean);
+    const novo = { id: atual?.id, dia: v.dia, inicio: v.inicio, fim: v.fim, funcao: v.funcao, pessoas };
+    await salvarTurnosBazar(e, atual ? turnos.map((x) => (x === atual ? novo : x)) : [...turnos, novo]);
+  }, atual ? 'Salvar' : 'Adicionar turno');
+  corpo.append(el('datalist', { id: 'bz-funcoes' }, ...FUNCOES_BAZAR.map((f) => el('option', { value: f }))));
+  // Escolher da lista acrescenta o nome ao campo de pessoas.
+  const escolher = el('select', { 'aria-label': 'Acrescentar pessoa' }, el('option', { value: '' }, '+ Acrescentar pessoa da igreja'),
+    ...(pessoasBazar || []).map((n) => el('option', { value: n }, n)));
+  escolher.addEventListener('change', () => {
+    if (!escolher.value) return;
+    const atuais = inputs.pessoas.value.split(',').map((x) => x.trim()).filter(Boolean);
+    if (!atuais.includes(escolher.value)) inputs.pessoas.value = [...atuais, escolher.value].join(', ');
+    escolher.value = '';
+  });
+  inputs.pessoas.closest('label').after(el('label', { class: 'largo' }, escolher));
+}
+$('bz-eq-novo').addEventListener('click', () => { const e = edicaoEquipeBazar(); if (e) turnoBazar(e, null); });
+
+/** Texto da escala para o WhatsApp. Sem links (os avisos aos membros levam só o da Minha Escala). */
+function textoEquipeBazar(e) {
+  const turnos = e.turnos || [];
+  const linhas = [`*Escala do ${e.nome}*`];
+  if (e.local) linhas.push(e.local);
+  for (const dia of [...new Set(turnos.map((t) => t.dia))]) {
+    const nome = diaSemanaBazar(dia);
+    linhas.push('', `*${nome.charAt(0).toUpperCase()}${nome.slice(1)}*`);
+    for (const t of turnos.filter((x) => x.dia === dia)) linhas.push(`${t.inicio}–${t.fim} · ${t.funcao}: ${t.pessoas.join(', ') || 'falta gente'}`);
+  }
+  linhas.push('', 'Obrigado por servir! Se não puder ir, avise a coordenação do Bazar.');
+  return linhas.join('\n');
+}
+$('bz-eq-copiar').addEventListener('click', async () => {
+  const e = edicaoEquipeBazar();
+  try { await navigator.clipboard.writeText(textoEquipeBazar(e)); mensagem($('bz-eq-resultado'), 'Texto da escala copiado.'); }
+  catch (ex) { mensagem($('bz-eq-resultado'), 'Não foi possível copiar. Use o botão do WhatsApp.', false); }
 });

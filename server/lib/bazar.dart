@@ -118,7 +118,16 @@ class Bazar {
       'fim': fim,
       'local': _texto(corpo['local'], 'Local', maximo: 100),
       'descricao': _texto(corpo['descricao'], 'Descrição', maximo: 1000),
+      'horario': _texto(corpo['horario'], 'Horário', maximo: 120),
+      'mostrarNoSite': _bool(corpo['mostrarNoSite'], 'Mostrar no site', padrao: true),
+      'mostrarNaTv': _bool(corpo['mostrarNaTv'], 'Mostrar na TV', padrao: true),
     };
+  }
+
+  static bool _bool(Object? v, String campo, {required bool padrao}) {
+    if (v == null) return padrao;
+    if (v is! bool) throw FormatException('$campo inválido.');
+    return v;
   }
 
   void _umaAberta(String estado, {String? exceto}) {
@@ -249,6 +258,7 @@ class Bazar {
           'precoCentavos': preco,
           'doacaoId': corpo.containsKey('doacaoId') ? _doacao(corpo['doacaoId']) : atual['doacaoId'],
           'observacao': _texto(corpo['observacao'] ?? atual['observacao'], 'Observação', maximo: 500),
+          'destaque': _bool(corpo['destaque'] ?? atual['destaque'], 'Destaque', padrao: false),
           // Preço novo pede etiqueta nova.
           if (preco != atual['precoCentavos']) 'etiquetaImpressa': false,
           'alteradoEm': _agoraIso(),
@@ -759,6 +769,106 @@ class Bazar {
     // Ponto e vírgula e BOM: o Excel em português abre direto, com acentos.
     return '﻿${linhas.map((l) => l.map(celula).join(';')).join('\r\n')}\r\n';
   }
+
+  // ---------- fotos e vitrine ----------
+
+  /// Troca a foto do item; devolve o nome da anterior (para apagar o arquivo).
+  Future<String?> definirFoto(String id, String? nome) => _serial(() async {
+        final atual = item(id);
+        await store.salvar(colItens, {...atual, 'foto': nome});
+        return atual['foto'] as String?;
+      });
+
+  /// Foto que a vitrine pública pode mostrar: de um item em destaque e à venda.
+  bool fotoPublica(String nome) => vitrine() != null &&
+      store.listar(colItens).any((i) => i['foto'] == nome && i['destaque'] == true && (i['quantidade'] as int) > 0);
+
+  /// O que a página pública /bazar mostra: a edição aberta (ou a próxima) e os destaques.
+  Map<String, dynamic>? vitrine() {
+    final e = edicaoAtual();
+    if (e == null || e['mostrarNoSite'] == false) return null;
+    final destaques = [
+      for (final i in [...store.listar(colItens)]..sort((a, b) => (b['numero'] as int).compareTo(a['numero'] as int)))
+        if (i['destaque'] == true && (i['quantidade'] as int) > 0) i,
+    ].take(24);
+    return {
+      for (final k in ['nome', 'inicio', 'fim', 'horario', 'local', 'descricao', 'estado']) k: e[k] ?? '',
+      'destaques': [
+        for (final i in destaques)
+          () {
+            final (:preco, :promocao) = precoAgora(i, e);
+            return {
+              'nome': i['nome'], 'categoria': i['categoria'], 'precoCentavos': preco,
+              if (promocao != null) ...{'precoOriginalCentavos': i['precoCentavos'], 'promocao': promocao},
+              if (i['foto'] != null) 'foto': '/bazar/foto/${i['foto']}',
+            };
+          }(),
+      ],
+      'promocoes': [
+        for (final p in (e['promocoes'] as List? ?? const []).cast<Map<String, dynamic>>())
+          if (_agoraLocal().compareTo(p['fim'] as String) < 0)
+            {'nome': p['nome'], 'categoria': p['categoria'], 'inicio': p['inicio'], 'fim': p['fim']},
+      ],
+    };
+  }
+
+  /// Slide da TV: a edição aberta, ou a próxima quando faltam até 21 dias.
+  ({String titulo, String texto})? slideTv() {
+    final e = edicaoAtual();
+    if (e == null || e['mostrarNaTv'] == false) return null;
+    final hoje = _agoraLocal().substring(0, 10);
+    final limite = Bazar._iso(_agora().add(const Duration(days: 21)));
+    if (e['estado'] != 'aberta' && ((e['inicio'] as String).compareTo(limite) > 0 || (e['fim'] as String).compareTo(hoje) < 0)) {
+      return null;
+    }
+    String data(String iso) => '${iso.substring(8, 10)}/${iso.substring(5, 7)}';
+    final quando = e['inicio'] == e['fim'] ? data(e['inicio'] as String) : '${data(e['inicio'] as String)} a ${data(e['fim'] as String)}';
+    final partes = [
+      e['estado'] == 'aberta' ? 'Acontecendo agora' : quando,
+      if ((e['horario'] as String? ?? '').isNotEmpty) e['horario'],
+      if ((e['local'] as String? ?? '').isNotEmpty) e['local'],
+    ];
+    return (titulo: e['nome'] as String, texto: '${partes.join(' · ')}. Aponte a câmera para ver os destaques.');
+  }
+
+  // ---------- equipe (turnos de voluntários) ----------
+
+  static String _hora(Object? v, String campo) {
+    final s = _texto(v, campo, maximo: 5, obrigatorio: true);
+    final m = RegExp(r'^([01]\d|2[0-3]):([0-5]\d)$').firstMatch(s);
+    if (m == null) throw FormatException('$campo inválido (use 08:00).');
+    return s;
+  }
+
+  /// Substitui os turnos da edição. Cada turno: dia, início, fim, função e as pessoas (nomes).
+  Future<Map<String, dynamic>> salvarTurnos(String edicaoId, Map<String, dynamic> corpo, {required String por}) => _serial(() async {
+        final e = store.buscar(colEdicoes, edicaoId) ?? (throw const NaoEncontrado('Edição não encontrada.'));
+        final lista = corpo['turnos'];
+        if (lista is! List || lista.length > 80) throw const FormatException('Turnos inválidos.');
+        final turnos = <Map<String, dynamic>>[];
+        for (final t in lista) {
+          if (t is! Map) throw const FormatException('Turno inválido.');
+          final inicio = _hora(t['inicio'], 'Início do turno');
+          final fim = _hora(t['fim'], 'Fim do turno');
+          if (fim.compareTo(inicio) <= 0) throw const FormatException('O turno precisa terminar depois de começar.');
+          final pessoas = t['pessoas'];
+          if (pessoas is! List || pessoas.length > 15 || pessoas.any((x) => x is! String || x.trim().isEmpty || x.length > 80)) {
+            throw const FormatException('Lista de pessoas do turno inválida.');
+          }
+          turnos.add({
+            'id': t['id'] is String && (t['id'] as String).isNotEmpty ? t['id'] : novoId(),
+            'dia': _data(t['dia'], 'Dia do turno'),
+            'inicio': inicio,
+            'fim': fim,
+            'funcao': _texto(t['funcao'], 'Função', maximo: 40, obrigatorio: true),
+            'pessoas': [for (final x in pessoas) (x as String).trim()],
+          });
+        }
+        turnos.sort((a, b) => '${a['dia']}${a['inicio']}${a['funcao']}'.compareTo('${b['dia']}${b['inicio']}${b['funcao']}'));
+        final doc = {...e, 'turnos': turnos, 'alteradoEm': _agoraIso(), 'alteradoPor': por};
+        await store.salvar(colEdicoes, doc);
+        return doc;
+      });
 
   static String _reais(int centavos) => 'R\$ ${centavos ~/ 100},${(centavos % 100).toString().padLeft(2, '0')}';
 

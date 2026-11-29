@@ -9,7 +9,7 @@
 <link rel="stylesheet" href="/casais.css?v=8">
 <link rel="stylesheet" href="/repertorio.css?v=1">
 <link rel="stylesheet" href="/musicas-culto.css?v=1">
-<link rel="stylesheet" href="/bazar.css?v=3">
+<link rel="stylesheet" href="/bazar.css?v=4">
 <style>
   .topo {
     display: flex; flex-wrap: wrap; align-items: center; gap: 16px;
@@ -869,7 +869,7 @@
 
     <section data-painel="bazar" hidden>
       <div class="bz-topo">
-        <div><h1>Estoque do Bazar</h1><p class="dica">Peça única sai do estoque quando é vendida ou baixada. Produto com quantidade (bolo, livro) vai diminuindo.</p></div>
+        <div><h1>Estoque do Bazar</h1><p class="dica">Peça única sai do estoque quando é vendida ou baixada. Produto com quantidade (bolo, livro) vai diminuindo. <a href="/ajuda/bazar" target="_blank" rel="noopener">Como funciona o Bazar</a></p></div>
         <div class="acoes-lista">
           <button type="button" class="botao secundario pequeno" id="bz-exportar">Exportar CSV</button>
           <button type="button" class="botao secundario pequeno" id="bz-inventario" data-permissao="bazarGerenciar">Contar inventário</button>
@@ -906,7 +906,7 @@
 
     <section data-painel="bazarCaixa" hidden>
       <div class="bz-topo">
-        <div><h1>Caixa do Bazar</h1><p class="dica" id="bz-caixa-sub"></p></div>
+        <div><h1>Caixa do Bazar</h1><p class="dica"><span id="bz-caixa-sub"></span> <a href="/ajuda/bazar#caixa" target="_blank" rel="noopener">Como funciona</a></p></div>
         <div class="acoes-lista">
           <a class="botao secundario pequeno" href="/bazar/pdv" target="_blank" rel="noopener">Abrir o PDV</a>
           <button type="button" class="botao pequeno" id="bz-abrir-caixa">+ Abrir caixa</button>
@@ -950,6 +950,20 @@
       </div>
     </section>
 
+    <section data-painel="bazarEquipe" hidden>
+      <div class="bz-topo">
+        <div><h1>Equipe do Bazar</h1><p class="dica">Os turnos de voluntários de cada edição: quem fica no caixa, na arrumação e na triagem. <a href="/ajuda/bazar#equipe" target="_blank" rel="noopener">Como funciona</a></p></div>
+        <div class="acoes-lista">
+          <label class="bz-rel-escolha">Edição <select id="bz-eq-edicao"></select></label>
+          <button type="button" class="botao secundario pequeno" id="bz-eq-copiar">Copiar texto</button>
+          <a class="botao secundario pequeno" id="bz-eq-whatsapp" target="_blank" rel="noopener" hidden>Enviar no WhatsApp</a>
+          <button type="button" class="botao pequeno" id="bz-eq-novo">+ Turno</button>
+        </div>
+      </div>
+      <p id="bz-eq-resultado" role="status"></p>
+      <div id="bz-eq-conteudo"><div id="bz-eq-lista"></div></div>
+    </section>
+
     <section data-painel="bazarDoacoes" hidden>
       <div class="bz-topo">
         <div><h1>Doações do Bazar</h1><p class="dica">Quem doou e o que chegou. Os itens cadastrados a partir da doação ficam ligados a ela.</p></div>
@@ -964,8 +978,8 @@
 
     <section data-painel="bazarEdicoes" hidden>
       <div class="bz-topo">
-        <div><h1>Edições do Bazar</h1><p class="dica">Cada bazar é uma edição com data. Só uma fica aberta por vez; o estoque que sobra passa para a próxima.</p></div>
-        <div class="acoes-lista"><button type="button" class="botao pequeno" id="bz-nova-edicao" data-permissao="bazarGerenciar">+ Nova edição</button></div>
+        <div><h1>Edições do Bazar</h1><p class="dica">Cada bazar é uma edição com data. Só uma fica aberta por vez; o estoque que sobra passa para a próxima. <a href="/ajuda/bazar#edicoes" target="_blank" rel="noopener">Como funciona</a></p></div>
+        <div class="acoes-lista"><a class="botao secundario pequeno" href="/bazar" target="_blank" rel="noopener">Ver a vitrine</a><button type="button" class="botao pequeno" id="bz-nova-edicao" data-permissao="bazarGerenciar">+ Nova edição</button></div>
       </div>
       <p id="bz-edicoes-resultado" role="status"></p>
       <div class="bz-edicoes" id="bz-edicoes-lista"></div>
@@ -1684,7 +1698,7 @@
 <script src="/comum.js?v=7"></script>
 <script src="/primeiro-acesso.js?v=1"></script>
 <script src="/form-visitante.js?v=2"></script>
-<script src="/menu-lateral.js?v=14"></script>
+<script src="/menu-lateral.js?v=15"></script>
 <script src="/gestao-casa.js?v=1"></script>
 <script src="/atas.js?v=2"></script>
 <script src="/encontros.js?v=7"></script>
@@ -1708,6 +1722,6 @@
 <script src="/horarios-escalas.js?v=2"></script>
 <script src="/aviso-whatsapp.js?v=4"></script>
 <script src="/escalas.js?v=21"></script>
-<script src="/bazar.js?v=3"></script>
+<script src="/bazar.js?v=4"></script>
 </body>
 </html>

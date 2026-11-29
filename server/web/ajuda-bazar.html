@@ -1,0 +1,137 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ajuda: Bazar da igreja — DiakoHub</title>
+<link rel="stylesheet" href="/estilo.css?v=5">
+<style>
+  main { max-width: 760px; margin: 0 auto; padding: 32px 16px 64px; }
+  .topo-ajuda { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 20px; padding-bottom: 18px; margin-bottom: 28px; border-bottom: 1px solid var(--linha); }
+  .topo-ajuda img { height: 40px; width: auto; }
+  .topo-ajuda .espaco { flex: 1; }
+  h1 { font-size: 34px; margin-bottom: 8px; }
+  .lead { font-size: 18px; color: var(--suave); margin: 0 0 24px; }
+  h2 { font-size: 25px; margin: 40px 0 10px; scroll-margin-top: 16px; }
+  p, li { line-height: 1.6; }
+  ol li, ul li { margin-bottom: 6px; }
+  .nota { padding: 14px 18px; border-radius: 14px; background: var(--primaria-suave); color: var(--primaria-escura); margin: 16px 0; }
+  .nota p { margin: 0; }
+  .indice { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 8px; }
+  .indice a { padding: 4px 12px; border-radius: 16px; border: 1px solid var(--borda); text-decoration: none; font-size: 14px; font-weight: 600; }
+  table { width: 100%; border-collapse: collapse; margin: 12px 0; font-size: 15px; }
+  th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--linha); vertical-align: top; }
+  th { font-size: 13px; text-transform: uppercase; letter-spacing: .05em; color: var(--suave); }
+  .tabela { overflow-x: auto; }
+  @media (max-width: 520px) { h1 { font-size: 28px; } h2 { font-size: 22px; } }
+</style>
+</head>
+<body>
+<main>
+  <header class="topo-ajuda">
+    <a href="/painel"><img src="/logo.png" alt="DiakoHub"></a>
+    <span class="espaco"></span>
+    <a class="botao secundario pequeno" href="/painel?aba=bazar">Voltar ao Bazar</a>
+  </header>
+
+  <p class="sobretitulo">Ajuda</p>
+  <h1>Bazar da igreja</h1>
+  <p class="lead">Do dia em que a doação chega até o relatório para a tesouraria: estoque, etiquetas, venda pelo celular, caixa e divulgação.</p>
+  <nav class="indice" aria-label="Nesta página">
+    <a href="#passo-a-passo">Passo a passo</a><a href="#edicoes">Edições</a><a href="#estoque">Estoque e doações</a>
+    <a href="#etiquetas">Etiquetas</a><a href="#caixa">Caixa</a><a href="#pdv">Vender pelo celular</a>
+    <a href="#promocoes">Promoções</a><a href="#equipe">Equipe</a><a href="#divulgacao">Vitrine e TV</a>
+    <a href="#relatorios">Relatórios</a><a href="#acesso">Quem acessa</a>
+  </nav>
+
+  <h2 id="passo-a-passo">Passo a passo de um bazar</h2>
+  <ol>
+    <li><strong>Crie a edição</strong> (Bazar › Edições), com datas, horário e local.</li>
+    <li><strong>Registre as doações</strong> e cadastre as peças no Estoque. O código de cada peça sai sozinho (BZ-0001, BZ-0002…).</li>
+    <li><strong>Imprima as etiquetas</strong> em Bazar › Etiquetas e cole nas peças.</li>
+    <li><strong>Monte a equipe</strong> em Bazar › Equipe e mande a escala no WhatsApp.</li>
+    <li>No dia, <strong>abra a edição e o caixa</strong> com o troco inicial.</li>
+    <li>Os voluntários <strong>vendem pelo celular</strong> em <code>/bazar/pdv</code>.</li>
+    <li>No fim do dia, <strong>feche o caixa</strong> contando o dinheiro da gaveta.</li>
+    <li>Depois do bazar, <strong>encerre a edição</strong>, dê baixa nas sobras doadas e baixe o <strong>relatório em PDF</strong>.</li>
+  </ol>
+
+  <h2 id="edicoes">Edições</h2>
+  <p>Cada bazar é uma edição (por exemplo, "Bazar de Natal 2026"). Só uma fica <strong>aberta</strong> por vez, e só com ela aberta dá para abrir o caixa e vender. O estoque não pertence à edição: o que sobra continua no estoque para a próxima.</p>
+  <p>Na edição você também escolhe se ela aparece na <a href="#divulgacao">vitrine pública e na TV</a>.</p>
+
+  <h2 id="estoque">Estoque e doações</h2>
+  <p>Há dois tipos de item:</p>
+  <ul>
+    <li><strong>Peça única</strong>: roupa, objeto, livro raro. Quando é vendida ou baixada, sai do estoque.</li>
+    <li><strong>Com quantidade</strong>: bolo de pote, pão, pano de prato. A quantidade diminui a cada venda e pode ser reposta.</li>
+  </ul>
+  <p>O <strong>cadastro rápido</strong> foi pensado para a triagem: a categoria e a doação continuam escolhidas, e é só ir digitando descrição e preço.</p>
+  <p>A quantidade nunca é editada à mão. Ela muda só por <strong>entrada</strong> (reposição), <strong>baixa</strong> (doado a outra instituição, descarte, perda, uso da igreja), <strong>inventário</strong> (contagem física) ou <strong>venda</strong>. Tudo fica no histórico do item.</p>
+  <p>Em <strong>Doações</strong> você registra quem doou e o que chegou. Os itens cadastrados a partir da doação ficam ligados a ela, e há um botão para agradecer pelo WhatsApp.</p>
+
+  <h2 id="etiquetas">Etiquetas</h2>
+  <p>O PDF sai em folha A4 comum, com 24 etiquetas por folha, para recortar nas linhas tracejadas. Cada etiqueta tem o <strong>QR com o código</strong>, o nome e o preço.</p>
+  <p>Depois de imprimir, toque em <strong>"Já imprimi: tirar da fila"</strong>. Se o preço de uma peça mudar, a etiqueta dela volta para a fila.</p>
+  <div class="nota"><p>O preço impresso é o cheio. Promoções entram só no caixa, então não é preciso reimprimir etiquetas para uma promoção.</p></div>
+
+  <h2 id="caixa">Caixa</h2>
+  <p>Abra um caixa por mesa ou celular que recebe dinheiro (Caixa 1, Caixa 2), informando o <strong>troco inicial</strong>.</p>
+  <ul>
+    <li><strong>Sangria</strong>: dinheiro que sai da gaveta (para o cofre ou o tesoureiro).</li>
+    <li><strong>Suprimento</strong>: dinheiro que entra para troco.</li>
+    <li><strong>Cancelar venda</strong>: as peças voltam ao estoque e o motivo fica registrado.</li>
+  </ul>
+  <p>Para <strong>fechar o caixa</strong>, conte a gaveta e digite quantas notas e moedas há de cada valor. O sistema compara com o esperado (troco + vendas em dinheiro + suprimentos − sangrias) e registra a diferença. PIX e cartão aparecem para conferir no extrato e na maquininha. Depois de fechado, o caixa não recebe mais vendas.</p>
+
+  <h2 id="pdv">Vender pelo celular</h2>
+  <p>O voluntário com o perfil <strong>Bazar</strong> entra em <code>/bazar/pdv</code> e cai direto na tela de venda.</p>
+  <ol>
+    <li>Leia o QR da etiqueta com o botão da câmera, ou digite só o número (42 encontra a BZ-0042). Produtos sem etiqueta ficam nos atalhos do topo.</li>
+    <li>Escolha a forma de pagamento:
+      <ul>
+        <li><strong>Dinheiro</strong>: digite o valor recebido para ver o troco.</li>
+        <li><strong>PIX</strong>: mostre o QR na tela, que já vem com o valor. <strong>Confira o comprovante do cliente antes de confirmar.</strong></li>
+        <li><strong>Cartão</strong>: confirme depois que a maquininha aprovar.</li>
+      </ul>
+    </li>
+    <li>Toque em <strong>Confirmar venda</strong>. O estoque baixa na hora.</li>
+  </ol>
+  <div class="nota"><p>A leitura do QR pela câmera funciona no Chrome do Android. No iPhone, digite o número da etiqueta. O PIX usa a chave configurada em Administração › Site.</p></div>
+
+  <h2 id="promocoes">Promoções</h2>
+  <p>Em Edições › Promoções, crie descontos por categoria (ou para tudo) com dia e hora de começo e fim. Há dois tipos: <strong>desconto em %</strong> ou <strong>preço fixo</strong> ("roupas a R$ 5"). No horário marcado, o preço do PDV muda sozinho. Se duas promoções valem para a mesma peça, fica a mais barata.</p>
+
+  <h2 id="equipe">Equipe</h2>
+  <p>Em Bazar › Equipe, monte os turnos de cada edição: dia, horário, função (caixa, arrumação, triagem…) e quem vai servir. Os nomes podem vir da lista de membros ou ser digitados. O botão <strong>Enviar no WhatsApp</strong> monta o texto da escala para mandar no grupo dos voluntários.</p>
+
+  <h2 id="divulgacao">Vitrine e TV</h2>
+  <p>A página pública <strong><a href="/bazar">/bazar</a></strong> mostra a edição aberta (ou a próxima), com datas, horário, local, promoções e as peças marcadas como <strong>destaque</strong>. Para destacar uma peça, use Estoque › Editar, escolha "Destaque na vitrine" e, se quiser, envie uma foto. A foto só fica pública enquanto a peça está em destaque e à venda.</p>
+  <p>No <strong>mural da TV</strong>, o Bazar aparece como primeiro slide quando a edição está aberta ou faltam até 21 dias, com um QR que leva à vitrine. Dá para desligar isso na própria edição.</p>
+
+  <h2 id="relatorios">Relatórios</h2>
+  <p>Em Bazar › Relatórios, escolha a edição para ver:</p>
+  <ul>
+    <li>quanto foi arrecadado, por forma de pagamento, categoria, dia, horário e vendedor;</li>
+    <li>os itens mais vendidos;</li>
+    <li>a conferência de cada caixa e os descontos das promoções;</li>
+    <li>as baixas;</li>
+    <li>o comparativo com as outras edições.</li>
+  </ul>
+  <p>Há duas saídas: o <strong>PDF</strong>, para a tesouraria, e a <strong>planilha (CSV)</strong>, com uma linha por peça vendida, que abre direto no Excel.</p>
+  <p>As baixas contam do início da edição até o início da próxima, então as sobras doadas depois do bazar entram na edição certa.</p>
+
+  <h2 id="acesso">Quem acessa</h2>
+  <div class="tabela"><table>
+    <thead><tr><th>Permissão</th><th>O que libera</th></tr></thead>
+    <tbody>
+      <tr><td>Vender no Bazar</td><td>PDV no celular e consulta do estoque, doações, edições e equipe.</td></tr>
+      <tr><td>Gerenciar o Bazar</td><td>Cadastrar e editar itens, preços, fotos, doações, baixas, inventário, etiquetas, edições, promoções e equipe.</td></tr>
+      <tr><td>Abrir e fechar o caixa</td><td>Troco, sangria, suprimento, fechamento e cancelamento de vendas.</td></tr>
+      <tr><td>Relatórios do Bazar</td><td>Relatórios, PDF e planilha. Pode ser dada sozinha à tesouraria.</td></tr>
+    </tbody>
+  </table></div>
+  <p>Perfis prontos: <strong>Bazar</strong> (voluntário, só vende) e <strong>Coordenação do Bazar</strong> (tudo). Administrador e Pastor também têm acesso completo. Os perfis são ajustados em <a href="/acessos">Usuários e acessos</a>.</p>
+</main>
+</body>
+</html>

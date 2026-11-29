@@ -14,6 +14,7 @@ import 'package:diako_server/store.dart';
 import 'package:diako_server/usuarios.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
+import 'package:image/image.dart' as img;
 import 'package:path/path.dart' as p;
 import 'package:shelf/shelf.dart';
 import 'package:test/test.dart';
@@ -27,10 +28,10 @@ void main() {
   late String coordenacao;
   late String casa;
 
-  Future<(int, dynamic)> chamar(String metodo, String caminho, {String? token, Object? json}) async {
+  Future<(int, dynamic)> chamar(String metodo, String caminho, {String? token, Object? json, List<int>? bytes}) async {
     final r = await handler(Request(metodo, Uri.parse('http://x$caminho'),
         headers: {if (token != null) 'authorization': 'Bearer $token', if (json != null) 'content-type': 'application/json'},
-        body: json == null ? null : jsonEncode(json)));
+        body: bytes ?? (json == null ? null : jsonEncode(json))));
     final dados = await r.read().expand((b) => b).toList();
     final texto = utf8.decode(dados, allowMalformed: true);
     return (r.statusCode, texto.startsWith('{') || texto.startsWith('[') ? jsonDecode(texto) : dados);
@@ -170,6 +171,45 @@ void main() {
     expect((stP, promo['nome']), (201, 'Roupas a R\$ 5'));
     expect((await chamar('POST', '/api/bazar/edicoes/${r['edicao']['id']}/promocoes', token: voluntario, json: {})).$1, 403);
     expect((await chamar('DELETE', '/api/bazar/edicoes/${r['edicao']['id']}/promocoes/${promo['id']}', token: coordenacao)).$1, 200);
+  });
+
+  test('vitrine pública, foto do destaque, QR e slide no mural da TV', () async {
+    final (_, vazia) = await chamar('GET', '/api/public/bazar');
+    expect(vazia['edicao'], isNull);
+    await chamar('POST', '/api/bazar/edicoes', token: coordenacao,
+        json: {'nome': 'Bazar de Natal', 'inicio': '2026-12-05', 'fim': '2026-12-06', 'estado': 'aberta', 'horario': 'Sáb 8h às 18h'});
+    final (_, item) = await chamar('POST', '/api/bazar/itens', token: coordenacao,
+        json: {'nome': 'Bolsa de crochê', 'categoria': 'Artesanato', 'precoCentavos': 4500});
+    final png = img.encodePng(img.Image(width: 40, height: 30));
+    expect((await chamar('POST', '/api/bazar/itens/${item['id']}/foto', token: voluntario, bytes: png)).$1, 403);
+    expect((await chamar('POST', '/api/bazar/itens/${item['id']}/foto', token: coordenacao, bytes: [1, 2, 3])).$1, 400);
+    final (stFoto, foto) = await chamar('POST', '/api/bazar/itens/${item['id']}/foto', token: coordenacao, bytes: png);
+    expect(stFoto, 200);
+    // Sem destaque, a foto não é pública; no painel, sim.
+    expect((await chamar('GET', '/bazar/foto/${foto['foto']}')).$1, 404);
+    expect((await chamar('GET', '/api/bazar/fotos/${foto['foto']}', token: voluntario)).$1, 200);
+    await chamar('PUT', '/api/bazar/itens/${item['id']}', token: coordenacao, json: {'destaque': true});
+    final (_, publica) = await chamar('GET', '/api/public/bazar');
+    expect(publica['edicao']['horario'], 'Sáb 8h às 18h');
+    expect((publica['edicao']['destaques'] as List).single['foto'], '/bazar/foto/${foto['foto']}');
+    expect((await chamar('GET', '/bazar/foto/${foto['foto']}')).$1, 200);
+    expect((await chamar('GET', '/bazar/qr.png')).$1, 200);
+    final (_, mural) = await chamar('GET', '/api/public/mural');
+    expect((mural['slides'] as List).first, containsPair('titulo', 'Bazar de Natal'));
+    expect((mural['slides'] as List).first, containsPair('imagem', '/bazar/qr.png'));
+  });
+
+  test('equipe: voluntário vê, coordenação monta; nomes vêm sem ficha de membro', () async {
+    final (_, e) = await chamar('POST', '/api/bazar/edicoes', token: coordenacao, json: {'nome': 'Natal', 'inicio': '2026-12-05'});
+    final turnos = {'turnos': [{'dia': '2026-12-05', 'inicio': '08:00', 'fim': '13:00', 'funcao': 'Caixa', 'pessoas': ['Rute']}]};
+    expect((await chamar('PUT', '/api/bazar/edicoes/${e['id']}/turnos', token: voluntario, json: turnos)).$1, 403);
+    expect((await chamar('PUT', '/api/bazar/edicoes/${e['id']}/turnos', token: coordenacao, json: turnos)).$1, 200);
+    final (_, tudo) = await chamar('GET', '/api/bazar', token: voluntario);
+    expect(((tudo['edicoes'] as List).single['turnos'] as List).single['pessoas'], ['Rute']);
+    final (st, pessoas) = await chamar('GET', '/api/bazar/pessoas', token: voluntario);
+    expect(st, 200);
+    expect(pessoas, containsAll(['Rute', 'Marta']));
+    expect(pessoas, isNot(contains('Joel'))); // perfil sem Bazar
   });
 
   test('edições: só uma aberta', () async {
