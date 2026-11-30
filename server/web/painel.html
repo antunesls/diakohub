@@ -324,14 +324,44 @@
   .segmentos button { min-height: 36px; padding: 0 18px; border: 0; border-radius: 18px; background: transparent; color: var(--suave); font-weight: 600; font-size: 14px; cursor: pointer; }
   .segmentos button[aria-selected=true] { background: var(--superficie); color: var(--primaria); box-shadow: 0 1px 2px rgba(0,0,0,.08); }
   .escala-resumo { display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 14px; }
-  /* Ministérios: lista à esquerda, quem participa à direita. */
-  .lista-ministerios { display: flex; flex-direction: column; gap: 6px; }
-  .item-ministerio { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; padding: 10px 14px; border: 1px solid var(--linha); border-radius: 12px; background: var(--superficie); color: var(--texto); font: inherit; text-align: left; cursor: pointer; }
-  .item-ministerio small { color: var(--suave); font-size: 13px; white-space: nowrap; }
-  .item-ministerio:hover, .item-ministerio.ativo { border-color: var(--primaria); background: var(--primaria-suave); }
-  .item-ministerio:focus-visible { outline: 3px solid var(--primaria); outline-offset: 2px; }
-  .pessoas-ministerio { list-style: none; margin: 0; padding: 0; }
-  .pessoas-ministerio li { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 8px 0; border-bottom: 1px solid var(--linha); }
+  /* Ministérios: tabela com busca e filtro; criar e editar numa gaveta à direita. */
+  .mn-barra { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; margin: 14px 0; }
+  .mn-barra input { flex: 1 1 220px; width: auto; }
+  .mn-barra select { width: auto; }
+  .mn-rolagem { overflow-x: auto; }
+  .mn-tabela { width: 100%; border-collapse: collapse; font-size: 14px; }
+  .mn-tabela th { text-align: left; font-size: 12px; letter-spacing: .05em; text-transform: uppercase; color: var(--suave); font-weight: 600; padding: 8px 10px; border-bottom: 1px solid var(--borda); white-space: nowrap; }
+  .mn-tabela td { padding: 10px; border-bottom: 1px solid var(--linha); vertical-align: middle; }
+  .mn-tabela tbody tr:hover td { background: var(--campo); }
+  .mn-tabela .n { text-align: right; font-variant-numeric: tabular-nums; }
+  .mn-nome { display: flex; align-items: center; gap: 10px; min-width: 200px; }
+  .mn-nome > div { display: flex; flex-direction: column; min-width: 0; }
+  .mn-nome small { color: var(--suave); font-size: 12.5px; max-width: 36ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .mn-ponto { width: 10px; height: 10px; border-radius: 50%; flex: none; background: var(--borda); }
+  .mn-tag { font-size: 11.5px; padding: 1px 8px; border-radius: 99px; background: var(--neutro); color: var(--suave); font-weight: 500; margin-left: 6px; }
+  .mn-vazio { text-align: center; color: var(--suave); padding: 28px 10px; }
+  dialog.mn-gaveta { margin: 0 0 0 auto; height: 100dvh; max-height: 100dvh; width: min(480px, 100vw); max-width: 100vw; border-radius: 0; padding: 0; }
+  dialog.mn-gaveta[open] { display: flex; flex-direction: column; }
+  .mn-gaveta header { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 16px 20px; border-bottom: 1px solid var(--linha); }
+  .mn-gaveta header h2 { font-size: 20px; margin: 0; display: flex; align-items: center; gap: 10px; }
+  .mn-gaveta .mn-corpo { overflow-y: auto; padding: 18px 20px 28px; display: flex; flex-direction: column; gap: 22px; }
+  .mn-form { display: flex; flex-direction: column; gap: 14px; }
+  .mn-form .campo { margin: 0; }
+  .mn-dupla { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  @media (max-width: 520px) { .mn-dupla { grid-template-columns: 1fr; } }
+  .mn-cores { display: flex; gap: 6px; flex-wrap: wrap; }
+  .mn-cor { width: 30px; height: 30px; border-radius: 50%; border: 2px solid var(--superficie); box-shadow: 0 0 0 1px var(--borda); cursor: pointer; padding: 0; }
+  .mn-cor[aria-checked=true] { box-shadow: 0 0 0 2px var(--texto); }
+  .mn-cor.sem { background: var(--superficie); color: var(--suave); font-size: 13px; }
+  .mn-acoes { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+  .mn-confirma { background: #fbeeed; border-radius: 12px; padding: 12px; display: flex; flex-direction: column; gap: 8px; width: 100%; }
+  .mn-sugestoes { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+  .mn-sug { border: 1px dashed var(--borda); background: transparent; color: var(--texto); border-radius: 99px; padding: 4px 12px; font: inherit; font-size: 13px; cursor: pointer; }
+  .mn-sug:hover { border-color: var(--primaria); background: var(--primaria-suave); }
+  .mn-pessoas { list-style: none; margin: 0; padding: 0; }
+  .mn-pessoas li { display: flex; align-items: center; gap: 10px; padding: 6px 0; border-bottom: 1px solid var(--linha); }
+  .mn-pessoas li > span:first-child { flex: 1; min-width: 0; }
+  .mn-lider { font-size: 11px; background: var(--primaria-suave); color: var(--primaria); padding: 1px 8px; border-radius: 99px; font-weight: 600; }
   .escala-resumo span { padding: 6px 14px; border-radius: 16px; background: var(--superficie); border: 1px solid var(--linha); font-size: 14px; }
   .escala-resumo button.alerta { padding: 6px 14px; border: 1px solid #f9ece7; border-radius: 16px; background: #f9ece7; color: #8a3b12; font-family: inherit; font-size: 14px; font-weight: 600; cursor: pointer; text-decoration: underline; }
   .escala-resumo button.alerta:hover { border-color: #8a3b12; }
@@ -1176,22 +1206,30 @@
     </section>
 
     <section data-painel="ministerios" hidden>
-      <div class="duas">
-        <div class="cartao">
-          <h2 style="font-size:18px">Ministérios</h2>
-          <p class="dica">Cada ministério tem as suas pessoas, e uma pessoa pode estar em vários. As atas de um ministério só aparecem para quem participa dele (além de quem vê todos, como o pastor). Conselho, Diretoria e Assembleia também são ministérios.</p>
-          <form id="form-ministerio" style="display:flex;gap:8px;flex-wrap:wrap;align-items:flex-end;margin-bottom:12px">
-            <div class="campo" style="flex:1 1 200px;margin:0"><label for="novo-ministerio">Novo ministério</label><input type="text" id="novo-ministerio" maxlength="60" required placeholder="ex.: Infantil"></div>
-            <button class="botao">Criar</button>
-          </form>
-          <p id="ministerios-resultado" role="status"></p>
-          <div id="lista-ministerios" class="lista-ministerios"></div>
-          <div id="ministerios-sem-cadastro" hidden></div>
+      <div class="cartao">
+        <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap">
+          <div><h2 style="font-size:20px;margin:0 0 4px">Ministérios</h2>
+            <p class="dica" style="margin:0;max-width:70ch">Cada ministério tem as suas pessoas, e uma pessoa pode estar em vários. As atas de um ministério só aparecem para quem participa dele (além de quem vê todos, como o pastor). Conselho, Diretoria e Assembleia são fixos.</p></div>
+          <button class="botao" type="button" id="mn-novo">+ Novo ministério</button>
         </div>
-        <div class="cartao" id="ministerio-detalhe">
-          <p class="dica">Escolha um ministério para ver e mudar quem participa.</p>
+        <div class="mn-barra">
+          <input type="search" id="mn-busca" placeholder="Buscar por nome ou descrição" aria-label="Buscar ministério">
+          <select id="mn-filtro" aria-label="Filtrar ministérios">
+            <option value="">Todos</option><option value="outros">Só ministérios</option><option value="fixos">Só fixos</option>
+            <option value="semlider">Sem líder</option><option value="vazios">Sem pessoas</option>
+          </select>
         </div>
+        <p id="ministerios-resultado" role="status"></p>
+        <div class="mn-rolagem"><table class="mn-tabela">
+          <thead><tr><th>Ministério</th><th>Líder</th><th class="n">Pessoas</th><th class="n">Atas</th><th class="n">Bens</th><th>Reuniões</th><th aria-label="Ações"></th></tr></thead>
+          <tbody id="mn-linhas"></tbody>
+        </table></div>
+        <div id="ministerios-sem-cadastro" hidden></div>
       </div>
+      <dialog class="mn-gaveta" id="mn-gaveta" aria-labelledby="mn-gaveta-titulo">
+        <header><h2 id="mn-gaveta-titulo"></h2><button type="button" class="botao secundario pequeno" id="mn-fechar" aria-label="Fechar">✕</button></header>
+        <div class="mn-corpo" id="mn-gaveta-corpo"></div>
+      </dialog>
     </section>
 
     <section data-painel="atas" hidden>
@@ -1824,7 +1862,7 @@
 <script src="/painel.js?v=39"></script>
 <script src="/certificado.js?v=1"></script>
 <script src="/acessos-escala.js?v=4"></script>
-<script src="/ministerios.js?v=1"></script>
+<script src="/ministerios.js?v=2"></script>
 <script src="/repertorio-busca.js?v=2"></script>
 <script src="/musica-youtube.js?v=1"></script>
 <script src="/musicas-culto.js?v=1"></script>

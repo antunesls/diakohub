@@ -1994,6 +1994,13 @@ class Servidor {
             'podeAtas': acesso.podeMinisterio(m['id'] as String),
             if (cadastro) 'pessoas': atas.ministerios.quantas(m),
             if (cadastro) 'atas': store.listar(Atas.colecao).where((a) => a['ministerioId'] == m['id']).length,
+            if (cadastro) 'bens': store.listar('patrimonioBens')
+                .where((b) => b['ministerioId'] == m['id'] && b['estado'] != 'baixado').length,
+            if (cadastro) 'reuniao': m['reuniao'] ?? '',
+            if (cadastro) 'cor': m['cor'] ?? '',
+            if (cadastro) 'lider': atas.ministerios.liderDe(m),
+            if (cadastro && atas.ministerios.liderDe(m) != null)
+              'liderNome': store.buscar('membros', atas.ministerios.liderDe(m)!)?['nome'],
           },
       ],
       if (cadastro) 'semCadastro': [

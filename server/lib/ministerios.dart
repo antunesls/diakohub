@@ -25,6 +25,9 @@ class Ministerios {
 
   static const maximo = 80;
 
+  /// Cores que o painel oferece para identificar o ministério na lista.
+  static const cores = ['#1f5f5b', '#b5562f', '#9a7a22', '#5e7a3a', '#7a4a7a', '#2f4f7a', '#b0475f', '#5a6470'];
+
   /// "Música / Louvor " -> "musica / louvor": compara nomes sem acento, caixa ou espaços extras.
   static String chave(String nome) {
     const de = 'áàâãäéèêëíìîïóòôõöúùûüç', para = 'aaaaaeeeeiiiiooooouuuuc';
@@ -107,11 +110,49 @@ class Ministerios {
     return d;
   }
 
+  static String _reuniao(Object? v) {
+    if (v != null && v is! String) throw const FormatException('Reuniões inválidas.');
+    final r = (v as String? ?? '').trim().replaceAll(RegExp(r'\s+'), ' ');
+    if (r.length > 60) throw const FormatException('Reuniões: até 60 letras (ex.: Quinta, 20h).');
+    return r;
+  }
+
+  static String _cor(Object? v) {
+    if (v == null || v == '') return '';
+    if (v is! String || !cores.contains(v.toLowerCase())) throw const FormatException('Escolha uma das cores da lista.');
+    return v.toLowerCase();
+  }
+
+  /// O líder precisa participar do ministério (ou vazio, sem líder).
+  String _lider(Object? v, Map<String, dynamic>? ministerio) {
+    if (v == null || v == '') return '';
+    if (v is! String) throw const FormatException('Líder inválido.');
+    final p = store.buscar('membros', v);
+    if (p == null || ministerio == null || !participa(p, ministerio)) {
+      throw const FormatException('O líder precisa ser uma das pessoas do ministério.');
+    }
+    return v;
+  }
+
+  /// Id do líder, só se a pessoa ainda participa (pode ter saído pelo cadastro de membros).
+  String? liderDe(Map<String, dynamic> ministerio) {
+    final id = ministerio['lider'] as String? ?? '';
+    final p = id.isEmpty ? null : store.buscar('membros', id);
+    return p != null && participa(p, ministerio) ? id : null;
+  }
+
   Future<Map<String, dynamic>> criar(Map<String, dynamic> corpo) async {
     if (store.listar(colecao).length >= maximo) throw const FormatException('Limite de $maximo ministérios atingido.');
     final nome = _nome(corpo['nome']);
     if (porNome(nome) != null) throw const FormatException('Já existe um ministério com esse nome.');
-    final doc = {'id': novoId(), 'nome': nome, 'descricao': _descricao(corpo['descricao']), 'criadoEm': _agora().toIso8601String()};
+    final doc = {
+      'id': novoId(),
+      'nome': nome,
+      'descricao': _descricao(corpo['descricao']),
+      'reuniao': _reuniao(corpo['reuniao']),
+      'cor': _cor(corpo['cor']),
+      'criadoEm': _agora().toIso8601String(),
+    };
     await store.salvar(colecao, doc);
     return doc;
   }
@@ -128,6 +169,9 @@ class Ministerios {
       ...atual,
       'nome': nome,
       if (corpo.containsKey('descricao')) 'descricao': _descricao(corpo['descricao']),
+      if (corpo.containsKey('reuniao')) 'reuniao': _reuniao(corpo['reuniao']),
+      if (corpo.containsKey('cor')) 'cor': _cor(corpo['cor']),
+      if (corpo.containsKey('lider')) 'lider': _lider(corpo['lider'], atual),
     };
     if (nome != atual['nome']) {
       await _trocarNasPessoas(atual, (lista) => [for (final x in lista) chave(x) == chave(atual['nome'] as String) ? nome : x]);
@@ -192,6 +236,7 @@ class Ministerios {
       }
     }
     if (alterados.isNotEmpty) await store.salvarVarios('membros', alterados);
+    if (!entrar && membroIds.contains(m['lider'])) await store.salvar(colecao, {...m, 'lider': ''});
     return pessoas(id);
   }
 

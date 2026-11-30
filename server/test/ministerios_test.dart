@@ -61,4 +61,35 @@ void main() {
     expect(store.buscar('membros', 'm1')!['ministerios'], ['Louvor']);
     await expectLater(ministerios.criar({'nome': 'A, B'}), throwsFormatException);
   });
+
+  test('líder, reuniões e cor: o líder é do ministério e sai junto quando a pessoa sai', () async {
+    final louvor = await ministerios.criar({'nome': 'Louvor', 'reuniao': ' Quinta,   20h ', 'cor': '#B5562F'});
+    expect(louvor['reuniao'], 'Quinta, 20h');
+    expect(louvor['cor'], '#b5562f');
+    final id = louvor['id'] as String;
+    await store.salvarVarios('membros', [
+      {'id': 'm1', 'nome': 'Ana', 'ministerios': ['Louvor']},
+      {'id': 'm2', 'nome': 'Bruno', 'ministerios': <String>[]},
+    ]);
+    expect(() => ministerios.editar(id, {'lider': 'm2'}), throwsA(isA<FormatException>()),
+        reason: 'quem não participa não pode liderar');
+    expect(() => ministerios.editar(id, {'cor': '#000000'}), throwsA(isA<FormatException>()));
+    expect(() => ministerios.editar(id, {'reuniao': 'x' * 61}), throwsA(isA<FormatException>()));
+    await ministerios.editar(id, {'lider': 'm1'});
+    expect(ministerios.liderDe(ministerios.buscar(id)!), 'm1');
+
+    // Saindo pelo cadastro de membros, a lista não mostra mais como líder.
+    await store.salvar('membros', {'id': 'm1', 'nome': 'Ana', 'ministerios': <String>[]});
+    expect(ministerios.liderDe(ministerios.buscar(id)!), isNull);
+    // Saindo pela tela de ministérios, o líder é apagado.
+    await store.salvar('membros', {'id': 'm1', 'nome': 'Ana', 'ministerios': ['Louvor']});
+    expect(ministerios.liderDe(ministerios.buscar(id)!), 'm1');
+    await ministerios.vincular(id, ['m1'], entrar: false);
+    expect(ministerios.buscar(id)!['lider'], '');
+
+    // Os fixos aceitam líder, reuniões e cor, mas não troca de nome.
+    await ministerios.garantirPadroes();
+    final conselho = await ministerios.editar('conselho', {'reuniao': '1º sábado, 9h', 'cor': ''});
+    expect(conselho['reuniao'], '1º sábado, 9h');
+  });
 }

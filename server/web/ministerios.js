@@ -1,10 +1,16 @@
 'use strict';
-// Painel › Ministérios: cadastro de ministérios e de quem participa de cada um. Quem participa
-// decide quem vê as atas do ministério (server/lib/ministerios.dart).
+// Painel › Ministérios: tabela de todos os ministérios (com busca e filtro) e uma gaveta à direita
+// para criar, editar, excluir e mudar quem participa. Quem participa decide quem vê as atas do
+// ministério (server/lib/ministerios.dart).
+
+const MN_CORES = ['#1f5f5b', '#b5562f', '#9a7a22', '#5e7a3a', '#7a4a7a', '#2f4f7a', '#b0475f', '#5a6470'];
 
 let ministeriosLista = [];
-let ministerioAberto = null;
 let ministeriosMembros = null;
+let ministerioAberto = null; // id na gaveta, 'novo' ou null
+
+const mnChave = (s) => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').trim().toLowerCase().replace(/\s+/g, ' ');
+const mnQtd = (n, um, varios) => `${n} ${n === 1 ? um : varios}`;
 
 async function carregarMinisterios() {
   try {
@@ -12,27 +18,37 @@ async function carregarMinisterios() {
     ministeriosLista = r.ministerios;
     desenharListaMinisterios();
     desenharSemCadastro(r.semCadastro || []);
-    if (ministerioAberto) {
-      const ainda = ministeriosLista.find((m) => m.id === ministerioAberto);
-      if (ainda) await abrirMinisterio(ainda.id);
-      else limparDetalheMinisterio();
+    if (ministerioAberto && ministerioAberto !== 'novo') {
+      if (ministeriosLista.some((m) => m.id === ministerioAberto)) await abrirMinisterio(ministerioAberto);
+      else fecharGavetaMinisterio();
     }
   } catch (e) { mensagem($('ministerios-resultado'), e.message, false); }
 }
 
+function ministeriosFiltrados() {
+  const k = mnChave($('mn-busca').value);
+  const filtro = $('mn-filtro').value;
+  return ministeriosLista.filter((m) =>
+    (!k || mnChave(m.nome).includes(k) || mnChave(m.descricao).includes(k)) &&
+    (filtro === 'fixos' ? m.fixo : filtro === 'outros' ? !m.fixo : filtro === 'semlider' ? !m.lider : filtro === 'vazios' ? !m.pessoas : true));
+}
+
 function desenharListaMinisterios() {
-  $('lista-ministerios').replaceChildren(...ministeriosLista.map((m) => el('button', {
-    type: 'button',
-    class: 'item-ministerio' + (m.id === ministerioAberto ? ' ativo' : ''),
-    'aria-current': m.id === ministerioAberto ? 'true' : null,
-    onclick: () => abrirMinisterio(m.id),
-  },
-  el('strong', {}, m.nome),
-  el('small', {}, [
-    m.pessoas === 1 ? '1 pessoa' : `${m.pessoas} pessoas`,
-    m.atas ? (m.atas === 1 ? '1 ata' : `${m.atas} atas`) : null,
-    m.fixo ? 'fixo' : null,
-  ].filter(Boolean).join(' · ')))));
+  const itens = ministeriosFiltrados();
+  const traco = () => el('span', { class: 'dica' }, '—');
+  $('mn-linhas').replaceChildren(...itens.map((m) => el('tr', {},
+    el('td', {}, el('div', { class: 'mn-nome' },
+      el('span', { class: 'mn-ponto', style: m.cor ? `background:${m.cor}` : null }),
+      el('div', {}, el('strong', {}, m.nome, m.fixo ? el('span', { class: 'mn-tag' }, 'fixo') : null),
+        el('small', { title: m.descricao || null }, m.descricao || 'Sem descrição')))),
+    el('td', {}, m.liderNome || el('span', { class: 'dica' }, 'Sem líder')),
+    el('td', { class: 'n' }, String(m.pessoas)),
+    el('td', { class: 'n' }, String(m.atas)),
+    el('td', { class: 'n' }, String(m.bens)),
+    el('td', {}, m.reuniao || traco()),
+    el('td', { style: 'text-align:right' }, botao('Editar', () => abrirMinisterio(m.id), 'secundario pequeno')))),
+  ...(itens.length ? [] : [el('tr', {}, el('td', { colspan: '7', class: 'mn-vazio' },
+    ministeriosLista.length ? 'Nenhum ministério com essa busca ou filtro.' : 'Nenhum ministério ainda.'))]));
 }
 
 /** Nomes escritos nos cadastros de membros que ainda não são ministérios (importação, cadastro pelo link). */
@@ -43,7 +59,7 @@ function desenharSemCadastro(lista) {
     el('h3', { style: 'font-size:15px;margin:18px 0 6px' }, 'Nos cadastros, mas sem ministério criado'),
     el('p', { class: 'dica', style: 'margin:0 0 8px' }, 'Essas pessoas não entram nas atas de nenhum ministério até o nome virar um ministério.'),
     ...lista.map((s) => el('div', { style: 'display:flex;align-items:center;gap:8px;margin-bottom:6px' },
-      el('span', { style: 'flex:1' }, `${s.nome} (${s.pessoas === 1 ? '1 pessoa' : s.pessoas + ' pessoas'})`),
+      el('span', { style: 'flex:1' }, `${s.nome} (${mnQtd(s.pessoas, 'pessoa', 'pessoas')})`),
       botao('Criar ministério', async () => {
         try {
           await api('POST', '/api/ministerios', { nome: s.nome });
@@ -53,18 +69,132 @@ function desenharSemCadastro(lista) {
       }))));
 }
 
-function limparDetalheMinisterio() {
+function fecharGavetaMinisterio() {
   ministerioAberto = null;
-  $('ministerio-detalhe').replaceChildren(el('p', { class: 'dica' }, 'Escolha um ministério para ver e mudar quem participa.'));
-  desenharListaMinisterios();
+  const g = $('mn-gaveta');
+  if (g.open) g.close();
+}
+
+function mostrarGaveta(titulo, cor, ...conteudo) {
+  $('mn-gaveta-titulo').replaceChildren(...[cor ? el('span', { class: 'mn-ponto', style: `background:${cor};width:14px;height:14px` }) : null, titulo].filter(Boolean));
+  $('mn-gaveta-corpo').replaceChildren(...conteudo.filter(Boolean));
+  const g = $('mn-gaveta');
+  if (!g.open) g.showModal();
+}
+
+/** Formulário de dados do ministério; [m] null = novo. */
+function formMinisterio(m) {
+  const novo = !m;
+  let cor = m ? m.cor || '' : MN_CORES[ministeriosLista.length % MN_CORES.length];
+  const saida = el('p', { role: 'status' });
+  const nome = el('input', { type: 'text', id: 'mn-f-nome', maxlength: '60', required: true, value: m ? m.nome : '', disabled: m && m.fixo, placeholder: 'ex.: Intercessão' });
+  const descricao = el('textarea', { id: 'mn-f-descricao', maxlength: '300', rows: '3', placeholder: 'Para que serve, quem procurar…' });
+  descricao.value = m ? m.descricao || '' : '';
+  const reuniao = el('input', { type: 'text', id: 'mn-f-reuniao', maxlength: '60', value: m ? m.reuniao || '' : '', placeholder: 'ex.: Quinta, 20h' });
+  const lider = el('select', { id: 'mn-f-lider', disabled: novo },
+    el('option', { value: '' }, novo ? 'Adicione pessoas depois de criar' : 'Sem líder'));
+  const cores = el('div', { class: 'mn-cores', role: 'radiogroup', 'aria-label': 'Cor' },
+    ...['', ...MN_CORES].map((c) => el('button', {
+      type: 'button', role: 'radio', class: 'mn-cor' + (c ? '' : ' sem'), 'aria-checked': String(c === cor),
+      'aria-label': c ? 'Cor ' + (MN_CORES.indexOf(c) + 1) : 'Sem cor', style: c ? `background:${c}` : null,
+      onclick: (e) => { cor = c; for (const b of cores.children) b.setAttribute('aria-checked', String(b === e.currentTarget)); },
+    }, c ? '' : '∅')));
+
+  const acoes = el('div', { class: 'mn-acoes' });
+  function desenharAcoes(confirmando) {
+    if (confirmando) {
+      acoes.replaceChildren(el('div', { class: 'mn-confirma' },
+        el('strong', {}, `Excluir ${m.nome}?`),
+        el('p', { class: 'dica', style: 'margin:0' }, `${mnQtd(m.pessoas, 'pessoa deixa', 'pessoas deixam')} de ter esse ministério no cadastro. Ministério com atas, bens ou encontros não pode ser excluído.`),
+        el('div', { class: 'mn-acoes' },
+          botao('Excluir ministério', async () => {
+            try {
+              await api('DELETE', `/api/ministerios/${encodeURIComponent(m.id)}`);
+              fecharGavetaMinisterio();
+              mensagem($('ministerios-resultado'), `Ministério ${m.nome} excluído.`);
+              await carregarMinisterios();
+            } catch (e) { desenharAcoes(false); mensagem(saida, e.message, false); }
+          }, 'perigo pequeno'),
+          botao('Cancelar', () => desenharAcoes(false), 'secundario pequeno'))));
+      return;
+    }
+    acoes.replaceChildren(...[
+      el('button', { class: 'botao' }, novo ? 'Criar e adicionar pessoas' : 'Salvar'),
+      botao('Cancelar', fecharGavetaMinisterio, 'secundario'),
+      !novo && !m.fixo ? el('span', { style: 'flex:1' }) : null,
+      !novo && !m.fixo ? botao('Excluir', () => desenharAcoes(true), 'perigo') : null,
+    ].filter(Boolean));
+  }
+  desenharAcoes(false);
+
+  const form = el('form', { class: 'mn-form', onsubmit: async (e) => {
+    e.preventDefault();
+    const dados = { descricao: descricao.value.trim(), reuniao: reuniao.value.trim(), cor };
+    if (!m || !m.fixo) dados.nome = nome.value.trim();
+    if (!novo) dados.lider = lider.value;
+    try {
+      if (novo) {
+        const criado = await api('POST', '/api/ministerios', dados);
+        ministerioAberto = criado.id;
+        mensagem($('ministerios-resultado'), `Ministério ${criado.nome} criado.`);
+        await carregarMinisterios();
+      } else {
+        await api('PUT', `/api/ministerios/${encodeURIComponent(m.id)}`, dados);
+        mensagem($('ministerios-resultado'), m.nome !== (dados.nome ?? m.nome)
+          ? `Salvo. O nome novo foi levado às pessoas e às atas.` : `${m.nome}: salvo.`);
+        fecharGavetaMinisterio();
+        await carregarMinisterios();
+      }
+    } catch (err) { mensagem(saida, err.message, false); }
+  } },
+  el('div', { class: 'campo' }, el('label', { for: 'mn-f-nome' }, 'Nome'), nome,
+    m && m.fixo ? el('span', { class: 'dica' }, 'Ministério fixo: as atas formais deste tipo pertencem a ele. Não pode ser renomeado nem excluído.') : null),
+  el('div', { class: 'campo' }, el('label', { for: 'mn-f-descricao' }, 'Descrição'), descricao),
+  el('div', { class: 'mn-dupla' },
+    el('div', { class: 'campo' }, el('label', { for: 'mn-f-lider' }, 'Líder'), lider),
+    el('div', { class: 'campo' }, el('label', { for: 'mn-f-reuniao' }, 'Reuniões'), reuniao)),
+  el('div', { class: 'campo' }, el('span', { class: 'dica', style: 'font-weight:600' }, 'Cor na lista'), cores),
+  saida, acoes);
+  return { form, lider };
+}
+
+function editorPessoasMinisterio(m, pessoas) {
+  const saida = el('p', { role: 'status' });
+  const dentro = new Set(pessoas.map((p) => p.id));
+  const sugestoes = el('div', { class: 'mn-sugestoes' });
+  async function vincular(ids, entrar) {
+    try {
+      await api('POST', `/api/ministerios/${encodeURIComponent(m.id)}/pessoas${entrar ? '' : '/remover'}`, { membros: ids });
+      await carregarMinisterios();
+      const campo = $('mn-busca-pessoa');
+      if (campo && entrar) campo.focus();
+    } catch (e) { mensagem(saida, e.message, false); }
+  }
+  const busca = el('input', { type: 'search', id: 'mn-busca-pessoa', placeholder: 'Digite um nome…', autocomplete: 'off', oninput: () => {
+    const k = mnChave(busca.value);
+    if (!k) { sugestoes.replaceChildren(); return; }
+    const fora = ministeriosMembros.filter((p) => !dentro.has(p.id) && mnChave(p.nome).includes(k)).slice(0, 8);
+    sugestoes.replaceChildren(...(fora.length
+      ? fora.map((p) => el('button', { type: 'button', class: 'mn-sug', onclick: () => vincular([p.id], true) }, '+ ' + p.nome))
+      : [el('span', { class: 'dica' }, 'Ninguém com esse nome fora do ministério.')]));
+  } });
+  const ordem = [...pessoas].sort((a, b) => (a.id === m.lider ? -1 : b.id === m.lider ? 1 : 0));
+  return el('div', {},
+    el('h3', { style: 'font-size:16px;margin:0 0 8px' }, mnQtd(pessoas.length, 'pessoa', 'pessoas')),
+    el('div', { class: 'campo', style: 'margin-bottom:10px' }, el('label', { for: 'mn-busca-pessoa' }, 'Adicionar pessoa'), busca, sugestoes),
+    saida,
+    pessoas.length
+      ? el('ul', { class: 'mn-pessoas' }, ...ordem.map((p) => el('li', {},
+        el('span', {}, p.nome),
+        p.id === m.lider ? el('span', { class: 'mn-lider' }, 'Líder') : null,
+        botao('Remover', () => vincular([p.id], false), 'secundario pequeno'))))
+      : el('p', { class: 'dica' }, 'Ninguém ainda. Sem pessoas, só quem vê todos os ministérios vê as atas dele.'));
 }
 
 async function abrirMinisterio(id) {
   const m = ministeriosLista.find((x) => x.id === id);
   if (!m) return;
   ministerioAberto = id;
-  desenharListaMinisterios();
-  const saida = el('p', { role: 'status' });
   let pessoas;
   try {
     [pessoas, ministeriosMembros] = await Promise.all([
@@ -72,62 +202,24 @@ async function abrirMinisterio(id) {
       ministeriosMembros ? Promise.resolve(ministeriosMembros) : api('GET', '/api/ministerios/membros'),
     ]);
   } catch (e) { mensagem($('ministerios-resultado'), e.message, false); return; }
+  const { form, lider } = formMinisterio(m);
+  lider.append(...pessoas.map((p) => el('option', { value: p.id, selected: p.id === m.lider }, p.nome)));
+  const busca = document.activeElement && document.activeElement.id === 'mn-busca-pessoa';
+  mostrarGaveta(m.nome, m.cor, form, editorPessoasMinisterio(m, pessoas));
+  if (busca) $('mn-busca-pessoa').focus();
+}
 
-  const nome = el('input', { type: 'text', maxlength: '60', value: m.nome, 'aria-label': 'Nome do ministério', disabled: m.fixo });
-  const descricao = el('input', { type: 'text', maxlength: '300', value: m.descricao || '', placeholder: 'Descrição (opcional)', 'aria-label': 'Descrição' });
-  const salvar = botao('Salvar', async () => {
-    try {
-      await api('PUT', `/api/ministerios/${encodeURIComponent(id)}`, { nome: nome.value.trim(), descricao: descricao.value.trim() });
-      mensagem(saida, m.nome !== nome.value.trim() ? 'Nome trocado nas pessoas e nas atas do ministério.' : 'Salvo.');
-      await carregarMinisterios();
-    } catch (e) { mensagem(saida, e.message, false); }
-  }, 'pequeno');
-  const excluir = m.fixo ? null : botao('Excluir ministério', async () => {
-    if (!confirm(`Excluir o ministério ${m.nome}? As pessoas deixam de ter esse ministério no cadastro.`)) return;
-    try {
-      await api('DELETE', `/api/ministerios/${encodeURIComponent(id)}`);
-      mensagem($('ministerios-resultado'), `Ministério ${m.nome} excluído.`);
-      limparDetalheMinisterio();
-      await carregarMinisterios();
-    } catch (e) { mensagem(saida, e.message, false); }
-  }, 'perigo pequeno');
-
-  const dentro = new Set(pessoas.map((p) => p.id));
-  const escolha = el('select', { 'aria-label': 'Pessoa para adicionar' },
-    el('option', { value: '' }, 'Escolha uma pessoa…'),
-    ...ministeriosMembros.filter((p) => !dentro.has(p.id)).map((p) => el('option', { value: p.id }, p.nome)));
-  async function vincular(ids, entrar) {
-    try {
-      await api('POST', `/api/ministerios/${encodeURIComponent(id)}/pessoas${entrar ? '' : '/remover'}`, { membros: ids });
-      await carregarMinisterios();
-    } catch (e) { mensagem(saida, e.message, false); }
-  }
-
-  $('ministerio-detalhe').replaceChildren(...[
-    el('h2', { style: 'font-size:18px' }, m.nome),
-    m.fixo ? el('p', { class: 'dica' }, 'Ministério fixo: as atas formais deste tipo pertencem a ele. Não pode ser renomeado nem excluído.') : null,
-    el('div', { style: 'display:flex;flex-direction:column;gap:8px;margin-bottom:12px' }, nome, descricao,
-      el('div', { style: 'display:flex;gap:8px;flex-wrap:wrap' }, salvar, excluir)),
-    saida,
-    el('h3', { style: 'font-size:16px;margin:14px 0 8px' }, pessoas.length === 1 ? '1 pessoa' : `${pessoas.length} pessoas`),
-    el('div', { style: 'display:flex;gap:8px;margin-bottom:10px' }, escolha,
-      botao('Adicionar', () => escolha.value && vincular([escolha.value], true), 'pequeno')),
-    pessoas.length
-      ? el('ul', { class: 'pessoas-ministerio' }, ...pessoas.map((p) => el('li', {},
-        el('span', {}, p.nome),
-        botao('Remover', () => vincular([p.id], false), 'secundario pequeno'))))
-      : el('p', { class: 'dica' }, 'Ninguém ainda. Sem pessoas, só quem vê todos os ministérios vê as atas dele.'),
-  ].filter(Boolean));
+function novoMinisterio() {
+  ministerioAberto = 'novo';
+  mostrarGaveta('Novo ministério', null, formMinisterio(null).form);
+  $('mn-f-nome').focus();
 }
 
 carregar.ministerios = carregarMinisterios;
 
-$('form-ministerio').addEventListener('submit', async (e) => {
-  e.preventDefault();
-  try {
-    const m = await api('POST', '/api/ministerios', { nome: $('novo-ministerio').value.trim() });
-    $('novo-ministerio').value = '';
-    ministerioAberto = m.id;
-    await carregarMinisterios();
-  } catch (err) { mensagem($('ministerios-resultado'), err.message, false); }
-});
+$('mn-novo').addEventListener('click', novoMinisterio);
+$('mn-busca').addEventListener('input', desenharListaMinisterios);
+$('mn-filtro').addEventListener('change', desenharListaMinisterios);
+$('mn-fechar').addEventListener('click', fecharGavetaMinisterio);
+$('mn-gaveta').addEventListener('close', () => { ministerioAberto = null; });
+$('mn-gaveta').addEventListener('click', (e) => { if (e.target === e.currentTarget) fecharGavetaMinisterio(); });

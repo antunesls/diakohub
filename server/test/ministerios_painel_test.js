@@ -30,3 +30,15 @@ test('a ata escolhe o ministério do cadastro (id), não um nome digitado', () =
   assert.match(js, /atasMinisterios\.filter\(\(m\) => !m\.fixo && \(m\.podeAtas \|\| m\.id === atual\?\.ministerioId\)\)/);
   assert.doesNotMatch(js, /ministerio: ministerio\.input\.value\.trim\(\)/);
 });
+
+test('Ministérios é uma tabela com busca e filtro, e edita numa gaveta', () => {
+  const html = web('painel.html');
+  assert.match(html, /<tbody id="mn-linhas"><\/tbody>/);
+  assert.match(html, /<input type="search" id="mn-busca"/);
+  assert.match(html, /<option value="semlider">Sem líder<\/option>/);
+  assert.match(html, /<dialog class="mn-gaveta" id="mn-gaveta"/);
+  const js = web('ministerios.js');
+  assert.match(js, /api\('PUT', `\/api\/ministerios\/\$\{encodeURIComponent\(m\.id\)\}`, dados\)/);
+  assert.match(js, /dados\.lider = lider\.value/, 'manda o líder escolhido');
+  assert.doesNotMatch(js, /confirm\(/, 'a confirmação de exclusão fica dentro da gaveta');
+});
