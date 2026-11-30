@@ -141,6 +141,44 @@ void main() {
       await tmp.delete(recursive: true);
     });
 
+    test('histórico de tons usa escalas até hoje, por vínculo, com ministros e permissão de consulta', () async {
+      final id = await musica('Canção', tom: 'G');
+      final ana = await membro('Ana', ministerios: ['Louvor']);
+      final bia = await membro('Bia', ministerios: ['Louvor']);
+      Future<void> salvar(String cultoId, String data, String hora, String tom,
+          {List<String> ministros = const [], bool louvor = true, String? vinculo}) async {
+        await store.salvar('escalas', {
+          'id': cultoId, 'data': data, 'hora': hora, 'nome': 'Culto', 'escalaLouvor': louvor,
+          'louvor': {'Ministro': ministros},
+          'musicas': [{'titulo': 'Canção', 'repertorioId': vinculo ?? id, 'tom': tom}],
+        });
+      }
+      await salvar('antigo', '2024-01-01', '19:00', 'D', ministros: [ana]);
+      await salvar('hoje-manha', '2026-10-28', '09:00', 'A', ministros: [ana, bia]);
+      await salvar('hoje-noite', '2026-10-28', '19:00', '');
+      await salvar('futuro', '2026-10-29', '19:00', 'F');
+      await salvar('sem-louvor', '2026-10-27', '19:00', 'F', louvor: false);
+      await salvar('outra', '2026-10-27', '19:00', 'F', vinculo: 'outro-id');
+      final url = '/api/repertorio/$id/historico';
+      var resultado = (await chamar('GET', url, token: admin)).$2 as List;
+      expect(resultado.map((r) => r['cultoId']), ['hoje-noite', 'hoje-manha', 'antigo']);
+      expect(resultado.map((r) => r['tom']), ['', 'A', 'D']);
+      expect(resultado.first['ministros'], isEmpty);
+      expect(resultado[1]['ministros'], [{'id': ana, 'nome': 'Ana'}, {'id': bia, 'nome': 'Bia'}]);
+      await chamar('PUT', '/api/repertorio/$id', token: admin, json: {'status': 'Inativo'});
+      final secretaria = await criarUsuario('consulta-tons', Perfil.secretaria);
+      expect((await chamar('GET', url, token: secretaria)).$1, 200);
+      expect((await chamar('GET', url)).$1, 401);
+      final integrante = await criarUsuario('sem-repertorio', Perfil.integrante);
+      expect((await chamar('GET', url, token: integrante)).$1, 403);
+      expect((await chamar('GET', '/api/repertorio/inexistente/historico', token: admin)).$1, 404);
+      final vazio = await musica('Sem uso');
+      expect((await chamar('GET', '/api/repertorio/$vazio/historico', token: admin)).$2, isEmpty);
+      await salvar('antigo', '2024-01-01', '19:00', 'E', ministros: [bia]);
+      resultado = (await chamar('GET', url, token: admin)).$2 as List;
+      expect(resultado.last['tom'], 'E');
+    });
+
     test('ficha da música sugere título e cantor pelo link do YouTube, só para quem edita o louvor', () async {
       final (st, info) = await chamar('GET', '/api/repertorio/youtube?link=${Uri.encodeQueryComponent('https://youtu.be/AbCdEfGhIjK')}', token: admin);
       expect(st, 200);

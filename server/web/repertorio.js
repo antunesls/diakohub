@@ -174,7 +174,51 @@ function linhaRepertorio(m, editar, { status, aoMudar }) {
     tdTom, tdNota, tdBpm,
     el('td', {}, uso?.ultima ? dataUsoRep(uso.ultima) : el('span', { class: 'rep-apagado' }, 'nunca')),
     el('td', { class: 'num' }, String(uso?.vezes || 0)),
-    el('td', { class: 'rep-acoes' }, editar ? botao('Editar', () => { rep.aberta = m.id; rep.tela = 'ficha'; desenharRepertorio(); }) : null));
+    el('td', { class: 'rep-acoes' },
+      botao('Histórico de tons', () => abrirHistoricoTonsRepertorio(m)),
+      editar ? botao('Editar', () => { rep.aberta = m.id; rep.tela = 'ficha'; desenharRepertorio(); }) : null));
+}
+
+async function abrirHistoricoTonsRepertorio(m) {
+  const dlg = $('dlg-historico-tons'), origem = document.activeElement;
+  const corpo = $('historico-tons-conteudo');
+  $('historico-tons-titulo').textContent = 'Histórico de tons · ' + m.titulo;
+  $('historico-tons-cantor').textContent = m.cantor;
+  // Cada abertura tem sua própria identidade, inclusive ao fechar durante a consulta.
+  const consulta = {};
+  dlg.consultaTons = consulta;
+  dlg.onclose = () => { dlg.consultaTons = null; origem?.focus(); };
+  $('historico-tons-fechar').onclick = () => dlg.close();
+  dlg.showModal();
+  async function carregar() {
+    corpo.replaceChildren(el('p', { role: 'status' }, 'Carregando histórico…'));
+    try {
+      const registros = await api('GET', '/api/repertorio/' + encodeURIComponent(m.id) + '/historico');
+      if (dlg.consultaTons !== consulta) return;
+      const pessoas = new Map();
+      for (const r of registros) for (const p of r.ministros) pessoas.set(p.id, p.nome);
+      const filtro = el('select', { id: 'historico-tons-ministro' }, new Option('Todos', ''),
+        ...[...pessoas].sort((a, b) => a[1].localeCompare(b[1], 'pt-BR')).map(([id, nome]) => new Option(nome, id)));
+      const lista = el('div', { class: 'rep-tabela-rolagem' });
+      function desenhar() {
+        const linhas = registros.filter((r) => !filtro.value || r.ministros.some((p) => p.id === filtro.value));
+        lista.replaceChildren(linhas.length ? el('table', { class: 'rep-tabela' },
+          el('thead', {}, el('tr', {}, ...['Data', 'Culto', 'Ministro(s)', 'Tom'].map((t) => el('th', { scope: 'col' }, t)))),
+          el('tbody', {}, ...linhas.map((r) => el('tr', {},
+            el('td', {}, r.data.split('-').reverse().join('/') + ' · ' + r.hora),
+            el('td', {}, r.nome), el('td', {}, r.ministros.map((p) => p.nome).join(', ') || 'Não informado'),
+            el('td', {}, nomeTomRep(r.tom))))))
+          : el('p', { role: 'status' }, 'Nenhum uso registrado nas escalas até hoje.'));
+      }
+      filtro.addEventListener('change', desenhar);
+      corpo.replaceChildren(el('div', { class: 'campo' }, el('label', { for: 'historico-tons-ministro' }, 'Ministro'), filtro), lista);
+      desenhar();
+    } catch (err) {
+      if (dlg.consultaTons !== consulta) return;
+      corpo.replaceChildren(el('p', { role: 'alert' }, err.message), botao('Tentar novamente', carregar));
+    }
+  }
+  await carregar();
 }
 
 /** "▶ Ouvir" quando há YouTube; senão, colar o link ali mesmo (grava assim que reconhece o vídeo). */

@@ -24,8 +24,8 @@ function ambiente({ gestao = true, musicas = [], uso = {}, responder } = {}) {
     focus() { contexto.document.activeElement = this; }
     closest() { return null; }
     querySelector() { return formImportar; }
-    showModal() {}
-    close() {}
+    showModal() { this.open = true; }
+    close() { this.open = false; this.onclose?.(); }
     get textContent() { return todos(this).flatMap((n) => n._texto != null ? [n._texto] : n.children.filter((c) => typeof c === 'string')).join(''); }
     set textContent(t) { this._texto = t; this.children = []; }
   }
@@ -64,7 +64,7 @@ function ambiente({ gestao = true, musicas = [], uso = {}, responder } = {}) {
   const tela = () => nos['repertorio-tela'];
   const achar = (pred) => todos(tela()).find(pred);
   const botaoCom = (texto) => achar((n) => n.tag === 'button' && n.textContent.trim().startsWith(texto));
-  return { contexto, chamadas, tela, achar, botaoCom, run: (c) => vm.runInContext(c, contexto) };
+  return { contexto, chamadas, tela, achar, botaoCom, nos, run: (c) => vm.runInContext(c, contexto) };
 }
 const todos = (no) => [no, ...(no.children || []).filter((c) => typeof c === 'object').flatMap(todos)];
 
@@ -216,4 +216,44 @@ test('script não usa innerHTML e não carrega miniatura do YouTube', () => {
   assert.doesNotMatch(js, /i\.ytimg\.com|miniaturaYoutube/);
   const html = web('painel.html');
   assert.ok(html.indexOf('/musica-youtube.js') < html.indexOf('/repertorio.js'), 'ajudante do YouTube antes do repertório');
+});
+
+test('histórico consulta sob demanda, filtra ministro e restaura foco ao fechar', async () => {
+  const registros = [
+    { data: '2026-11-01', hora: '19:00', nome: 'Culto', tom: 'A', ministros: [{ id: 'ana', nome: 'Ana' }, { id: 'bia', nome: 'Bia' }] },
+    { data: '2026-10-25', hora: '09:00', nome: 'Manhã', tom: '', ministros: [] },
+  ];
+  const a = ambiente({ gestao: false, musicas: MUSICAS, responder: (m, url) => url.endsWith('/historico') ? registros : undefined });
+  await a.run('carregarRepertorio()');
+  assert.equal(a.chamadas.some((c) => c.url.endsWith('/historico')), false);
+  const origem = a.botaoCom('Histórico de tons');
+  origem.focus();
+  await origem.props.onclick();
+  assert.equal(a.chamadas.at(-1).url, '/api/repertorio/a/historico');
+  const conteudo = a.nos['historico-tons-conteudo'];
+  assert.match(conteudo.textContent, /Ana, Bia/);
+  assert.match(conteudo.textContent, /Não informado/);
+  assert.match(conteudo.textContent, /Não definido/);
+  const filtro = a.nos['historico-tons-ministro'];
+  filtro.value = 'bia'; filtro.events.change();
+  assert.match(conteudo.textContent, /01\/11\/2026/);
+  assert.doesNotMatch(conteudo.textContent, /25\/10\/2026/);
+  a.nos['historico-tons-fechar'].onclick();
+  assert.equal(a.nos['dlg-historico-tons'].open, false);
+  assert.equal(a.contexto.document.activeElement, origem);
+});
+
+test('histórico permite tentar novamente após erro e apresenta vazio', async () => {
+  let tentativas = 0;
+  const a = ambiente({ musicas: MUSICAS, responder: (m, url) => {
+    if (!url.endsWith('/historico')) return;
+    if (++tentativas === 1) throw new Error('Falha na consulta');
+    return [];
+  } });
+  await a.run('carregarRepertorio()');
+  await a.botaoCom('Histórico de tons').props.onclick();
+  const conteudo = a.nos['historico-tons-conteudo'];
+  assert.match(conteudo.textContent, /Falha na consulta/);
+  await todos(conteudo).find((n) => n.tag === 'button').props.onclick();
+  assert.match(conteudo.textContent, /Nenhum uso registrado/);
 });
