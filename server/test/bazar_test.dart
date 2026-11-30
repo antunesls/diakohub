@@ -346,6 +346,60 @@ void main() {
     });
   });
 
+  group('resumo da edição', () {
+    test('sem edição: só estoque e avisos gerais, sem vendas', () async {
+      await produto(quantidade: 2);
+      final r = bazar.resumo(comValores: true);
+      expect(r['edicao'], isNull);
+      expect(r['vendasHoje'], isNull);
+      expect((r['estoque'] as Map)['pecas'], 2);
+      expect((r['atencao'] as List).map((a) => a['tipo']), containsAll(['estoque', 'etiquetas']));
+    });
+
+    test('vendas de hoje, por hora, equipe do turno e avisos do que falta', () async {
+      final e = await bazar.criarEdicao({'nome': 'Natal', 'inicio': '2026-11-29', 'fim': '2026-11-30', 'estado': 'aberta'}, por: 'x');
+      expect((bazar.resumo(comValores: true)['atencao'] as List).map((a) => a['tipo']), contains('caixa'));
+      final caixa = await bazar.abrirCaixa({'nome': 'Caixa 1'}, por: 'Marta');
+      final doacao = await bazar.criarDoacao({'doador': 'Família Rocha', 'data': '2026-11-28', 'telefone': '11 99999-0000'}, por: 'x');
+      final bolo = await bazar.criarItem({'nome': 'Bolo de pote', 'categoria': 'Comidas', 'tipo': 'quantidade', 'precoCentavos': 800,
+        'quantidade': 4, 'doacaoId': doacao['id']}, por: 'x');
+      final casaco = await peca();
+      await bazar.vender({'caixaId': caixa['id'], 'forma': 'pix', 'itens': [{'itemId': bolo['id'], 'quantidade': 2}]}, por: 'Rute');
+      final cancelada = await bazar.vender({'caixaId': caixa['id'], 'forma': 'pix', 'itens': [{'itemId': casaco['id']}]}, por: 'Rute');
+      await bazar.cancelarVenda(cancelada['id'], {'motivo': 'erro'}, por: 'Marta');
+      await bazar.salvarTurnos(e['id'], {'turnos': [
+        {'dia': '2026-11-29', 'inicio': '08:00', 'fim': '13:00', 'funcao': 'Caixa', 'pessoas': ['Rute']},
+        {'dia': '2026-11-30', 'inicio': '08:00', 'fim': '13:00', 'funcao': 'Triagem', 'pessoas': []},
+      ]}, por: 'x');
+      await bazar.criarPromocao(e['id'], {'nome': 'Roupas a R\$ 5', 'categoria': 'Roupas', 'tipo': 'precoFixo', 'valor': 500,
+        'inicio': '2026-11-30T14:00', 'fim': '2026-11-30T18:00'}, por: 'x');
+
+      final r = bazar.resumo(comValores: true);
+      expect((r['edicao'] as Map)['nome'], 'Natal');
+      final v = r['vendasHoje'] as Map;
+      expect((v['totalCentavos'], v['vendas'], v['pecas'], v['ticketMedioCentavos']), (1600, 1, 2, 1600));
+      expect(v['porHora'], [{'hora': 10, 'quantidade': 1, 'totalCentavos': 1600}]);
+      expect((v['caixasAbertos'] as List).single['nome'], 'Caixa 1');
+      final equipe = (r['equipeHoje'] as List).single as Map;
+      expect((equipe['funcao'], equipe['agora'], equipe['vendas']), ('Caixa', true, 1));
+      expect(r['doacoes'], {'quantidade': 1, 'itens': 1});
+      final textos = (r['atencao'] as List).map((a) => a['texto']).toList();
+      expect(textos, contains('Bolo de pote está acabando (2 restantes)'));
+      expect(textos, contains('Amanhã, 08:00–13:00: ninguém em Triagem'));
+      expect(textos, contains('"Roupas a R\$ 5" começa em 30/11 às 14:00'));
+      expect(textos, contains('1 doação espera o agradecimento'));
+      expect(textos.any((t) => t.contains('caixa aberto')), isFalse);
+      expect((r['atencao'] as List).first['nivel'], 'alerta');
+
+      // Voluntário sem caixa nem relatórios não vê dinheiro.
+      expect(bazar.resumo(comValores: false)['vendasHoje'], isNull);
+
+      // Doações: quanto já foi vendido das peças, sem contar venda cancelada.
+      final d = (bazar.listar()['doacoes'] as List).single as Map;
+      expect((d['pecasVendidas'], d['vendidoCentavos']), (2, 1600));
+    });
+  });
+
   test('PIX com valor: campo 54 no lugar certo e CRC válido; sem valor continua igual', () {
     final semValor = payloadPix(chave: 'igreja@exemplo.com', nome: 'Igreja', cidade: 'Sao Paulo');
     expect(semValor, isNot(contains('5405')));

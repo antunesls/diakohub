@@ -212,6 +212,17 @@ void main() {
     expect(pessoas, isNot(contains('Joel'))); // perfil sem Bazar
   });
 
+  test('resumo: voluntário vê estoque e equipe; dinheiro só para caixa e relatórios', () async {
+    expect(permissaoDaRota('GET', 'api/bazar/resumo'), Permissao.bazar);
+    await chamar('POST', '/api/bazar/edicoes', token: coordenacao, json: {'nome': 'Natal', 'inicio': '2026-12-05', 'estado': 'aberta'});
+    final (stV, deVoluntario) = await chamar('GET', '/api/bazar/resumo', token: voluntario);
+    expect((stV, deVoluntario['vendasHoje']), (200, null));
+    expect(deVoluntario['edicao']['nome'], 'Natal');
+    final (_, deCoordenacao) = await chamar('GET', '/api/bazar/resumo', token: coordenacao);
+    expect(deCoordenacao['vendasHoje']['vendas'], 0);
+    expect((await chamar('GET', '/api/bazar/resumo', token: casa)).$1, 403);
+  });
+
   test('edições: só uma aberta', () async {
     final (_, natal) = await chamar('POST', '/api/bazar/edicoes', token: admin,
         json: {'nome': 'Bazar de Natal', 'inicio': '2026-12-05', 'fim': '2026-12-06', 'estado': 'aberta'});

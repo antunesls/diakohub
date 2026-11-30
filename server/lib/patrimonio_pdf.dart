@@ -58,6 +58,53 @@ Future<Uint8List> gerarRelatorioPatrimonio(List<Map<String, dynamic>> bens, {req
   return doc.save();
 }
 
+const _resultados = {'presente': 'Presente', 'faltante': 'Faltante', 'avariado': 'Avariado'};
+
+/// Resultado de uma conferência para a liderança assinar.
+Future<Uint8List> gerarConferenciaPatrimonio(Map<String, dynamic> c, {required String igreja}) async {
+  final itens = (c['itens'] as List).cast<Map<String, dynamic>>();
+  int conta(String r) => itens.where((i) => i['resultado'] == r).length;
+  String data(Object? iso) {
+    final s = '${iso ?? ''}';
+    return s.length < 16 ? '' : '${s.substring(8, 10)}/${s.substring(5, 7)}/${s.substring(0, 4)} ${s.substring(11, 16)}';
+  }
+  final concluida = c['estado'] == 'concluida';
+  final doc = pw.Document(title: 'Conferencia de patrimonio', author: 'DiakoHub');
+  doc.addPage(pw.MultiPage(pageFormat: PdfPageFormat.a4, maxPages: 100, margin: const pw.EdgeInsets.all(30),
+    build: (_) => [
+      pw.Text(textoLatin1(igreja), style: const pw.TextStyle(fontSize: 10)),
+      pw.SizedBox(height: 8),
+      pw.Text('Conferencia de patrimonio', style: pw.TextStyle(fontSize: 20, color: PdfColor.fromHex('#16443f'))),
+      pw.Text(textoLatin1('${c['ministerioNome'] ?? c['ministerioId']} - ${(c['local'] as String? ?? '').isEmpty ? 'todos os locais' : c['local']}'),
+        style: const pw.TextStyle(fontSize: 12)),
+      pw.Text(textoLatin1('Aberta em ${data(c['criadoEm'])} por ${c['autorNome'] ?? ''}'
+        '${concluida ? ' - concluida em ${data(c['concluidaEm'])}' : ' - ainda aberta'}'), style: const pw.TextStyle(fontSize: 9)),
+      pw.SizedBox(height: 10),
+      pw.Text(textoLatin1('${itens.length} equipamento(s): ${conta('presente')} presente(s), ${conta('avariado')} avariado(s), '
+        '${conta('faltante')} faltante(s)${concluida ? '' : ', ${itens.where((i) => i['resultado'] == null).length} sem conferir'}.'),
+        style: pw.TextStyle(fontSize: 10, fontWeight: pw.FontWeight.bold)),
+      pw.SizedBox(height: 12),
+      pw.TableHelper.fromTextArray(
+        headers: ['Codigo', 'Equipamento', 'Local', 'Resultado', 'Conferido por', 'Observacao'],
+        data: [for (final i in itens) [
+          i['codigo'], i['nome'], i['localAtual'], _resultados[i['resultado']] ?? 'Sem conferir',
+          i['autorNome'] == null ? '' : '${i['autorNome']} ${data(i['conferidoEm'])}', i['observacao'],
+        ].map((v) => textoLatin1('${v ?? ''}')).toList()],
+        headerStyle: pw.TextStyle(fontSize: 8, fontWeight: pw.FontWeight.bold),
+        cellStyle: const pw.TextStyle(fontSize: 8), cellPadding: const pw.EdgeInsets.all(4)),
+      pw.SizedBox(height: 40),
+      pw.Row(mainAxisAlignment: pw.MainAxisAlignment.spaceAround, children: [
+        for (final papel in ['Responsavel pela conferencia', 'Lideranca do ministerio'])
+          pw.Column(children: [
+            pw.Container(width: 200, height: .6, color: PdfColors.grey700),
+            pw.SizedBox(height: 4),
+            pw.Text(papel, style: const pw.TextStyle(fontSize: 9)),
+          ]),
+      ]),
+    ]));
+  return doc.save();
+}
+
 String patrimonioCsv(List<Map<String, dynamic>> bens) {
   String celula(Object? v) {
     var s = '${v ?? ''}';

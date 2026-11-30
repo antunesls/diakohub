@@ -30,6 +30,7 @@ const MENU_GRUPOS = [
   ] },
   { nome: 'Bazar', itens: [
     { id: 'bazarPdv', titulo: 'Vender (celular)', permissao: 'bazar', href: '/bazar/pdv' },
+    { id: 'bazarResumo', titulo: 'Resumo da edição', permissao: 'bazar' },
     { id: 'bazar', titulo: 'Estoque', permissao: 'bazar' },
     { id: 'bazarCaixa', titulo: 'Caixa', permissao: 'bazarCaixa' },
     { id: 'bazarRelatorios', titulo: 'Relatórios', permissao: 'bazarRelatorios' },
@@ -38,8 +39,14 @@ const MENU_GRUPOS = [
     { id: 'bazarEdicoes', titulo: 'Edições', permissao: 'bazar' },
     { id: 'bazarEtiquetas', titulo: 'Etiquetas', permissao: 'bazar' },
   ] },
+  { nome: 'Patrimônio', itens: [
+    { id: 'patrimonioCelular', titulo: 'Conferir no celular', permissao: 'patrimonio', href: '/patrimonio/celular' },
+    { id: 'patrimonio', titulo: 'Equipamentos', permissao: 'patrimonio' },
+    { id: 'patrimonioEmprestimos', titulo: 'Empréstimos', permissao: 'patrimonio', badge: 'badge-patrimonio' },
+    { id: 'patrimonioConferencias', titulo: 'Conferências', permissao: 'patrimonio' },
+    { id: 'patrimonioAcessos', titulo: 'Acessos', permissao: 'patrimonioGeral' },
+  ] },
   { nome: 'Operação', itens: [
-    { id: 'patrimonio', titulo: 'Patrimônio', permissao: 'patrimonio' },
     { id: 'gestaoCasa', titulo: 'Gestão da Casa', permissao: 'gestaoCasa', badge: 'badge-casa' },
     { id: 'atas', titulo: 'Atas de reunião', permissao: 'atas', badge: 'badge-atas' },
     { id: 'historico', titulo: 'Histórico', permissao: 'painel' },

@@ -9,10 +9,10 @@ const menu = require('../web/menu-lateral.js');
 
 test('Bazar tem suas páginas no painel, no grupo próprio do menu, só para quem tem a permissão', () => {
   const html = ler('painel.html');
-  for (const id of ['bazar', 'bazarCaixa', 'bazarDoacoes', 'bazarEdicoes', 'bazarEtiquetas']) assert.match(html, new RegExp(`data-painel="${id}"`));
+  for (const id of ['bazarResumo', 'bazar', 'bazarCaixa', 'bazarDoacoes', 'bazarEdicoes', 'bazarEtiquetas']) assert.match(html, new RegExp(`data-painel="${id}"`));
   const grupos = menu.gruposPermitidos(['bazar']);
   assert.deepEqual(grupos.map((g) => g.nome), ['Bazar']);
-  assert.deepEqual(grupos[0].itens.map((i) => i.id), ['bazarPdv', 'bazar', 'bazarEquipe', 'bazarDoacoes', 'bazarEdicoes', 'bazarEtiquetas']);
+  assert.deepEqual(grupos[0].itens.map((i) => i.id), ['bazarPdv', 'bazarResumo', 'bazar', 'bazarEquipe', 'bazarDoacoes', 'bazarEdicoes', 'bazarEtiquetas']);
   assert.equal(grupos[0].itens[0].href, '/bazar/pdv');
   // O caixa só aparece para quem abre e fecha caixa.
   assert.ok(menu.gruposPermitidos(['bazar', 'bazarCaixa'])[0].itens.some((i) => i.id === 'bazarCaixa'));
@@ -34,7 +34,7 @@ test('bazar.js carrega depois de painel.js (usa carregar) e registra as abas', (
   for (const aba of ['bazar', 'bazarCaixa', 'bazarDoacoes', 'bazarEdicoes', 'bazarEtiquetas']) assert.ok(js.includes(`carregar.${aba} = carregarBazar`), aba);
   for (const rota of ['/api/bazar/itens', '/baixa', '/ajuste', '/entrada', '/api/bazar/doacoes', '/api/bazar/edicoes',
     '/api/bazar/etiquetas.pdf', '/api/bazar/etiquetas/impressas', '/api/bazar/caixas', '/movimentos', '/fechar', '/cancelar',
-    '/api/bazar/relatorio?edicao=', '/api/bazar/relatorio.pdf', '/api/bazar/relatorio.csv', '/promocoes']) {
+    '/api/bazar/relatorio?edicao=', '/api/bazar/resumo', '/api/bazar/relatorio.pdf', '/api/bazar/relatorio.csv', '/promocoes']) {
     assert.ok(js.includes(rota), rota);
   }
 });

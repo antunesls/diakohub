@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:path/path.dart' as p;
 
 import 'auth.dart';
+import 'mensagem_acesso.dart' show whatsappDoMembro;
 import 'permissoes.dart';
 import 'store.dart';
 
@@ -181,8 +182,25 @@ class Patrimonio {
         'responsavelNome': e['responsavelNome'],
       });
     }
+    final ativos = bens.where((b) => b['estado'] != 'baixado');
+    String? texto(Object? v) => v is String && v.trim().isNotEmpty ? v.trim() : null;
+    int ordem(String a, String b) => a.toLowerCase().compareTo(b.toLowerCase());
     return _copia({
       'bens': bens,
+      // Sugestões para os formulários: evita "Sala de som" e "sala do som".
+      'locais': {
+        for (final b in ativos) ...[
+          if (texto(b['localHabitual']) case final String l) l,
+          if (b['estado'] != 'emprestado')
+            if (texto(b['localAtual']) case final String l) l,
+        ],
+      }.toList()
+        ..sort(ordem),
+      'categorias': {
+        for (final b in ativos)
+          if (texto(b['categoria']) case final String c) c
+      }.toList()
+        ..sort(ordem),
       'recebidos': recebidos,
       'emprestimos': _emprestimos(bens),
       'conferencias': store
@@ -491,6 +509,10 @@ class Patrimonio {
             : store.buscar('membros', grupo['destinoId'] as String)?['nome'] ?? 'Membro indisponível');
       final itens = grupo['itens'] as List;
       final aberto = itens.any((i) => i['devolvidoEm'] == null);
+      if (aberto) {
+        grupo['previsaoDevolucao'] =
+            itens.firstWhere((i) => i['devolvidoEm'] == null)['previsaoDevolucao'];
+      }
       grupo['estado'] = aberto ? 'aberto' : 'devolvido';
       grupo['atrasado'] = aberto &&
           (grupo['previsaoDevolucao'] as String).compareTo(_hoje()) < 0;
@@ -740,6 +762,129 @@ class Patrimonio {
         await store.salvar(colConferencias, novo);
         return _copia(novo);
       });
+
+  List<Map<String, dynamic>> _bensDoEmprestimo(String id) => store
+      .listar(colBens)
+      .where((b) => (b['emprestimos'] as List).any((e) => e['id'] == id))
+      .toList();
+
+  /// Nova data de devolução para os itens que ainda não voltaram.
+  Future<Map<String, dynamic>> prorrogar(
+          Conta conta, String id, Map<String, dynamic> corpo) =>
+      _serializar(() async {
+        final todos = _bensDoEmprestimo(id);
+        if (todos.isEmpty) throw ArgumentError('Empréstimo não encontrado.');
+        _autorizar(conta, todos.first['ministerioId'] as String, gerir: true);
+        final prazo = _data(corpo['previsaoDevolucao'], obrigatorio: true)!;
+        if (prazo.compareTo(_hoje()) < 0) {
+          throw const FormatException('A nova data não pode estar no passado.');
+        }
+        final observacao = _texto(corpo['observacao'], 'Observação', max: 2000);
+        final abertos = [for (final b in todos) if (_emprestimoAtual(b)?['id'] == id) b];
+        if (abertos.isEmpty) {
+          throw const FormatException('Todos os equipamentos deste empréstimo já foram devolvidos.');
+        }
+        final anterior = _emprestimoAtual(abertos.first)!['previsaoDevolucao'];
+        final alterados = [
+          for (final b in abertos)
+            _alterado(b, conta, 'prorrogacao', {
+              'emprestimos': [
+                for (final e in (b['emprestimos'] as List).cast<Map<String, dynamic>>())
+                  if (e['id'] == id && e['devolvidoEm'] == null) {...e, 'previsaoDevolucao': prazo} else e,
+              ],
+            }, detalhes: {
+              'emprestimoId': id,
+              'previsaoAnterior': anterior,
+              'previsaoDevolucao': prazo,
+              'observacao': observacao,
+            }),
+        ];
+        await store.salvarVarios(colBens, alterados);
+        final atualizados = [
+          for (final b in todos) alterados.where((a) => a['id'] == b['id']).firstOrNull ?? b
+        ];
+        return _copia(_emprestimos(atualizados).firstWhere((e) => e['id'] == id));
+      });
+
+  /// Texto para lembrar quem retirou: sem links, com o WhatsApp do responsável quando há.
+  Map<String, dynamic> lembrete(Conta conta, String id) {
+    final todos = _bensDoEmprestimo(id);
+    if (todos.isEmpty) throw ArgumentError('Empréstimo não encontrado.');
+    _autorizar(conta, todos.first['ministerioId'] as String, gerir: true);
+    final e = _emprestimos(todos).firstWhere((x) => x['id'] == id);
+    final fora = [
+      for (final i in (e['itens'] as List).cast<Map<String, dynamic>>())
+        if (i['devolvidoEm'] == null) '${i['nome']} (${i['codigo']})'
+    ];
+    if (fora.isEmpty) throw const FormatException('Este empréstimo já foi devolvido.');
+    final responsavel = store.buscar('membros', e['responsavelId'] as String);
+    final nome = '${e['responsavelNome'] ?? responsavel?['nome'] ?? ''}'.trim().split(' ').first;
+    final data = e['previsaoDevolucao'] as String;
+    final quando = '${data.substring(8, 10)}/${data.substring(5, 7)}';
+    final atrasado = data.compareTo(_hoje()) < 0;
+    final texto = [
+      'Olá${nome.isEmpty ? '' : ', $nome'}! Aqui é ${conta.nome}, do patrimônio da igreja.',
+      '${fora.length == 1 ? 'O equipamento' : 'Os equipamentos'} ${fora.join(', ')}'
+          '${e['destinoTipo'] == 'ministerio' ? ', emprestado${fora.length == 1 ? '' : 's'} ao ${e['destinoNome']},' : ''}'
+          ' ${atrasado ? 'tinha${fora.length == 1 ? '' : 'm'} devolução prevista para $quando' : '${fora.length == 1 ? 'deve' : 'devem'} voltar até $quando'}.',
+      'Pode me avisar quando for devolver? Obrigado!',
+    ].join('\n');
+    return {'texto': texto, 'telefone': whatsappDoMembro(responsavel), 'responsavelNome': e['responsavelNome']};
+  }
+
+  /// Cadastro inicial em lote (planilha): tudo validado antes de gravar, códigos em sequência.
+  Future<List<Map<String, dynamic>>> criarVarios(
+          Conta conta, Map<String, dynamic> corpo) =>
+      _serializar(() async {
+        final dono = _ministerio(corpo['ministerioId']);
+        _autorizar(conta, dono, gerir: true);
+        final lista = corpo['itens'];
+        if (lista is! List || lista.isEmpty || lista.length > 300) {
+          throw const FormatException('Envie de 1 a 300 equipamentos por vez.');
+        }
+        final campos = <Map<String, dynamic>>[];
+        for (var i = 0; i < lista.length; i++) {
+          final item = lista[i];
+          if (item is! Map<String, dynamic>) throw FormatException('Linha ${i + 1}: formato inválido.');
+          try {
+            campos.add(_camposBem({...item, 'origem': item['origem'] ?? 'compra', 'responsavelId': null}, criando: true));
+          } on FormatException catch (e) {
+            throw FormatException('Linha ${i + 1}: ${e.message}');
+          }
+        }
+        var numero = 0;
+        for (final b in store.listar(colBens)) {
+          final codigo = b['codigo'];
+          if (codigo is String && RegExp(r'^PAT-\d+$').hasMatch(codigo)) {
+            final n = int.parse(codigo.substring(4));
+            if (n > numero) numero = n;
+          }
+        }
+        final novos = [
+          for (final c in campos)
+            <String, dynamic>{
+              ...c,
+              'id': novoId(),
+              'ministerioId': dono,
+              'codigo': 'PAT-${(++numero).toString().padLeft(4, '0')}',
+              'estado': c['localAtual'] == c['localHabitual'] ? 'disponivel' : 'emUso',
+              'criadoEm': _instante(),
+              'atualizadoEm': _instante(),
+              'emprestimos': <dynamic>[],
+              'historico': [_evento(conta, 'criacao', {...c, 'importacao': true})],
+            },
+        ];
+        await store.salvarVarios(colBens, novos);
+        return [for (final b in novos) _copia(b)];
+      });
+
+  /// Conferência para leitura (PDF): quem consulta o ministério também pode ver.
+  Map<String, dynamic> obterConferencia(Conta conta, String id) {
+    final c = store.buscar(colConferencias, id);
+    if (c == null) throw ArgumentError('Conferência não encontrada.');
+    _autorizar(conta, c['ministerioId'] as String);
+    return {..._copia(c), 'ministerioNome': _nomeMinisterio(c['ministerioId'] as String)};
+  }
 
   List<Map<String, dynamic>> listarAcessos(Conta conta) {
     _global(conta);

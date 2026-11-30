@@ -353,6 +353,7 @@ class Servidor {
       ..get('/api/eu', _eu)
       ..mount('/api/patrimonio', _apiPatrimonio.handler)
       ..get('/ajuda/patrimonio', (Request _) => _pagina('ajuda-patrimonio.html'))
+      ..get('/patrimonio/celular', (Request _) => _pagina('patrimonio-celular.html'))
       ..post('/api/eu/senha', _minhaSenha)
       ..get('/api/admin/usuarios', _listarUsuarios)
       ..post('/api/admin/usuarios', _criarUsuario)
@@ -488,6 +489,9 @@ class Servidor {
       ..put('/api/casa/rotinas/<id>', _editarRotinaCasa)
       // Bazar: ler pede "bazar"; qualquer alteração pede "bazarGerenciar" (ver permissaoDaRota).
       ..get('/api/bazar', (Request _) => _json(bazar.listar()))
+      ..get('/api/bazar/resumo', (Request req) => _json(bazar.resumo(
+          comValores: (Auth.contaDa(req)?.pode(Permissao.bazarCaixa) ?? false) ||
+              (Auth.contaDa(req)?.pode(Permissao.bazarRelatorios) ?? false))))
       ..get('/api/bazar/pdv', (Request req) => _json(bazar.pdv(caixaId: req.url.queryParameters['caixa'])))
       ..get('/api/bazar/pix', _pixBazar)
       ..get('/api/bazar/pessoas', _pessoasBazar)
@@ -1001,7 +1005,11 @@ class Servidor {
       'perfil': c.perfil.id,
       'perfilNome': c.perfil.nome,
       'perfis': c.perfis,
-      'permissoes': {for (final p in c.perfil.permissoes) p.name, if (temPatrimonio) 'patrimonio'}.toList(),
+      'permissoes': {
+        for (final p in c.perfil.permissoes) p.name,
+        if (temPatrimonio) 'patrimonio',
+        if (temPatrimonio && patrimonio.global(c)) 'patrimonioGeral',
+      }.toList(),
       'trocarSenha': c.trocarSenha,
       'senhaMinima': senhaMinima,
       'entrada': temPatrimonio ? '/painel' : c.perfil.entrada,

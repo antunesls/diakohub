@@ -64,6 +64,7 @@ class PatrimonioApi {
     ..get('/relatorio.pdf', (Request r) => _executar(r, (c) async => _arquivo(
       await gerarRelatorioPatrimonio(_bensRelatorio(c, r), igreja: igreja()), 'application/pdf', 'patrimonio.pdf')))
     ..get('/bens/<id>', (Request r, String id) => _executar(r, (c) => patrimonio.obter(c, id)))
+    ..post('/bens/lote', (Request r) => _executar(r, (c) async => patrimonio.criarVarios(c, await _corpo(r)), status: 201))
     ..post('/bens', (Request r) => _executar(r, (c) async => patrimonio.criarBem(c, await _corpo(r)), status: 201))
     ..put('/bens/<id>', (Request r, String id) => _executar(r, (c) async => patrimonio.editarBem(c, id, await _corpo(r))))
     ..post('/bens/<id>/movimentar', (Request r, String id) => _executar(r, (c) async => patrimonio.movimentar(c, id, await _corpo(r))))
@@ -73,7 +74,7 @@ class PatrimonioApi {
     ..get('/bens/<id>/foto', (Request r, String id) => _executar(r, (c) async {
       final bem = patrimonio.obter(c, id);
       final f = fotos.arquivo(bem['foto'] as String? ?? '');
-      if (f == null || !await f.exists()) return _erro(404, 'Foto não encontrada.');
+      if (f == null || !await f.exists()) return _erro(410, 'Foto não encontrada.');
       return Response.ok(f.openRead(), headers: {'content-type': 'image/jpeg', 'cache-control': 'private, no-store'});
     }))
     ..post('/bens/<id>/foto', (Request r, String id) => _executar(r, (c) async {
@@ -103,6 +104,10 @@ class PatrimonioApi {
       return salvo;
     })))
     ..post('/emprestimos', (Request r) => _executar(r, (c) async => patrimonio.emprestar(c, await _corpo(r)), status: 201))
+    ..post('/emprestimos/<id>/prorrogar', (Request r, String id) => _executar(r, (c) async => patrimonio.prorrogar(c, id, await _corpo(r))))
+    ..get('/emprestimos/<id>/lembrete', (Request r, String id) => _executar(r, (c) => patrimonio.lembrete(c, id)))
+    ..get('/conferencias/<id>/relatorio.pdf', (Request r, String id) => _executar(r, (c) async => _arquivo(
+      await gerarConferenciaPatrimonio(patrimonio.obterConferencia(c, id), igreja: igreja()), 'application/pdf', 'conferencia.pdf')))
     ..post('/emprestimos/<id>/devolver', (Request r, String id) => _executar(r, (c) async => patrimonio.devolver(c, id, await _corpo(r))))
     ..post('/conferencias', (Request r) => _executar(r, (c) async => patrimonio.criarConferencia(c, await _corpo(r)), status: 201))
     ..post('/conferencias/<id>/itens', (Request r, String id) => _executar(r, (c) async => patrimonio.conferir(c, id, await _corpo(r))))
@@ -128,7 +133,7 @@ class PatrimonioApi {
         body: jsonEncode(resultado ?? {'ok': true}), headers: {'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store'});
     } on AcessoPatrimonioNegado { return _erro(403, 'Você não tem acesso a esta ação ou ao patrimônio deste ministério.');
     } on FormatException catch (e) { return _erro(400, e.message);
-    } on ArgumentError { return _erro(404, 'Registro de patrimônio não encontrado.'); }
+    } on ArgumentError { return _erro(410, 'Registro de patrimônio não encontrado.'); }
   }
 
   static Response _erro(int status, String mensagem) => Response(status, body: jsonEncode({'erro': mensagem}),

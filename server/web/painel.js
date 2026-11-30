@@ -176,6 +176,7 @@ async function carregarInicio() {
     se('membros', '/api/solicitacoes-membros', [])]);
   atualizarBadgeCadastros(cadastros);
   if (pode('gestaoCasa')) api('GET', '/api/casa').then(atualizarResumoCasa).catch(() => {});
+  if (pode('patrimonio') && typeof resumoPatrimonioInicio === 'function') api('GET', '/api/patrimonio').then(resumoPatrimonioInicio).catch(() => {});
   motivos = listaMotivos;
   mensagensRecebidas = listaMensagens;
   atualizarBadge();

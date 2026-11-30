@@ -1,0 +1,117 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#1f5f5b">
+<title>Patrimônio · Celular — DiakoHub</title>
+<link rel="stylesheet" href="/estilo.css?v=5">
+<link rel="stylesheet" href="/patrimonio-celular.css?v=1">
+</head>
+<body class="publico pc">
+<main>
+  <section id="entrar" hidden>
+    <header><img src="/logo.png" alt=""></header>
+    <p class="sobretitulo">Patrimônio</p>
+    <h1>Entrar</h1>
+    <p class="intro">Use o mesmo usuário e senha do painel.</p>
+    <form id="form-entrar" class="cartao" novalidate>
+      <div class="campo"><label for="usuario">Usuário</label><input type="text" id="usuario" autocomplete="username" autocapitalize="none"></div>
+      <div class="campo"><label for="senha">Senha</label><input type="password" id="senha" autocomplete="current-password"></div>
+      <p id="erro-entrar" class="erro" role="alert" hidden></p>
+      <button type="submit" class="botao">Entrar</button>
+    </form>
+  </section>
+
+  <section id="app" hidden>
+    <div class="pc-topo">
+      <div><strong id="pc-titulo">Patrimônio</strong><span id="pc-quem"></span></div>
+      <div class="pc-topo-acoes"><a class="pc-link" href="/painel?aba=patrimonio">Painel</a><button type="button" class="pc-link" id="sair">Sair</button></div>
+    </div>
+    <div class="pc-modos" role="tablist" aria-label="O que fazer">
+      <button type="button" role="tab" data-modo="conferir" aria-selected="true">Conferir</button>
+      <button type="button" role="tab" data-modo="retirar" aria-selected="false">Retirar</button>
+      <button type="button" role="tab" data-modo="devolver" aria-selected="false">Devolver</button>
+    </div>
+
+    <p id="pc-aviso" class="pc-aviso" role="status" hidden></p>
+
+    <form id="pc-ler-form" class="pc-busca" autocomplete="off">
+      <input id="pc-codigo" type="search" enterkeyhint="go" inputmode="search" placeholder="Código da etiqueta (PAT-0042 ou 42)" aria-label="Código da etiqueta">
+      <button type="button" id="pc-camera-abrir" aria-label="Ler etiquetas com a câmera" hidden>
+        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 8V5a1 1 0 0 1 1-1h3M16 4h3a1 1 0 0 1 1 1v3M20 16v3a1 1 0 0 1-1 1h-3M8 20H5a1 1 0 0 1-1-1v-3M7 12h10"/></svg>
+      </button>
+    </form>
+    <p id="pc-retorno" class="pc-retorno" role="status" aria-live="polite" hidden></p>
+
+    <!-- Conferir -->
+    <div id="pc-conferir" class="pc-modo">
+      <div class="pc-linha-sel">
+        <label for="pc-conf-sel">Conferência</label>
+        <select id="pc-conf-sel"></select>
+      </div>
+      <details id="pc-conf-nova" class="pc-nova">
+        <summary>Abrir uma conferência</summary>
+        <div class="pc-form">
+          <label>Área<select id="pc-conf-area"></select></label>
+          <label>Local<input id="pc-conf-local" list="pc-locais" placeholder="Vazio = todos os locais"></label>
+          <button type="button" class="botao" id="pc-conf-criar">Abrir conferência</button>
+        </div>
+      </details>
+      <div id="pc-conf-progresso" class="pc-progresso"></div>
+      <div id="pc-conf-lista" class="pc-lista"></div>
+      <div class="pc-rodape" id="pc-conf-rodape" hidden>
+        <button type="button" class="botao secundario" id="pc-conf-pdf">PDF</button>
+        <button type="button" class="botao" id="pc-conf-concluir">Concluir conferência</button>
+      </div>
+    </div>
+
+    <!-- Retirar -->
+    <div id="pc-retirar" class="pc-modo" hidden>
+      <p class="dica">Leia as etiquetas do que vai sair. Todos precisam ser da mesma área.</p>
+      <div id="pc-ret-lista" class="pc-lista"></div>
+      <div class="pc-form" id="pc-ret-form" hidden>
+        <div class="pc-dois" role="group" aria-label="Para quem">
+          <label><input type="radio" name="pc-ret-tipo" value="membro" checked> Membro</label>
+          <label><input type="radio" name="pc-ret-tipo" value="ministerio"> Ministério</label>
+        </div>
+        <label>Para<input id="pc-ret-destino" list="pc-pessoas" autocomplete="off"></label>
+        <label>Quem retira<input id="pc-ret-responsavel" list="pc-pessoas" autocomplete="off"></label>
+        <label>Devolve até<input id="pc-ret-data" type="date"></label>
+        <label>Observação<input id="pc-ret-obs" maxlength="300"></label>
+      </div>
+      <div class="pc-rodape" id="pc-ret-rodape" hidden>
+        <button type="button" class="botao secundario" id="pc-ret-limpar">Limpar</button>
+        <button type="button" class="botao" id="pc-ret-confirmar">Registrar retirada</button>
+      </div>
+    </div>
+
+    <!-- Devolver -->
+    <div id="pc-devolver" class="pc-modo" hidden>
+      <p class="dica">Leia as etiquetas do que voltou. Cada um volta para o empréstimo de onde saiu.</p>
+      <div id="pc-dev-lista" class="pc-lista"></div>
+      <div class="pc-form" id="pc-dev-form" hidden>
+        <label>Como voltou<select id="pc-dev-conservacao"><option value="bom">Bom</option><option value="regular">Regular</option><option value="reparo">Precisa de reparo</option></select></label>
+        <label>Avarias / observação<input id="pc-dev-obs" maxlength="300"></label>
+      </div>
+      <div class="pc-rodape" id="pc-dev-rodape" hidden>
+        <button type="button" class="botao secundario" id="pc-dev-limpar">Limpar</button>
+        <button type="button" class="botao" id="pc-dev-confirmar">Registrar devolução</button>
+      </div>
+    </div>
+    <datalist id="pc-pessoas"></datalist><datalist id="pc-locais"></datalist>
+  </section>
+</main>
+
+<div id="pc-camera" class="pc-camera" hidden>
+  <video id="pc-video" playsinline muted></video>
+  <div class="pc-mira" aria-hidden="true"></div>
+  <p id="pc-camera-msg">Aponte para a etiqueta. A câmera continua aberta.</p>
+  <button type="button" class="botao" id="pc-camera-fechar">Pronto</button>
+</div>
+
+<script src="/primeiro-acesso.js?v=1"></script>
+<script src="/patrimonio-celular.js?v=1"></script>
+</body>
+</html>

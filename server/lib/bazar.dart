@@ -47,16 +47,43 @@ class Bazar {
 
   String _agoraIso() => _agora().toIso8601String();
 
-  Map<String, dynamic> listar() => {
+  Map<String, dynamic> listar() {
+    final vendidoPorDoacao = _vendidoDaDoacao();
+    return {
         'edicoes': [...store.listar(colEdicoes)]..sort((a, b) => (b['inicio'] as String).compareTo(a['inicio'] as String)),
         'itens': [...store.listar(colItens)]..sort((a, b) => (b['numero'] as int).compareTo(a['numero'] as int)),
-        'doacoes': [...store.listar(colDoacoes)]..sort((a, b) => (b['data'] as String).compareTo(a['data'] as String)),
+        'doacoes': [
+          for (final d in [...store.listar(colDoacoes)]..sort((a, b) => (b['data'] as String).compareTo(a['data'] as String)))
+            {...d, ...vendidoPorDoacao[d['id']] ?? const {'pecasVendidas': 0, 'vendidoCentavos': 0}},
+        ],
         'motivosBaixa': motivosBaixa,
         'caixas': [
           for (final c in [...store.listar(colCaixas)]..sort((a, b) => (b['abertoEm'] as String).compareTo(a['abertoEm'] as String)))
             {...c, 'resumo': resumoCaixa(c)},
         ],
       };
+  }
+
+  /// Quanto já se vendeu das peças de cada doação (vendas não canceladas, preço pago).
+  Map<String, Map<String, int>> _vendidoDaDoacao() {
+    final doacaoDoItem = {
+      for (final i in store.listar(colItens))
+        if (i['doacaoId'] is String) i['id'] as String: i['doacaoId'] as String,
+    };
+    final r = <String, Map<String, int>>{};
+    for (final v in store.listar(colVendas)) {
+      if (v['cancelada'] == true) continue;
+      for (final l in (v['itens'] as List).cast<Map<String, dynamic>>()) {
+        final d = doacaoDoItem[l['itemId']];
+        if (d == null) continue;
+        final qtd = l['quantidade'] as int;
+        final g = r.putIfAbsent(d, () => {'pecasVendidas': 0, 'vendidoCentavos': 0});
+        g['pecasVendidas'] = g['pecasVendidas']! + qtd;
+        g['vendidoCentavos'] = g['vendidoCentavos']! + ((l['precoFinalCentavos'] ?? l['precoCentavos']) as int) * qtd;
+      }
+    }
+    return r;
+  }
 
   Map<String, dynamic> item(String id) => store.buscar(colItens, id) ?? (throw const NaoEncontrado('Item não encontrado.'));
 
@@ -739,6 +766,127 @@ class Bazar {
               'ticketMedioCentavos': vs.isEmpty ? 0 : (t / vs.length).round()};
           }(),
       ],
+    };
+  }
+
+  /// Painel de entrada do Bazar: a edição atual (aberta ou a próxima), o dia de hoje,
+  /// o que precisa de atenção e a equipe de hoje. Os valores em dinheiro só vão para
+  /// quem cuida do caixa ou vê relatórios ([comValores]).
+  Map<String, dynamic> resumo({required bool comValores}) {
+    final e = edicaoAtual();
+    final agora = _agoraLocal();
+    final hoje = agora.substring(0, 10);
+    final itens = store.listar(colItens);
+    final disponiveis = [for (final i in itens) if ((i['quantidade'] as int) > 0) i];
+    final atencao = <Map<String, String>>[];
+    void avisar(String tipo, String texto, String nivel) => atencao.add({'tipo': tipo, 'texto': texto, 'nivel': nivel});
+
+    // Estoque: produtos com quantidade acabando ou esgotados (bolo, livro).
+    final produtos = [for (final i in itens) if (i['tipo'] == 'quantidade' && i['situacao'] != 'baixado') i]
+      ..sort((a, b) => (a['quantidade'] as int).compareTo(b['quantidade'] as int));
+    for (final i in produtos) {
+      final q = i['quantidade'] as int;
+      if (q > 3) continue;
+      avisar('estoque', q == 0 ? '${i['nome']} esgotou' : '${i['nome']} está acabando ($q ${q == 1 ? 'restante' : 'restantes'})',
+          q == 0 ? 'alerta' : 'aviso');
+    }
+    final semEtiqueta = disponiveis.where((i) => i['etiquetaImpressa'] != true).length;
+    if (semEtiqueta > 0) {
+      avisar('etiquetas', '$semEtiqueta ${semEtiqueta == 1 ? 'peça ainda sem etiqueta' : 'peças ainda sem etiqueta'}', 'primaria');
+    }
+    final semAgradecer =
+        store.listar(colDoacoes).where((d) => d['agradecido'] != true && '${d['telefone'] ?? ''}'.isNotEmpty).length;
+    if (semAgradecer > 0) {
+      avisar('doacoes', '$semAgradecer ${semAgradecer == 1 ? 'doação espera' : 'doações esperam'} o agradecimento', 'primaria');
+    }
+
+    Map<String, dynamic>? vendasHojeResumo;
+    final equipeHoje = <Map<String, dynamic>>[];
+    var doacoesEdicao = (quantidade: 0, itens: 0);
+    if (e != null) {
+      final turnos = (e['turnos'] as List? ?? const []).cast<Map<String, dynamic>>();
+      final abertos = [for (final c in store.listar(colCaixas)) if (c['estado'] == 'aberto' && c['edicaoId'] == e['id']) c];
+      if (e['estado'] == 'aberta' && abertos.isEmpty) {
+        avisar('caixa', 'Nenhum caixa aberto: o PDV só registra vendas depois de abrir um', 'alerta');
+      }
+      // Turnos de hoje e de amanhã sem ninguém escalado.
+      final amanha = _iso(_agora().add(const Duration(days: 1)));
+      for (final t in turnos) {
+        final dia = t['dia'] as String;
+        if ((dia == hoje || dia == amanha) && (t['pessoas'] as List).isEmpty) {
+          avisar('equipe', '${dia == hoje ? 'Hoje' : 'Amanhã'}, ${t['inicio']}–${t['fim']}: ninguém em ${t['funcao']}', 'alerta');
+        }
+      }
+      for (final p in (e['promocoes'] as List? ?? const []).cast<Map<String, dynamic>>()) {
+        final ini = p['inicio'] as String;
+        if (ini.compareTo(agora) <= 0) continue;
+        final quando = ini.substring(0, 10) == hoje ? 'hoje' : 'em ${ini.substring(8, 10)}/${ini.substring(5, 7)}';
+        avisar('promocao', '"${p['nome']}" começa $quando às ${ini.substring(11, 16)}', '');
+      }
+
+      final vendasHoje = [
+        for (final v in store.listar(colVendas))
+          if (v['edicaoId'] == e['id'] && v['cancelada'] != true && (v['em'] as String).startsWith(hoje)) v,
+      ];
+      for (final t in turnos) {
+        if (t['dia'] != hoje) continue;
+        final de = '${hoje}T${t['inicio']}', ate = '${hoje}T${t['fim']}';
+        equipeHoje.add({
+          for (final k in ['inicio', 'fim', 'funcao', 'pessoas']) k: t[k],
+          'agora': de.compareTo(agora) <= 0 && agora.compareTo(ate) < 0,
+          'vendas': vendasHoje.where((v) {
+            final em = (v['em'] as String).substring(0, 16);
+            return em.compareTo(de) >= 0 && em.compareTo(ate) < 0;
+          }).length,
+        });
+      }
+      if (comValores) {
+        final horas = <int, Map<String, dynamic>>{};
+        var total = 0, pecas = 0;
+        for (final v in vendasHoje) {
+          final t = v['totalCentavos'] as int;
+          final hora = int.parse((v['em'] as String).substring(11, 13));
+          total += t;
+          pecas += (v['itens'] as List).fold<int>(0, (s, l) => s + (l['quantidade'] as int));
+          final h = horas.putIfAbsent(hora, () => {'hora': hora, 'quantidade': 0, 'totalCentavos': 0});
+          h['quantidade'] = (h['quantidade'] as int) + 1;
+          h['totalCentavos'] = (h['totalCentavos'] as int) + t;
+        }
+        vendasHojeResumo = {
+          'totalCentavos': total,
+          'vendas': vendasHoje.length,
+          'pecas': pecas,
+          'ticketMedioCentavos': vendasHoje.isEmpty ? 0 : (total / vendasHoje.length).round(),
+          'porHora': horas.values.toList()..sort((a, b) => (a['hora'] as int).compareTo(b['hora'] as int)),
+          'caixasAbertos': [
+            for (final c in abertos)
+              {'nome': c['nome'], 'abertoPor': c['abertoPor'], 'abertoEm': c['abertoEm'], 'totalCentavos': resumoCaixa(c)['totalCentavos']},
+          ],
+        };
+      }
+      final periodo = _periodo(e);
+      final doacoes = {
+        for (final d in store.listar(colDoacoes))
+          if ((periodo.doacoesDe == null || (d['data'] as String).compareTo(periodo.doacoesDe!) > 0) &&
+              (d['data'] as String).compareTo(periodo.doacoesAte) <= 0)
+            d['id'],
+      };
+      doacoesEdicao = (quantidade: doacoes.length, itens: itens.where((i) => doacoes.contains(i['doacaoId'])).length);
+    }
+    const ordem = {'alerta': 0, 'aviso': 1, 'primaria': 2, '': 3};
+    atencao.sort((a, b) => ordem[a['nivel']]!.compareTo(ordem[b['nivel']]!));
+    return {
+      'edicao': e == null ? null : {for (final k in ['id', 'nome', 'inicio', 'fim', 'horario', 'local', 'estado']) k: e[k] ?? ''},
+      'hoje': hoje,
+      'vendasHoje': vendasHojeResumo,
+      'estoque': {
+        'pecas': disponiveis.fold<int>(0, (s, i) => s + (i['quantidade'] as int)),
+        'itens': disponiveis.length,
+        'categorias': disponiveis.map((i) => i['categoria']).toSet().length,
+      },
+      'doacoes': {'quantidade': doacoesEdicao.quantidade, 'itens': doacoesEdicao.itens},
+      'atencao': atencao.take(12).toList(),
+      'equipeHoje': equipeHoje,
     };
   }
 

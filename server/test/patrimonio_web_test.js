@@ -23,6 +23,73 @@ test('interface usa seção e recursos próprios, sem substituir a identidade do
   assert.doesNotMatch(css, /@import|:root\s*\{|body\s*\{/);
 });
 
+test('Patrimônio tem páginas próprias no menu, com acessos só para a gestão geral', () => {
+  const html = ler('painel.html');
+  for (const id of ['patrimonio', 'patrimonioEmprestimos', 'patrimonioConferencias', 'patrimonioAcessos']) assert.match(html, new RegExp(`data-painel="${id}"`));
+  const grupo = gruposPermitidos(['patrimonio']).find((g) => g.nome === 'Patrimônio');
+  assert.deepEqual(grupo.itens.map((i) => i.id), ['patrimonioCelular', 'patrimonio', 'patrimonioEmprestimos', 'patrimonioConferencias']);
+  assert.equal(grupo.itens[0].href, '/patrimonio/celular');
+  assert.ok(gruposPermitidos(['patrimonio', 'patrimonioGeral']).find((g) => g.nome === 'Patrimônio').itens.some((i) => i.id === 'patrimonioAcessos'));
+  assert.doesNotMatch(ler('patrimonio.js'), /\bconfirm\(/, 'confirmações ficam dentro do painel');
+});
+
+test('planilha: cabeçalho em português, ponto e vírgula, aspas, valor e data brasileiros', () => {
+  const rodar = logica();
+  const texto = '﻿Equipamento;Categoria;Local habitual;Valor de aquisição;Data de aquisição;Origem\n' +
+    '"Mesa ""X32""";Som;Sala de som;18.900,00;10/03/2022;Doação\nCabo P10;;Armário;;;\n;;;;;\nRuim;Som;Sala;abc;;';
+  const r = rodar(`ptLerPlanilha(${JSON.stringify(texto)})`);
+  assert.equal(r.itens.length, 2);
+  assert.equal(r.itens[0].nome, 'Mesa "X32"');
+  assert.equal(r.itens[0].valorCentavos, 1890000);
+  assert.equal(r.itens[0].dataAquisicao, '2022-03-10');
+  assert.equal(r.itens[0].origem, 'doacao');
+  assert.equal(r.itens[1].categoria, 'Sem categoria');
+  assert.equal(r.erros.length, 1);
+  assert.match(r.erros[0], /^Linha 5:/);
+  assert.equal(rodar(`ptLerPlanilha(${JSON.stringify('nome,categoria\nPedestal,Som')}).itens[0].categoria`), 'Som');
+  assert.throws(() => rodar(`ptLerPlanilha(${JSON.stringify('Categoria;Local\nSom;Sala')})`), /Equipamento/);
+});
+
+test('atenção: atraso, prazo perto, manutenção longa e conferência aberta, do mais grave ao mais leve', () => {
+  const rodar = logica();
+  const dados = {
+    emprestimos: [
+      { estado: 'aberto', destinoNome: 'Jovens', previsaoDevolucao: '2026-11-27', itens: [{ nome: 'Caixa JBL' }] },
+      { estado: 'aberto', destinoNome: 'Ana', previsaoDevolucao: '2026-12-01', itens: [{ nome: 'Microfone' }, { nome: 'Pedestal', devolvidoEm: 'x' }] },
+      { estado: 'aberto', destinoNome: 'Rute', previsaoDevolucao: '2026-12-20', itens: [{ nome: 'Mesa' }] },
+      { estado: 'devolvido', destinoNome: 'X', previsaoDevolucao: '2026-01-01', itens: [] }],
+    bens: [{ id: 'p', nome: 'Projetor', estado: 'manutencao', manutencao: { iniciadaEm: '2026-11-10T10:00:00' } }],
+    conferencias: [{ estado: 'aberta', local: 'Sala de som', ministerioId: 'louvor', itens: [{ resultado: 'presente' }, {}] }],
+  };
+  const avisos = rodar(`ptAtencao(${JSON.stringify(dados)}, '2026-11-30')`);
+  assert.deepEqual([...avisos.map((a) => a.tipo)], ['Atrasado', 'Vence logo', 'Manutenção', 'Conferência']);
+  assert.match(avisos[0].texto, /Caixa JBL com Jovens: 3 dias de atraso/);
+  assert.match(avisos[1].texto, /^Microfone com Ana: volta amanhã/);
+  assert.match(avisos[2].texto, /20 dias/);
+  assert.match(avisos[3].texto, /1 de 2/);
+});
+
+test('celular: etiqueta lida pelo QR, código completo ou só o número; empréstimo do bem', () => {
+  const js = ler('patrimonio-celular.js');
+  const ctx = vm.createContext({ console, URL, localStorage: { getItem: () => null } });
+  vm.runInContext(js.slice(0, js.indexOf('\nconst pcGestao')).replace("const $ = (id) => document.getElementById(id);", ''), ctx);
+  ctx.bens = [{ id: 'a1', codigo: 'PAT-0042' }, { id: 'b2', codigo: 'PAT-0007' }];
+  const achar = (v) => vm.runInContext(`pcResolver(${JSON.stringify(v)}, bens)?.id ?? null`, ctx);
+  assert.equal(achar('https://igreja.org/painel?aba=patrimonio&bem=b2'), 'b2');
+  assert.equal(achar('pat-0042'), 'a1');
+  assert.equal(achar(' PAT 42 '), 'a1');
+  assert.equal(achar('42'), 'a1');
+  assert.equal(achar('7'), 'b2');
+  assert.equal(achar('BZ-0042'), null, 'etiqueta do Bazar não vira equipamento');
+  assert.equal(achar('https://igreja.org/painel?bem=outro'), null);
+  ctx.emprestimos = [{ id: 'e1', estado: 'aberto', itens: [{ bemId: 'a1', devolvidoEm: '2026-11-01' }] },
+    { id: 'e2', estado: 'aberto', itens: [{ bemId: 'a1' }, { bemId: 'b2' }] }];
+  assert.equal(vm.runInContext("pcEmprestimoDo({ id: 'a1' }, emprestimos).id", ctx), 'e2');
+  const html = ler('patrimonio-celular.html');
+  assert.match(html, /patrimonio-celular\.js\?v=\d+/);
+  assert.match(html, /primeiro-acesso\.js/);
+});
+
 test('tela prevê recebidos, acessos, conferência e foto autenticada', () => {
   const js = ler('patrimonio.js');
   for (const texto of ['recebidos', 'conferencias', '/acessos', 'urlAutenticada', 'baixarArquivo']) {
@@ -84,7 +151,7 @@ test('upload não reabre ficha se a sessão mudar durante a recarga', async () =
   let iniciou;
   const aguardando = new Promise((resolve) => { liberar = resolve; });
   const recargaIniciada = new Promise((resolve) => { iniciou = resolve; });
-  const elemento = () => ({ append() {}, addEventListener() {}, close() {}, isConnected: true });
+  const elemento = () => ({ append() {}, replaceChildren() {}, addEventListener() {}, close() {}, isConnected: true });
   const ctx = vm.createContext({
     carregar: {}, console, token: 'sessao-A',
     api: async (metodo, caminho) => caminho.endsWith('/pessoas') ? [{ id: 'm1', nome: 'Maria' }] : {
@@ -100,12 +167,12 @@ test('upload não reabre ficha se a sessão mudar durante a recarga', async () =
       return e;
     },
     botao: elemento,
-    janelaTeste: () => { abriram++; return { dlg: elemento(), corpo: elemento() }; },
+    areaTeste: () => { abriram++; return elemento(); },
     carregarTeste: async () => { iniciou(); await aguardando; },
   });
   const js = ler('patrimonio.js');
   vm.runInContext(js.slice(0, js.indexOf("\n$('pt-novo').addEventListener")), ctx);
-  vm.runInContext('ptJanela = janelaTeste; carregarPatrimonio = carregarTeste; ptContexto.global = true;', ctx);
+  vm.runInContext('ptAreaFicha = areaTeste; carregarPatrimonio = carregarTeste; ptContexto.global = true;', ctx);
   await vm.runInContext("fichaPatrimonio('bem1')", ctx);
   const envio = arquivo.enviar();
   await recargaIniciada;

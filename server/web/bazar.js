@@ -43,6 +43,7 @@ carregar.bazarEtiquetas = carregarBazar;
 carregar.bazarCaixa = carregarBazar;
 carregar.bazarRelatorios = carregarRelatorioBazar;
 carregar.bazarEquipe = carregarEquipeBazar;
+carregar.bazarResumo = carregarResumoBazar;
 
 function categoriasBazar() {
   const usadas = dadosBazar.itens.map((i) => i.categoria);
@@ -323,6 +324,8 @@ function renderDoacoesBazar() {
       el('td', {}, d.descricao || '—', d.observacao ? el('small', {}, d.observacao) : null),
       el('td', { class: 'dir' }, String(itens.length)),
       el('td', { class: 'dir' }, String(noEstoque)),
+      el('td', { class: 'dir' }, reaisBazar(d.vendidoCentavos || 0),
+        d.pecasVendidas ? el('small', {}, `${d.pecasVendidas} ${d.pecasVendidas === 1 ? 'peça' : 'peças'}`) : null),
       el('td', {}, el('span', { class: `bz-pill ${d.agradecido ? 'ok' : 'aviso'}` }, d.agradecido ? 'agradecido' : 'pendente')),
       el('td', {}, el('div', { class: 'bz-acoes' },
         gerir && d.telefone && !d.agradecido ? el('a', { class: 'botao secundario pequeno', href: whatsappDoacao(d), target: '_blank', rel: 'noopener',
@@ -338,7 +341,7 @@ function renderDoacoesBazar() {
           try { await api('DELETE', `/api/bazar/doacoes/${d.id}`); await carregarBazar(); }
           catch (e) { mensagem($('bz-doacoes-resultado'), e.message, false); }
         }) : null)));
-  }) : [el('tr', {}, el('td', { colspan: '7', class: 'bz-vazio' }, 'Nenhuma doação registrada ainda.'))]));
+  }) : [el('tr', {}, el('td', { colspan: '8', class: 'bz-vazio' }, 'Nenhuma doação registrada ainda.'))]));
 }
 
 async function marcarAgradecidoBazar(d) {
@@ -901,3 +904,69 @@ $('bz-eq-copiar').addEventListener('click', async () => {
   try { await navigator.clipboard.writeText(textoEquipeBazar(e)); mensagem($('bz-eq-resultado'), 'Texto da escala copiado.'); }
   catch (ex) { mensagem($('bz-eq-resultado'), 'Não foi possível copiar. Use o botão do WhatsApp.', false); }
 });
+
+// ---------- Resumo da edição ----------
+
+const ROTULOS_ATENCAO = { estoque: 'Estoque', etiquetas: 'Etiquetas', doacoes: 'Doações', caixa: 'Caixa', equipe: 'Equipe', promocao: 'Promoção' };
+const ACOES_ATENCAO = { estoque: 'bazar', etiquetas: 'bazarEtiquetas', doacoes: 'bazarDoacoes', caixa: 'bazarCaixa', equipe: 'bazarEquipe', promocao: 'bazarEdicoes' };
+
+async function carregarResumoBazar() {
+  try {
+    renderResumoBazar(await api('GET', '/api/bazar/resumo'));
+    $('bz-res-resultado').textContent = '';
+  } catch (e) { mensagem($('bz-res-resultado'), e.message, false); }
+}
+
+function renderResumoBazar(r) {
+  const e = r.edicao;
+  $('bz-res-estado').textContent = !e ? '' : e.estado === 'aberta' ? 'Edição aberta' : 'Próxima edição';
+  $('bz-res-titulo').textContent = e ? e.nome : 'Bazar';
+  $('bz-res-sub').textContent = e
+    ? [periodoBazar(e), e.horario, e.local].filter(Boolean).join(' · ')
+    : 'Nenhuma edição aberta ou planejada. Crie uma na aba Edições.';
+
+  const tile = (rotulo, valor, detalhe) => el('div', { class: 'bz-cartao bz-tile' }, el('span', {}, rotulo), el('strong', {}, valor), el('small', {}, detalhe));
+  const v = r.vendasHoje;
+  const tiles = [];
+  if (v) {
+    tiles.push(tile('Vendido hoje', reaisBazar(v.totalCentavos), `${v.vendas} ${v.vendas === 1 ? 'venda' : 'vendas'} · ${v.pecas} ${v.pecas === 1 ? 'peça' : 'peças'}`));
+    tiles.push(tile('Ticket médio', reaisBazar(v.ticketMedioCentavos), 'por venda, hoje'));
+  }
+  tiles.push(tile('Itens no estoque', String(r.estoque.pecas),
+    `${r.estoque.categorias} ${r.estoque.categorias === 1 ? 'categoria' : 'categorias'}`));
+  tiles.push(tile('Doações na edição', String(r.doacoes.quantidade), `${r.doacoes.itens} ${r.doacoes.itens === 1 ? 'item cadastrado' : 'itens cadastrados'}`));
+  $('bz-res-tiles').replaceChildren(...tiles);
+
+  // Vendas por hora: só para quem cuida do caixa ou vê relatórios.
+  $('bz-res-horas-cartao').hidden = !v;
+  if (v) {
+    barrasBazar('bz-res-horas', v.porHora.map((h) => ({ rotulo: `${String(h.hora).padStart(2, '0')}h`, valor: h.totalCentavos,
+      detalhe: `${h.quantidade} ${h.quantidade === 1 ? 'venda' : 'vendas'}` })));
+    if (v.caixasAbertos.length) {
+      $('bz-res-horas').append(el('p', { class: 'dica' }, 'Caixas abertos: ' + v.caixasAbertos.map((c) =>
+        `${c.nome} (${c.abertoPor}, desde ${horaBazar(c.abertoEm)}, ${reaisBazar(c.totalCentavos)})`).join('; ') + '.'));
+    }
+  }
+
+  $('bz-res-atencao').replaceChildren(...(r.atencao.length ? r.atencao.map((a) => {
+    const aba = ACOES_ATENCAO[a.tipo];
+    return el('div', {},
+      el('span', {}, a.texto),
+      // Atalho só para a página que a pessoa pode abrir; senão fica só a etiqueta.
+      $('menu-lateral').querySelector(`button[data-aba="${aba}"]`)
+        ? el('button', { type: 'button', class: `bz-pill ${a.nivel}`, onclick: () => mostrarAba(aba), title: 'Abrir' }, ROTULOS_ATENCAO[a.tipo] || a.tipo)
+        : el('span', { class: `bz-pill ${a.nivel}` }, ROTULOS_ATENCAO[a.tipo] || a.tipo));
+  }) : [el('p', { class: 'bz-vazio' }, 'Tudo em ordem.')]));
+
+  const turnos = r.equipeHoje;
+  $('bz-res-equipe').replaceChildren(turnos.length ? el('table', { class: 'bz-tabela' },
+    el('thead', {}, el('tr', {}, el('th', {}, 'Horário'), el('th', {}, 'Função'), el('th', {}, 'Pessoas'), el('th', { class: 'dir' }, 'Vendas'))),
+    el('tbody', {}, ...turnos.map((t) => el('tr', { class: t.agora ? 'bz-agora' : '' },
+      el('td', {}, `${t.inicio}–${t.fim}`, t.agora ? el('small', {}, 'agora') : null),
+      el('td', {}, t.funcao),
+      el('td', {}, t.pessoas.length ? t.pessoas.join(', ') : el('span', { class: 'bz-pill alerta' }, 'ninguém escalado')),
+      el('td', { class: 'dir' }, String(t.vendas))))))
+    : el('p', { class: 'bz-vazio' }, e ? 'Nenhum turno marcado para hoje.' : 'Sem edição.'));
+}
+
+$('bz-res-caixa').addEventListener('click', () => mostrarAba('bazarCaixa'));
