@@ -9,8 +9,8 @@
 <link rel="stylesheet" href="/casais.css?v=8">
 <link rel="stylesheet" href="/repertorio.css?v=1">
 <link rel="stylesheet" href="/musicas-culto.css?v=1">
-<link rel="stylesheet" href="/bazar.css?v=4">
-<link rel="stylesheet" href="/patrimonio.css?v=1">
+<link rel="stylesheet" href="/bazar.css?v=5">
+<link rel="stylesheet" href="/patrimonio.css?v=2">
 <style>
   .topo {
     display: flex; flex-wrap: wrap; align-items: center; gap: 16px;
@@ -554,6 +554,7 @@
         <section class="cartao" data-permissao="membros"><h2>Aniversariantes da semana <button type="button" class="link" data-ir="membros">Ver todos</button></h2><div id="ck-aniversarios"></div></section>
         <section class="cartao"><h2>Recados no tablet <button type="button" class="link" data-ir="recados">Editar</button></h2><div id="ck-recados"></div></section>
         <section class="cartao"><h2>Sistema <button type="button" class="link" data-ir="status">Detalhes</button></h2><div id="ck-sistema"></div></section>
+        <section class="cartao" data-permissao="patrimonio"><h2>Patrimônio <button type="button" class="link" data-ir="patrimonio">Abrir</button></h2><div id="ck-patrimonio"></div></section>
         <section class="cartao" data-permissao="gestaoCasa"><h2>Casa: prazos <button type="button" class="link" data-ir="gestaoCasa">Ver tarefas</button></h2><div id="ck-casa"></div></section>
       </div>
     </section>
@@ -866,19 +867,66 @@
 
     <section data-painel="patrimonio" hidden>
       <div class="pt-topo">
-        <div><h1>Patrimônio</h1><p class="dica">Equipamentos dos ministérios e da Igreja / Uso geral.</p></div>
-        <div class="pt-acoes"><a class="botao secundario pequeno" href="/ajuda/patrimonio" target="_blank" rel="noopener">Como usar</a>
-          <button class="botao" type="button" id="pt-novo" hidden>Cadastrar equipamento</button></div>
+        <div><p class="pt-sobretitulo" id="pt-sobretitulo">Todas as áreas autorizadas</p><h1>Equipamentos</h1></div>
+        <div class="pt-acoes">
+          <button class="botao secundario pequeno" type="button" id="pt-ler">Localizar pela etiqueta</button>
+          <button class="botao secundario pequeno" type="button" id="pt-importar" hidden>Importar planilha</button>
+          <button class="botao pequeno" type="button" id="pt-novo" hidden>Cadastrar</button>
+        </div>
       </div>
       <p id="pt-erro" role="status" aria-live="polite"></p>
+      <div class="pt-tiles" id="pt-tiles"></div>
+      <div class="pt-cartao" id="pt-atencao-cartao" hidden><h2>Precisa de atenção</h2><div class="pt-atencao" id="pt-atencao"></div></div>
       <div class="pt-filtros">
-        <label>Ministério / área<select id="pt-escopo"><option value="">Todos os autorizados</option></select></label>
-        <label>Buscar equipamento<input id="pt-busca" type="search" placeholder="Código, nome, categoria ou local"></label>
-        <label>Situação<select id="pt-situacao"><option value="">Todas</option><option value="disponivel">Disponível</option><option value="emUso">Em uso</option><option value="emprestado">Emprestado</option><option value="manutencao">Em manutenção</option><option value="baixado">Baixado</option></select></label>
+        <label>Ministério / área<select id="pt-escopo"><option value="">Todas as áreas</option></select></label>
+        <label>Buscar<input id="pt-busca" type="search" placeholder="Código, nome, série ou local"></label>
+        <label>Situação<select id="pt-situacao"><option value="">Todas (sem baixados)</option><option value="disponivel">Disponível</option><option value="emUso">Em uso</option><option value="emprestado">Emprestado</option><option value="manutencao">Em manutenção</option><option value="baixado">Baixado</option></select></label>
       </div>
-      <div id="pt-resumo" class="pt-resumo" aria-live="polite"></div>
-      <nav id="pt-abas" class="pt-abas" aria-label="Áreas do patrimônio"></nav>
-      <div id="pt-conteudo" aria-busy="false"></div>
+      <div class="pt-chips" id="pt-chips" aria-label="Categorias"></div>
+      <div class="pt-grade">
+        <div class="pt-cartao pt-lista-cartao">
+          <div id="pt-lista"></div>
+          <div class="pt-rodape-lista">
+            <span class="dica">Do que está filtrado:</span>
+            <button class="botao secundario pequeno" type="button" id="pt-etiquetas">Etiquetas</button>
+            <button class="botao secundario pequeno" type="button" id="pt-pdf">Relatório PDF</button>
+            <button class="botao secundario pequeno" type="button" id="pt-csv">Planilha CSV</button>
+            <a class="pt-ajuda" href="/ajuda/patrimonio" target="_blank" rel="noopener">Como usar</a>
+          </div>
+        </div>
+        <aside class="pt-cartao pt-ficha" id="pt-ficha" aria-live="polite" aria-label="Ficha do equipamento"></aside>
+      </div>
+      <datalist id="pt-locais"></datalist><datalist id="pt-categorias"></datalist>
+    </section>
+
+    <section data-painel="patrimonioEmprestimos" hidden>
+      <div class="pt-topo">
+        <div><p class="pt-sobretitulo">Patrimônio</p><h1>Empréstimos</h1><p class="dica">A área dona registra a retirada, prorroga e recebe de volta. Para retirar ou devolver lendo as etiquetas, use o celular.</p></div>
+        <div class="pt-acoes"><a class="botao secundario pequeno" href="/patrimonio/celular" target="_blank" rel="noopener">Abrir no celular</a>
+          <button class="botao pequeno" type="button" id="pt-emp-novo" hidden>Registrar empréstimo</button></div>
+      </div>
+      <p id="pt-emp-erro" role="status" aria-live="polite"></p>
+      <div class="pt-cartao"><h2>Em aberto</h2><div id="pt-emp-abertos"></div></div>
+      <div class="pt-cartao" id="pt-emp-recebidos-cartao" hidden><h2>Recebidos pelas suas áreas</h2><p class="dica">Equipamentos de outros ministérios que estão com vocês. Quem empresta registra a devolução.</p><div id="pt-emp-recebidos"></div></div>
+      <div class="pt-cartao"><h2>Devolvidos nos últimos 60 dias</h2><div id="pt-emp-devolvidos"></div></div>
+    </section>
+
+    <section data-painel="patrimonioConferencias" hidden>
+      <div class="pt-topo">
+        <div><p class="pt-sobretitulo">Patrimônio</p><h1>Conferências</h1><p class="dica">Abra uma conferência por área e local e confira no celular, lendo as etiquetas uma atrás da outra. O resultado sai em PDF.</p></div>
+        <div class="pt-acoes"><button class="botao pequeno" type="button" id="pt-conf-nova" hidden>Abrir conferência</button></div>
+      </div>
+      <p id="pt-conf-erro" role="status" aria-live="polite"></p>
+      <div class="pt-cartao" id="pt-conf-lista"></div>
+    </section>
+
+    <section data-painel="patrimonioAcessos" hidden>
+      <div class="pt-topo">
+        <div><p class="pt-sobretitulo">Patrimônio</p><h1>Acessos</h1><p class="dica">Quem acompanha o patrimônio de cada área. Vale na hora, sem trocar o perfil da pessoa. A gestão geral é dada em Usuários e acessos.</p></div>
+        <div class="pt-acoes"><button class="botao pequeno" type="button" id="pt-ac-novo">Conceder acesso</button></div>
+      </div>
+      <p id="pt-ac-erro" role="status" aria-live="polite"></p>
+      <div class="pt-cartao" id="pt-ac-lista"></div>
     </section>
 
     <section data-painel="gestaoCasa" hidden>
@@ -900,6 +948,24 @@
       <h2>Rotinas programadas</h2>
       <p class="dica">A próxima tarefa aparece quando a anterior é concluída. Alterações na rotina não mudam o histórico.</p>
       <div id="casa-rotinas" class="lista"></div>
+    </section>
+
+    <section data-painel="bazarResumo" hidden>
+      <div class="bz-topo">
+        <div><p class="bz-sobretitulo" id="bz-res-estado"></p><h1 id="bz-res-titulo">Bazar</h1><p class="dica" id="bz-res-sub"></p></div>
+        <div class="acoes-lista">
+          <button type="button" class="botao secundario pequeno" id="bz-res-caixa" data-permissao="bazarCaixa">Ver caixa</button>
+          <a class="botao pequeno" href="/bazar/pdv" target="_blank" rel="noopener">Abrir o PDV</a>
+        </div>
+      </div>
+      <p id="bz-res-resultado" role="status"></p>
+      <div class="bz-tiles" id="bz-res-tiles"></div>
+      <div class="bz-duas">
+        <div class="bz-cartao" id="bz-res-horas-cartao"><h2>Vendas de hoje por hora</h2><div class="bz-barras" id="bz-res-horas"></div></div>
+        <div class="bz-cartao"><h2>Precisa de atenção</h2><div class="bz-atencao" id="bz-res-atencao"></div></div>
+      </div>
+      <div class="bz-cartao"><h2>Equipe de hoje</h2><div class="bz-rolagem" id="bz-res-equipe"></div>
+        <p class="dica">Os turnos vêm da aba Equipe. A coluna de vendas conta as vendas feitas dentro do horário de cada turno.</p></div>
     </section>
 
     <section data-painel="bazar" hidden>
@@ -1006,7 +1072,7 @@
       </div>
       <p id="bz-doacoes-resultado" role="status"></p>
       <div class="bz-rolagem"><table class="bz-tabela">
-        <thead><tr><th class="dir">Data</th><th>Doador</th><th>O que chegou</th><th class="dir">Itens</th><th class="dir">No estoque</th><th>Agradecimento</th><th></th></tr></thead>
+        <thead><tr><th class="dir">Data</th><th>Doador</th><th>O que chegou</th><th class="dir">Itens</th><th class="dir">No estoque</th><th class="dir">Já vendido</th><th>Agradecimento</th><th></th></tr></thead>
         <tbody id="bz-doacoes-lista"></tbody>
       </table></div>
     </section>
@@ -1758,14 +1824,14 @@
 <script src="/comum.js?v=7"></script>
 <script src="/primeiro-acesso.js?v=1"></script>
 <script src="/form-visitante.js?v=2"></script>
-<script src="/menu-lateral.js?v=16"></script>
+<script src="/menu-lateral.js?v=18"></script>
 <script src="/gestao-casa.js?v=1"></script>
 <script src="/atas.js?v=2"></script>
 <script src="/encontros.js?v=7"></script>
 <script src="/materiais.js?v=1"></script>
 <script src="/casais.js?v=7"></script>
 <script src="/devocionais.js?v=4"></script>
-<script src="/painel.js?v=38"></script>
+<script src="/painel.js?v=39"></script>
 <script src="/certificado.js?v=1"></script>
 <script src="/acessos-escala.js?v=4"></script>
 <script src="/ministerios.js?v=1"></script>
@@ -1782,7 +1848,7 @@
 <script src="/horarios-escalas.js?v=2"></script>
 <script src="/aviso-whatsapp.js?v=5"></script>
 <script src="/escalas.js?v=23"></script>
-<script src="/bazar.js?v=4"></script>
-<script src="/patrimonio.js?v=1"></script>
+<script src="/bazar.js?v=5"></script>
+<script src="/patrimonio.js?v=2"></script>
 </body>
 </html>

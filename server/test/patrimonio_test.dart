@@ -86,6 +86,65 @@ void main() {
     expect(detalhes['responsavelNome'], 'Marta');
   });
 
+  test('prorrogar muda só os itens ainda fora e fica no histórico', () async {
+    final a = await bem(), b = await bem({'nome': 'Pedestal'});
+    final e = await patrimonio.emprestar(gestor, saida([a['id'], b['id']]));
+    await patrimonio.devolver(gestor, e['id'], {'bemIds': [a['id']], 'conservacao': 'bom'});
+    expect(() => patrimonio.prorrogar(consulta, e['id'], {'previsaoDevolucao': '2026-12-10'}), throwsA(negado));
+    expect(() => patrimonio.prorrogar(gestor, e['id'], {'previsaoDevolucao': '2026-11-01'}), throwsFormatException);
+    final novo = await patrimonio.prorrogar(gestor, e['id'], {'previsaoDevolucao': '2026-12-10', 'observacao': 'Retiro'});
+    expect(novo['previsaoDevolucao'], '2026-12-10');
+    final itens = {for (final i in novo['itens'] as List) i['bemId']: i['previsaoDevolucao']};
+    expect(itens, {a['id']: '2026-12-01', b['id']: '2026-12-10'});
+    final ultimo = (patrimonio.obter(gestor, b['id'])['historico'] as List).last;
+    expect((ultimo['acao'], ultimo['detalhes']['previsaoAnterior']), ('prorrogacao', '2026-12-01'));
+    hoje = DateTime(2026, 12, 5);
+    expect((patrimonio.listar(gestor)['emprestimos'] as List).single['atrasado'], isFalse);
+    await patrimonio.devolver(gestor, e['id'], {'bemIds': [b['id']], 'conservacao': 'bom'});
+    expect(() => patrimonio.prorrogar(gestor, e['id'], {'previsaoDevolucao': '2026-12-20'}), throwsFormatException);
+  });
+
+  test('lembrete usa o primeiro nome e o WhatsApp do responsável, sem links', () async {
+    await store.salvar('membros', {'id': 'm1', 'nome': 'Marta Souza', 'telefone': '(11) 98888-7777'});
+    final a = await bem();
+    final e = await patrimonio.emprestar(gestor, saida([a['id']]));
+    expect(() => patrimonio.lembrete(consulta, e['id']), throwsA(negado));
+    hoje = DateTime(2026, 12, 3);
+    final l = patrimonio.lembrete(gestor, e['id']);
+    expect(l['telefone'], '5511988887777');
+    expect(l['texto'], startsWith('Olá, Marta!'));
+    expect(l['texto'], contains('Microfone (PAT-0001)'));
+    expect(l['texto'], contains('ao Infantil'));
+    expect(l['texto'], contains('tinha devolução prevista para 01/12'));
+    expect(l['texto'], isNot(contains('http')));
+  });
+
+  test('cadastro em lote valida tudo antes de gravar e segue a numeração', () async {
+    await bem();
+    expect(() => patrimonio.criarVarios(consulta, {'ministerioId': 'louvor', 'itens': [dados()]}), throwsA(negado));
+    await expectLater(patrimonio.criarVarios(gestor, {'ministerioId': 'louvor', 'itens': [
+      {'nome': 'Cabo', 'categoria': 'Som', 'localHabitual': 'Armário'},
+      {'nome': '', 'categoria': 'Som'},
+    ]}), throwsA(isA<FormatException>().having((e) => e.message, 'mensagem', startsWith('Linha 2:'))));
+    expect(store.listar(Patrimonio.colBens), hasLength(1));
+    final novos = await patrimonio.criarVarios(gestor, {'ministerioId': 'louvor', 'itens': [
+      {'nome': 'Cabo P10', 'categoria': 'Som', 'localHabitual': 'Armário', 'valorCentavos': 4500},
+      {'nome': 'Teclado', 'categoria': 'Instrumentos', 'localHabitual': 'Templo', 'origem': 'doacao'},
+    ]});
+    expect(novos.map((b) => b['codigo']), ['PAT-0002', 'PAT-0003']);
+    expect(novos.last['origem'], 'doacao');
+    final lista = patrimonio.listar(gestor);
+    expect(lista['locais'], ['Armário', 'Templo']);
+    expect(lista['categorias'], ['Instrumentos', 'Som']);
+  });
+
+  test('PDF da conferência: consulta lê, outro ministério não', () async {
+    await bem();
+    final c = await patrimonio.criarConferencia(gestor, {'ministerioId': 'louvor'});
+    expect(patrimonio.obterConferencia(consulta, c['id'])['ministerioNome'], 'Louvor');
+    expect(() => patrimonio.obterConferencia(destino, c['id']), throwsA(negado));
+  });
+
   test('nega por padrão e admin isolado não é global', () {
     final admin = conta('admin-local', {Permissao.admin});
     expect(patrimonio.global(admin), isFalse);

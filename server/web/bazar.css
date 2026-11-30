@@ -89,3 +89,12 @@ input[type=datetime-local] { width: 100%; padding: 12px 14px; border: 1px solid 
 #bz-eq-lista { display: flex; flex-direction: column; gap: 14px; }
 #bz-eq-lista .bz-cartao { margin: 0; }
 #bz-eq-lista h2 { text-transform: capitalize; }
+.bz-sobretitulo { margin: 0 0 4px; font-size: 12px; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; color: var(--primaria); }
+.bz-atencao { display: flex; flex-direction: column; }
+.bz-atencao div { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 10px; align-items: center; padding: 9px 0; border-bottom: 1px solid var(--linha); font-size: 14px; }
+.bz-atencao div:last-child { border-bottom: 0; }
+.bz-atencao .bz-vazio { padding: 6px 0; }
+.bz-tabela tr.bz-agora td { background: var(--primaria-suave); }
+section[data-painel="bazarResumo"] .bz-duas { margin-bottom: 18px; }
+button.bz-pill { border: 0; font-family: inherit; cursor: pointer; }
+button.bz-pill:hover { filter: brightness(.95); }

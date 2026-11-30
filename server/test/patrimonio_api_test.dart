@@ -141,4 +141,37 @@ void main() {
     expect(jsonEncode(pessoas.$2), isNot(contains('sigiloso')));
     expect(jsonEncode(pessoas.$2), isNot(contains('privado')));
   });
+
+  test('prorrogar, lembrete, lote e PDF da conferência pela API; registro inexistente responde 410', () async {
+    await conceder(gestorId, 'louvor', 'gestao');
+    await conceder(consultaId, 'louvor', 'consulta');
+    final (stLote, lote) = await chamar('POST', '/api/patrimonio/bens/lote', token: gestor, json: {'ministerioId': 'louvor', 'itens': [
+      {'nome': 'Cabo', 'categoria': 'Som', 'localHabitual': 'Armário'},
+      {'nome': 'Pedestal', 'categoria': 'Som', 'localHabitual': 'Armário'},
+    ]});
+    expect(stLote, 201, reason: '$lote');
+    expect((lote as List).map((b) => b['codigo']), ['PAT-0001', 'PAT-0002']);
+    expect((await chamar('POST', '/api/patrimonio/bens/lote', token: consulta, json: {'ministerioId': 'louvor', 'itens': []})).$1, 403);
+    final (_, e) = await chamar('POST', '/api/patrimonio/emprestimos', token: gestor, json: {
+      'bemIds': [lote.first['id']], 'destinoTipo': 'membro', 'destinoId': 'maria', 'previsaoDevolucao': '2999-01-10'});
+    final (stP, p) = await chamar('POST', '/api/patrimonio/emprestimos/${e['id']}/prorrogar', token: gestor, json: {'previsaoDevolucao': '2999-02-01'});
+    expect((stP, p['previsaoDevolucao']), (200, '2999-02-01'));
+    expect((await chamar('POST', '/api/patrimonio/emprestimos/${e['id']}/prorrogar', token: consulta, json: {'previsaoDevolucao': '2999-03-01'})).$1, 403);
+    final (stL, l) = await chamar('GET', '/api/patrimonio/emprestimos/${e['id']}/lembrete', token: gestor);
+    expect(stL, 200);
+    expect(l['texto'], contains('Cabo (PAT-0001)'));
+    expect(l['telefone'], isNull, reason: 'telefone inválido no cadastro não vira link');
+    final (_, c) = await chamar('POST', '/api/patrimonio/conferencias', token: gestor, json: {'ministerioId': 'louvor'});
+    final (stPdf, pdf) = await chamar('GET', '/api/patrimonio/conferencias/${c['id']}/relatorio.pdf', token: consulta);
+    expect(stPdf, 200);
+    expect(String.fromCharCodes((pdf as List<int>).take(5)), '%PDF-');
+    expect((await chamar('GET', '/api/patrimonio/conferencias/${c['id']}/relatorio.pdf', token: outro)).$1, 403);
+    final (st410, erro) = await chamar('GET', '/api/patrimonio/bens/nao-existe', token: admin);
+    expect((st410, erro['erro']), (410, 'Registro de patrimônio não encontrado.'));
+    final (_, eu) = await chamar('GET', '/api/eu', token: admin);
+    expect(eu['permissoes'], containsAll(['patrimonio', 'patrimonioGeral']));
+    final (_, euGestor) = await chamar('GET', '/api/eu', token: gestor);
+    expect(euGestor['permissoes'], contains('patrimonio'));
+    expect(euGestor['permissoes'], isNot(contains('patrimonioGeral')));
+  });
 }
