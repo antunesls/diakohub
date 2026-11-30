@@ -10,6 +10,7 @@
 <link rel="stylesheet" href="/repertorio.css?v=1">
 <link rel="stylesheet" href="/musicas-culto.css?v=1">
 <link rel="stylesheet" href="/bazar.css?v=4">
+<link rel="stylesheet" href="/patrimonio.css?v=1">
 <style>
   .topo {
     display: flex; flex-wrap: wrap; align-items: center; gap: 16px;
@@ -861,6 +862,23 @@
       <p id="aviso-galeria" class="dica" hidden></p>
       <p id="resultado-galeria" role="status"></p>
       <div class="grade-galeria" id="lista-galeria"></div>
+    </section>
+
+    <section data-painel="patrimonio" hidden>
+      <div class="pt-topo">
+        <div><h1>Patrimônio</h1><p class="dica">Equipamentos dos ministérios e da Igreja / Uso geral.</p></div>
+        <div class="pt-acoes"><a class="botao secundario pequeno" href="/ajuda/patrimonio" target="_blank" rel="noopener">Como usar</a>
+          <button class="botao" type="button" id="pt-novo" hidden>Cadastrar equipamento</button></div>
+      </div>
+      <p id="pt-erro" role="status" aria-live="polite"></p>
+      <div class="pt-filtros">
+        <label>Ministério / área<select id="pt-escopo"><option value="">Todos os autorizados</option></select></label>
+        <label>Buscar equipamento<input id="pt-busca" type="search" placeholder="Código, nome, categoria ou local"></label>
+        <label>Situação<select id="pt-situacao"><option value="">Todas</option><option value="disponivel">Disponível</option><option value="emUso">Em uso</option><option value="emprestado">Emprestado</option><option value="manutencao">Em manutenção</option><option value="baixado">Baixado</option></select></label>
+      </div>
+      <div id="pt-resumo" class="pt-resumo" aria-live="polite"></div>
+      <nav id="pt-abas" class="pt-abas" aria-label="Áreas do patrimônio"></nav>
+      <div id="pt-conteudo" aria-busy="false"></div>
     </section>
 
     <section data-painel="gestaoCasa" hidden>
@@ -1730,14 +1748,14 @@
 <script src="/comum.js?v=7"></script>
 <script src="/primeiro-acesso.js?v=1"></script>
 <script src="/form-visitante.js?v=2"></script>
-<script src="/menu-lateral.js?v=15"></script>
+<script src="/menu-lateral.js?v=16"></script>
 <script src="/gestao-casa.js?v=1"></script>
 <script src="/atas.js?v=2"></script>
 <script src="/encontros.js?v=7"></script>
 <script src="/materiais.js?v=1"></script>
 <script src="/casais.js?v=7"></script>
 <script src="/devocionais.js?v=4"></script>
-<script src="/painel.js?v=37"></script>
+<script src="/painel.js?v=38"></script>
 <script src="/certificado.js?v=1"></script>
 <script src="/acessos-escala.js?v=4"></script>
 <script src="/ministerios.js?v=1"></script>
@@ -1755,5 +1773,6 @@
 <script src="/aviso-whatsapp.js?v=5"></script>
 <script src="/escalas.js?v=23"></script>
 <script src="/bazar.js?v=4"></script>
+<script src="/patrimonio.js?v=1"></script>
 </body>
 </html>

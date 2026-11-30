@@ -1,3 +1,8 @@
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:path/path.dart' as p;
+
 import 'store.dart';
 
 /// Cadastro de ministérios (coleção "ministerios"): cada um tem N pessoas, e uma pessoa pode estar
@@ -136,10 +141,20 @@ class Ministerios {
   }
 
   /// Exclui o ministério e tira o nome dele das pessoas. Com atas, não exclui (elas perderiam o dono).
-  Future<void> excluir(String id) async {
+  Future<void> excluir(String id) => store.serializarPatrimonio(() async {
     final atual = buscar(id);
     if (atual == null) throw ArgumentError('Ministério não encontrado.');
     if (fixos.containsKey(id)) throw const FormatException('Conselho, Diretoria e Assembleia não podem ser excluídos.');
+    // Referências patrimoniais são permanentes, inclusive bens baixados e revisões fechadas.
+    // O arquivo de concessões fica fora das coleções restauráveis do Store.
+    final acessosArquivo = File(p.join(store.pasta, 'patrimonio-acessos.json'));
+    final acessos = await acessosArquivo.exists() ? jsonDecode(await acessosArquivo.readAsString()) as List : const [];
+    if (store.listar('patrimonioBens').any((b) => b['ministerioId'] == id ||
+        (b['emprestimos'] as List? ?? const []).any((e) => e['destinoTipo'] == 'ministerio' && e['destinoId'] == id)) ||
+        store.listar('patrimonioConferencias').any((c) => c['ministerioId'] == id) ||
+        acessos.any((a) => a['ministerioId'] == id)) {
+      throw const FormatException('O ministério tem bens, empréstimos, conferências ou acessos patrimoniais: não pode ser excluído.');
+    }
     final atas = store.listar('atas').where((a) => a['ministerioId'] == id).length;
     if (atas > 0) {
       throw FormatException('O ministério tem $atas ${atas == 1 ? 'ata' : 'atas'}: não pode ser excluído.');
@@ -155,7 +170,7 @@ class Ministerios {
     }
     await _trocarNasPessoas(atual, (lista) => [for (final x in lista) if (chave(x) != chave(atual['nome'] as String)) x]);
     await store.excluir(colecao, id);
-  }
+  });
 
   /// Põe ([entrar]) ou tira as pessoas [membroIds] do ministério. Devolve a lista atualizada.
   Future<List<Map<String, dynamic>>> vincular(String id, List<String> membroIds, {required bool entrar}) async {

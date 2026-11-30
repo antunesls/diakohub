@@ -122,7 +122,10 @@ class Backup {
   }
 
   /// Conteúdo do backup em memória (para baixar direto pelo painel).
-  Future<Uint8List> gerarZip({DateTime? agora}) async {
+  Future<Uint8List> gerarZip({DateTime? agora}) =>
+      Store.serializarPatrimonioNaPasta(pastaDados, () => _gerarZip(agora: agora));
+
+  Future<Uint8List> _gerarZip({DateTime? agora}) async {
     final quando = agora ?? _agora();
     final arquivo = Archive();
     for (final nome in [for (final c in Store.colecoes) '$c.json', 'historico.jsonl', 'auditoria.jsonl']) {
@@ -193,6 +196,15 @@ class Backup {
         final nome = p.basename(e.path);
         if (e is File && AnexosCasa.nomeValido(nome)) {
           arquivo.add(ArchiveFile.bytes('bazar-fotos/$nome', await e.readAsBytes()));
+        }
+      }
+    }
+    final dirFotosPatrimonio = Directory(p.join(pastaDados, 'patrimonio-fotos'));
+    if (await dirFotosPatrimonio.exists()) {
+      await for (final e in dirFotosPatrimonio.list()) {
+        final nome = p.basename(e.path);
+        if (e is File && nome.endsWith('.jpg') && AnexosCasa.nomeValido(nome)) {
+          arquivo.add(ArchiveFile.bytes('patrimonio-fotos/$nome', await e.readAsBytes()));
         }
       }
     }
@@ -392,7 +404,12 @@ class Restauracao {
 
   static const tamanhoMaximo = 500 * 1024 * 1024;
 
-  Future<ResumoRestauracao> restaurar(List<int> zip, {bool configuracoes = false}) async {
+  /// Reserva a fila antes de ler o ZIP ou o estado mantido fora dele. Não chama
+  /// o domínio dentro do bloqueio: as substituições usam apenas a fila de disco.
+  Future<ResumoRestauracao> restaurar(List<int> zip, {bool configuracoes = false}) =>
+      store.serializarPatrimonio(() => _restaurar(zip, configuracoes: configuracoes));
+
+  Future<ResumoRestauracao> _restaurar(List<int> zip, {required bool configuracoes}) async {
     final Archive arquivo;
     try {
       arquivo = ZipDecoder().decodeBytes(zip);
@@ -491,6 +508,7 @@ class Restauracao {
       }
     }
     _validarMinisterio(colecoes);
+    _validarPatrimonio(colecoes);
 
     final cartazes = <String, List<int>>{};
     var temPastaCartazes = false;
@@ -563,6 +581,12 @@ class Restauracao {
       temPastaFotosBazar = true;
       final nome = f.name.substring('bazar-fotos/'.length);
       if (AnexosCasa.nomeValido(nome)) fotosBazar[nome] = f.content;
+    }
+    final fotosPatrimonio = <String, List<int>>{};
+    for (final f in arquivo.files) {
+      if (!f.isFile || !f.name.startsWith('patrimonio-fotos/')) continue;
+      final nome = f.name.substring('patrimonio-fotos/'.length);
+      if (nome.endsWith('.jpg') && AnexosCasa.nomeValido(nome)) fotosPatrimonio[nome] = f.content;
     }
     final historico = arquivo.findFile('data/historico.jsonl');
     final auditoria = arquivo.findFile('data/auditoria.jsonl');
@@ -689,6 +713,15 @@ class Restauracao {
         await File(p.join(dir.path, a.key)).writeAsBytes(a.value, flush: true);
       }
     }
+    // Só substitui as fotos quando o backup também substitui os bens.
+    // Concessões em patrimonio-acessos.json nunca são lidas do ZIP.
+    if (colecoes.containsKey('patrimonioBens')) {
+      final dir = Directory(p.join(pastaDados, 'patrimonio-fotos'));
+      await dir.create(recursive: true);
+      for (final a in fotosPatrimonio.entries) {
+        await File(p.join(dir.path, a.key)).writeAsBytes(a.value, flush: true);
+      }
+    }
     // Anexos das atas (backups de antes delas mantêm os atuais).
     if (temPastaAnexosAtas) {
       final dir = Directory(AnexosCasa.atas(pastaDados).pasta);
@@ -710,6 +743,179 @@ class Restauracao {
   // A restauração confere o contrato persistido, não as permissões atuais de
   // contas (que não fazem parte do ZIP), nem o vínculo conjugal atual: histórico
   // pode legitimamente anteceder uma alteração no cadastro.
+  void _validarPatrimonio(Map<String, List<Map<String, dynamic>>> colecoes) {
+    // Valida o snapshot final, inclusive coleções atuais não presentes no ZIP.
+    // Nenhuma concessão de acesso é lida, restaurada ou inferida destes dados.
+    List<Map<String, dynamic>> documentos(String nome) => colecoes[nome] ?? store.listar(nome);
+    void exigir(bool valido) {
+      if (!valido) throw const FormatException('Patrimônio inválido no backup: confira os campos, o histórico e os vínculos.');
+    }
+    String texto(Object? valor, int max, {bool vazio = false}) {
+      exigir(valor is String);
+      final s = valor as String;
+      exigir(s.length <= max && (vazio || s.trim().isNotEmpty) &&
+          !s.contains(RegExp(r'[\x00-\x08\x0b\x0c\x0e-\x1f]')));
+      return s;
+    }
+    String id(Object? valor) => texto(valor, 120);
+    void idOpcional(Object? valor) { if (valor != null) id(valor); }
+    void dinheiro(Object? valor) => exigir(valor == null || (valor is int && valor >= 0 && valor <= 9007199254740991));
+    void data(Object? valor, {bool dia = false}) {
+      exigir(valor is String);
+      final s = valor as String;
+      exigir(RegExp(dia ? r'^\d{4}-\d{2}-\d{2}$' :
+          r'^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{1,6})?(Z|[+-]\d{2}:\d{2})?$').hasMatch(s));
+      final d = DateTime.tryParse(s.substring(0, 10));
+      exigir(d != null && d.year >= 1 && d.toIso8601String().substring(0, 10) == s.substring(0, 10));
+      exigir(DateTime.tryParse(s) != null);
+      if (!dia) {
+        exigir(int.parse(s.substring(11, 13)) <= 23 && int.parse(s.substring(14, 16)) <= 59 && int.parse(s.substring(17, 19)) <= 59);
+        final zona = RegExp(r'[+-](\d{2}):(\d{2})$').firstMatch(s);
+        if (zona != null) exigir(int.parse(zona[1]!) <= 23 && int.parse(zona[2]!) <= 59);
+      }
+    }
+    List lista(Object? valor, {bool naoVazia = false}) {
+      exigir(valor is List && (!naoVazia || valor.isNotEmpty));
+      return valor as List;
+    }
+    Map mapa(Object? valor) {
+      exigir(valor is Map && valor.keys.every((k) => k is String));
+      return valor as Map;
+    }
+    const conservacoes = {'bom', 'regular', 'reparo'};
+    const estados = {'disponivel', 'emUso', 'emprestado', 'manutencao', 'baixado'};
+    void autoria(Map doc) { id(doc['autorId']); texto(doc['autorNome'], 200); }
+    List historico(Object? valor, {bool conferencia = false}) {
+      final eventos = lista(valor, naoVazia: true);
+      final acoes = conferencia
+          ? const {'conferenciaInicio', 'conferenciaItem', 'conferenciaConclusao'}
+          : const {'criacao', 'edicao', 'foto', 'movimentacao', 'emprestimo', 'devolucao', 'manutencaoInicio', 'manutencaoConclusao', 'baixa'};
+      for (final item in eventos) {
+        final h = mapa(item);
+        data(h['data']); autoria(h);
+        exigir(acoes.contains(h['acao']));
+        mapa(h['detalhes']);
+      }
+      exigir((eventos.first as Map)['acao'] == (conferencia ? 'conferenciaInicio' : 'criacao'));
+      return eventos;
+    }
+    int codigo(Object? valor) {
+      final c = texto(valor, 40);
+      exigir(RegExp(r'^PAT-\d{4,}$').hasMatch(c));
+      final numero = int.tryParse(c.substring(4));
+      exigir(numero != null && numero > 0 && numero <= 9007199254740991);
+      return numero!;
+    }
+    final ministerios = <String>{'igreja'};
+    for (final m in documentos('ministerios')) {
+      exigir(ministerios.add(id(m['id'])));
+      texto(m['nome'], 60);
+    }
+    void ministerio(Object? valor) { exigir(ministerios.contains(id(valor))); }
+    final bens = <String, Map<String, dynamic>>{};
+    final codigos = <int>{};
+    final cabecalhos = <String, String>{};
+    for (final b in documentos('patrimonioBens')) {
+      final bemId = id(b['id']);
+      exigir(!bens.containsKey(bemId)); bens[bemId] = b;
+      exigir(codigos.add(codigo(b['codigo'])));
+      ministerio(b['ministerioId']);
+      texto(b['nome'], 160); texto(b['categoria'], 80);
+      for (final campo in ['serie', 'localHabitual', 'localAtual']) { texto(b[campo], 200, vazio: true); }
+      texto(b['observacao'], 2000, vazio: true);
+      exigir({'compra', 'doacao'}.contains(b['origem']) && conservacoes.contains(b['conservacao']) && estados.contains(b['estado']));
+      dinheiro(b['valorCentavos']);
+      if (b['dataAquisicao'] != null) data(b['dataAquisicao'], dia: true);
+      idOpcional(b['responsavelId']);
+      if (b['foto'] != null) {
+        final foto = texto(b['foto'], 160);
+        exigir(RegExp(r'^[A-Za-z0-9][A-Za-z0-9_-]*\.(jpg|jpeg|png|webp)$', caseSensitive: false).hasMatch(foto));
+      }
+      data(b['criadoEm']); data(b['atualizadoEm']);
+      historico(b['historico']);
+      final emprestimos = lista(b['emprestimos']);
+      final usados = <String>{};
+      var abertos = 0;
+      for (final item in emprestimos) {
+        final e = mapa(item), emprestimoId = id(e['id']);
+        exigir(usados.add(emprestimoId));
+        ministerio(e['ministerioId']);
+        exigir(e['ministerioId'] == b['ministerioId']);
+        exigir({'membro', 'ministerio'}.contains(e['destinoTipo']));
+        id(e['destinoId']); id(e['responsavelId']); texto(e['responsavelNome'], 200);
+        // IDs de membros/autores são históricos: excluir o cadastro não apaga
+        // um empréstimo antigo, nem impede restaurar sua autoria e devolução.
+        if (e['destinoTipo'] == 'ministerio') {
+          ministerio(e['destinoId']); exigir(e['destinoId'] != e['ministerioId']);
+        }
+        idOpcional(e['responsavelAnteriorId']);
+        exigir(e.containsKey('responsavelAnteriorId') && e.containsKey('devolvidoEm') && e.containsKey('conservacaoDevolucao'));
+        data(e['previsaoDevolucao'], dia: true); data(e['criadoEm']); autoria(e);
+        texto(e['observacao'], 2000, vazio: true);
+        if (e['devolvidoEm'] == null) {
+          abertos++;
+          exigir(e['conservacaoDevolucao'] == null && e['devolvidoPorId'] == null && e['devolvidoPorNome'] == null && e['observacaoDevolucao'] == null);
+          exigir(b['responsavelId'] == e['responsavelId']);
+        } else {
+          data(e['devolvidoEm']);
+          exigir(conservacoes.contains(e['conservacaoDevolucao']));
+          id(e['devolvidoPorId']); texto(e['devolvidoPorNome'], 200); texto(e['observacaoDevolucao'], 2000, vazio: true);
+        }
+        // O mesmo empréstimo é replicado em vários bens; só os campos de
+        // retorno e o responsável anterior variam por item na devolução parcial.
+        final cabecalho = jsonEncode([for (final campo in ['ministerioId', 'destinoTipo', 'destinoId', 'responsavelId', 'responsavelNome',
+          'previsaoDevolucao', 'criadoEm', 'autorId', 'autorNome', 'observacao']) e[campo]]);
+        exigir(cabecalhos.putIfAbsent(emprestimoId, () => cabecalho) == cabecalho);
+      }
+      exigir(abertos == (b['estado'] == 'emprestado' ? 1 : 0));
+      if (b['estado'] == 'manutencao') {
+        final m = mapa(b['manutencao']);
+        data(m['iniciadaEm']); id(m['autorId']); texto(m['descricao'], 2000); dinheiro(m['custoCentavos']);
+      } else { exigir(b['manutencao'] == null); }
+      if (b['estado'] == 'baixado') {
+        data(b['baixadoEm']); texto(b['motivoBaixa'], 2000);
+      } else { exigir(b['baixadoEm'] == null && b['motivoBaixa'] == null); }
+    }
+    final conferencias = <String>{};
+    for (final c in documentos('patrimonioConferencias')) {
+      exigir(conferencias.add(id(c['id']))); ministerio(c['ministerioId']);
+      final local = texto(c['local'], 200, vazio: true);
+      exigir({'aberta', 'concluida'}.contains(c['estado']));
+      data(c['criadoEm']); autoria(c);
+      if (c['atualizadoEm'] != null) data(c['atualizadoEm']);
+      final eventos = historico(c['historico'], conferencia: true);
+      final fechada = c['estado'] == 'concluida';
+      if (fechada) {
+        data(c['concluidaEm']); id(c['concluidaPorId']);
+        exigir((eventos.last as Map)['acao'] == 'conferenciaConclusao');
+      } else {
+        exigir(c['concluidaEm'] == null && c['concluidaPorId'] == null &&
+            !eventos.any((e) => (e as Map)['acao'] == 'conferenciaConclusao'));
+      }
+      final usados = <String>{};
+      for (final item in lista(c['itens'])) {
+        final s = mapa(item), bemId = id(s['bemId']);
+        exigir(usados.add(bemId));
+        final b = bens[bemId];
+        exigir(b != null && b['ministerioId'] == c['ministerioId'] && b['codigo'] == s['codigo']);
+        codigo(s['codigo']); texto(s['nome'], 160); texto(s['localAtual'], 200, vazio: true);
+        exigir(conservacoes.contains(s['conservacao']) && estados.contains(s['estado']));
+        exigir(local.isEmpty || s['localAtual'] == local);
+        // Nome, condição, local e estado são snapshots: não comparar com o bem
+        // atual, que pode ter sido movimentado, reparado ou baixado depois.
+        final resultado = s['resultado'];
+        exigir({'presente', 'faltante', 'avariado'}.contains(resultado) || (!fechada && resultado == null));
+        if (s['conferidoEm'] != null) {
+          exigir(resultado != null); data(s['conferidoEm']); autoria(s); texto(s['observacao'], 2000, vazio: true);
+        } else {
+          // Fechar marca como faltante os itens que ninguém conferiu.
+          exigir(resultado == null || (fechada && resultado == 'faltante'));
+          exigir(s['autorId'] == null && s['autorNome'] == null && s['observacao'] == null);
+        }
+      }
+    }
+  }
+
   void _validarMinisterio(Map<String, List<Map<String, dynamic>>> colecoes) {
     List<Map<String, dynamic>> documentos(String nome) => colecoes[nome] ?? store.listar(nome);
     bool texto(Object? v) => v is String && v.trim().isNotEmpty;

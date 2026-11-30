@@ -59,6 +59,8 @@ enum Permissao {
   cartazes('Cartazes', AreaPermissao.comunicacao, ''),
   galeria('Galeria do site', AreaPermissao.comunicacao, 'Fotos do carrossel da página inicial.'),
   gestaoCasa('Gestão da Casa: pendências, compras e manutenção', AreaPermissao.gestao, ''),
+  patrimonio('Abrir o Patrimônio', AreaPermissao.gestao, 'Os bens dependem dos acessos por ministério, concedidos no próprio módulo. Esta permissão sozinha não libera bens.'),
+  patrimonioGeral('Gestão geral do Patrimônio', AreaPermissao.gestao, 'Gerencia bens de todos os ministérios e da Igreja / Uso geral; concede acessos locais de Gestão e Consulta.'),
   atas('Atas de reunião', AreaPermissao.gestao, ''),
   atasSigilosas('Ver e escrever atas sigilosas', AreaPermissao.gestao, ''),
   atasTodosMinisterios('Ver atas de todos os ministérios', AreaPermissao.gestao, 'Sem esta, a pessoa só vê as atas dos ministérios de que participa (pelo cadastro de membro ligado à conta).'),
@@ -93,6 +95,7 @@ enum Permissao {
         casaisGerenciar => {casais},
         atasSigilosas || atasTodosMinisterios => {atas},
         bazarGerenciar || bazarCaixa || bazarRelatorios => {bazar},
+        patrimonioGeral => {patrimonio},
         _ => const {},
       };
 
@@ -134,6 +137,7 @@ const _verPastoralELouvor = {Permissao.escalasVer, Permissao.verPastoral, Permis
 /// Os perfis de fábrica. Viram dados editáveis em data/perfis.json; "Restaurar padrão" volta a estes.
 enum PerfilPadrao {
   administrador('Administrador', 'Tudo, inclusive configurações, backup e usuários.', {
+    Permissao.patrimonioGeral,
     ..._base, Permissao.motivosParticulares, Permissao.motivosEditar, Permissao.mensagens, Permissao.agendaEditar,
     Permissao.galeria, Permissao.membros, Permissao.gestaoCasa, Permissao.resumo, Permissao.projetar, Permissao.admin, Permissao.usuarios,
     Permissao.visitantes, Permissao.visitantesHistorico, Permissao.visitantesCadastrar, Permissao.escalasVer, ..._todasEscalas,
@@ -200,6 +204,9 @@ enum PerfilPadrao {
   }),
   integrante('Integrante', 'Consulta a própria escala e avisa indisponibilidades.', {
     Permissao.sessao, Permissao.minhaEscala, Permissao.indisponibilidade,
+  }),
+  patrimonioGeral('Gestor geral do Patrimônio', 'Gerencia os bens de todos os ministérios e da Igreja / Uso geral e concede acessos locais.', {
+    Permissao.sessao, Permissao.patrimonioGeral,
   }),
   // Conta de máquina: o DiakoPlayer (PC do som) lê o culto e o repertório para montar a fila do louvor.
   player('DiakoPlayer', 'Conta do PC do som: o DiakoPlayer lê as escalas e o repertório para montar a fila do louvor. Não entra no painel.', {
@@ -270,12 +277,13 @@ class Perfil {
   static final player = PerfilPadrao.player.criar();
   static final bazar = PerfilPadrao.bazar.criar();
   static final bazarCoordenacao = PerfilPadrao.bazarCoordenacao.criar();
+  static final patrimonioGeral = PerfilPadrao.patrimonioGeral.criar();
 
   /// Os padrões de fábrica, na ordem de [PerfilPadrao].
   static final List<Perfil> values = [
     administrador, pastor, secretaria, midia, telao, recepcao, gestaoCasa, comissaoLouvor, comissaoInfantil, comissaoRecepcao,
     louvor, ministro, pregador,
-    integrante, player, liderCasais, bazar, bazarCoordenacao,
+    integrante, player, liderCasais, bazar, bazarCoordenacao, patrimonioGeral,
   ];
 
   /// Padrão de fábrica com este id (os perfis configurados ficam em `Perfis`).
@@ -329,6 +337,8 @@ Permissao permissaoDaRota(String metodo, String caminho) {
   // Certificado de batismo (geração do PDF e as imagens de assinatura/carimbo salvas).
   if (comeca('api/certificado')) return Permissao.membros;
   if (comeca('api/casa')) return Permissao.gestaoCasa;
+  // O serviço confere acesso ao proprietário em cada leitura e alteração, inclusive fotos/documentos.
+  if (comeca('api/patrimonio')) return Permissao.sessao;
   if (comeca('api/bazar')) {
     if (caminho.startsWith('api/bazar/relatorio')) return Permissao.bazarRelatorios;
     // Vender é do voluntário; caixa (abrir, sangria, fechar) e cancelar venda, de quem cuida do caixa.

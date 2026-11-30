@@ -1,0 +1,144 @@
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:diako_server/app.dart';
+import 'package:diako_server/auth.dart';
+import 'package:diako_server/backup.dart';
+import 'package:diako_server/cartazes.dart';
+import 'package:diako_server/config.dart';
+import 'package:diako_server/configuracoes.dart';
+import 'package:diako_server/historico.dart';
+import 'package:diako_server/holyrics.dart';
+import 'package:diako_server/permissoes.dart';
+import 'package:diako_server/store.dart';
+import 'package:diako_server/usuarios.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+import 'package:image/image.dart' as img;
+import 'package:path/path.dart' as p;
+import 'package:shelf/shelf.dart';
+import 'package:test/test.dart';
+
+void main() {
+  late Directory tmp;
+  late Store store;
+  late Handler handler;
+  late String admin, gestor, consulta, outro, gestorId, consultaId;
+
+  Future<(int, dynamic)> chamar(String metodo, String caminho, {String? token, Object? json, List<int>? bytes}) async {
+    final r = await handler(Request(metodo, Uri.parse('http://x$caminho'),
+        headers: {if (token != null) 'authorization': 'Bearer $token', if (json != null) 'content-type': 'application/json'},
+        body: bytes ?? (json == null ? null : jsonEncode(json))));
+    final dados = await r.read().expand((b) => b).toList();
+    final texto = utf8.decode(dados, allowMalformed: true);
+    return (r.statusCode, texto.startsWith('{') || texto.startsWith('[') ? jsonDecode(texto) : dados);
+  }
+
+  Future<void> conceder(String usuarioId, String ministerioId, String nivel) async {
+    final r = await chamar('PUT', '/api/patrimonio/acessos', token: admin,
+        json: {'usuarioId': usuarioId, 'ministerioId': ministerioId, 'nivel': nivel});
+    expect(r.$1, 200, reason: '${r.$2}');
+  }
+
+  Future<Map<String, dynamic>> criar(String ministerioId) async {
+    final r = await chamar('POST', '/api/patrimonio/bens', token: admin, json: {
+      'ministerioId': ministerioId, 'nome': 'Mesa $ministerioId', 'categoria': 'Móveis',
+      'origem': 'compra', 'localHabitual': 'Depósito', 'localAtual': 'Depósito',
+      'conservacao': 'bom', 'valorCentavos': 25000,
+    });
+    expect(r.$1, 201, reason: '${r.$2}');
+    return Map<String, dynamic>.from(r.$2 as Map);
+  }
+
+  setUp(() async {
+    tmp = await Directory.systemTemp.createTemp('diako_patrimonio_api');
+    final config = Config.lerJson('{"senhaAdmin":"senha-teste"}', pastaBase: tmp.path);
+    store = Store(config.pastaDados);
+    await store.carregar();
+    await store.salvar('ministerios', {'id': 'louvor', 'nome': 'Louvor'});
+    await store.salvar('ministerios', {'id': 'infantil', 'nome': 'Infantil'});
+    await store.salvar('membros', {'id': 'maria', 'nome': 'Maria', 'cpf': 'sigiloso', 'telefone': 'privado'});
+    final cfg = await Configuracoes.carregar(config, urlDetectada: 'http://192.168.0.10:8080');
+    final usuarios = Usuarios(config.pastaDados);
+    final perfil = Perfil(id: 'equipe-patrimonio', nome: 'Equipe', descricao: '', permissoes: {Permissao.sessao});
+    gestorId = (await usuarios.criar(nome: 'Ana', login: 'ana', perfil: perfil, senha: 'senha-forte-123')).id;
+    consultaId = (await usuarios.criar(nome: 'Beto', login: 'beto', perfil: perfil, senha: 'senha-forte-123')).id;
+    await usuarios.criar(nome: 'Caio', login: 'caio', perfil: Perfil.bazarCoordenacao, senha: 'senha-forte-123');
+    final auth = Auth(conferirSenha: cfg.conferirSenha, pastaDados: config.pastaDados, usuarios: usuarios);
+    final web = Directory(p.join(tmp.path, 'web'))..createSync();
+    handler = Servidor(store: store, auth: auth,
+      holyrics: HolyricsDireto(host: 'h', porta: 1, token: 't', cliente: MockClient((_) async => http.Response('{}', 200))),
+      cartazes: Cartazes(config.pastaCartazes), backup: Backup(pastaDados: config.pastaDados),
+      pastaWeb: web.path, urlOracao: cfg.urlOracao, cartazesNoHolyrics: false,
+      historico: Historico(config.pastaDados), cfg: cfg).handler;
+    Future<String> entrar(Map<String, String> corpo) async => (await chamar('POST', '/api/login', json: corpo)).$2['token'] as String;
+    admin = await entrar({'senha': 'senha-teste'});
+    gestor = await entrar({'usuario': 'ana', 'senha': 'senha-forte-123'});
+    consulta = await entrar({'usuario': 'beto', 'senha': 'senha-forte-123'});
+    outro = await entrar({'usuario': 'caio', 'senha': 'senha-forte-123'});
+  });
+  tearDown(() async { await store.fechar(); await tmp.delete(recursive: true); });
+
+  test('sessão obrigatória e nenhum acesso implícito pelo Bazar', () async {
+    expect((await chamar('GET', '/api/patrimonio')).$1, 401);
+    expect((await chamar('GET', '/api/patrimonio', token: outro)).$1, 403);
+    expect((await chamar('GET', '/api/patrimonio', token: admin)).$1, 200);
+    expect(Permissao.porNome('patrimonioGeral'), isNotNull);
+  });
+
+  test('isolamento por ministério, consulta sem escrita e revogação imediata', () async {
+    await conceder(gestorId, 'louvor', 'gestao');
+    await conceder(consultaId, 'louvor', 'consulta');
+    final bem = await criar('louvor');
+    final privado = await criar('infantil');
+    final lista = (await chamar('GET', '/api/patrimonio', token: gestor)).$2;
+    expect((lista['bens'] as List).map((b) => b['id']), [bem['id']]);
+    expect((await chamar('GET', '/api/patrimonio/bens/${privado['id']}', token: gestor)).$1, 403);
+    expect((await chamar('PUT', '/api/patrimonio/bens/${bem['id']}', token: consulta, json: {'nome': 'Mudou'})).$1, 403);
+    expect((await chamar('PUT', '/api/patrimonio/acessos', token: gestor,
+      json: {'usuarioId': consultaId, 'ministerioId': 'infantil', 'nivel': 'gestao'})).$1, 403);
+    expect((await chamar('GET', '/api/eu', token: gestor)).$2['permissoes'], contains('patrimonio'));
+    expect((await chamar('DELETE', '/api/patrimonio/acessos/$gestorId/louvor', token: admin)).$1, 200);
+    expect((await chamar('GET', '/api/patrimonio', token: gestor)).$1, 403);
+    expect((await chamar('GET', '/api/eu', token: gestor)).$2['permissoes'], isNot(contains('patrimonio')));
+  });
+
+  test('foto privada, etiquetas e relatórios respeitam o escopo', () async {
+    await conceder(gestorId, 'louvor', 'gestao');
+    final bem = await criar('infantil');
+    final caminho = '/api/patrimonio/bens/${bem['id']}';
+    final foto = img.encodeJpg(img.Image(width: 8, height: 8));
+    expect((await chamar('POST', '$caminho/foto', token: gestor, bytes: foto)).$1, 403);
+    expect((await chamar('POST', '$caminho/foto', token: admin, bytes: foto)).$1, 200);
+    expect((await chamar('GET', '$caminho/foto', token: gestor)).$1, 403);
+    expect((await chamar('GET', '$caminho/foto', token: admin)).$1, 200);
+    expect((await chamar('GET', '/api/patrimonio/etiquetas.pdf?ids=${bem['id']}', token: gestor)).$1, 403);
+    expect((await chamar('GET', '/api/patrimonio/relatorio.csv?ministerioId=infantil', token: gestor)).$1, 403);
+    expect((await chamar('GET', '/api/patrimonio/etiquetas.pdf?ids=${bem['id']}', token: admin)).$1, 200);
+    expect((await chamar('GET', '/api/patrimonio/relatorio.pdf?ministerioId=infantil', token: admin)).$1, 200);
+  });
+
+  test('destino consulta apenas projeção dos recebidos, sem ficha completa de pessoas', () async {
+    await conceder(gestorId, 'louvor', 'gestao');
+    await conceder(consultaId, 'infantil', 'consulta');
+    final bem = await criar('louvor');
+    final saida = await chamar('POST', '/api/patrimonio/emprestimos', token: gestor, json: {
+      'bemIds': [bem['id']], 'destinoTipo': 'ministerio', 'destinoId': 'infantil',
+      'responsavelId': 'maria', 'previsaoDevolucao': '2099-12-01',
+    });
+    expect(saida.$1, 201, reason: '${saida.$2}');
+    final lista = (await chamar('GET', '/api/patrimonio', token: consulta)).$2;
+    expect(lista['bens'], isEmpty);
+    expect((lista['recebidos'] as List), hasLength(1));
+    expect(lista['recebidos'][0]['destinoId'], 'infantil');
+    expect(lista['recebidos'][0]['destinoNome'], 'Infantil');
+    expect(jsonEncode(lista['recebidos']), isNot(contains('valorCentavos')));
+    expect((await chamar('GET', '/api/patrimonio/bens/${bem['id']}', token: consulta)).$1, 403);
+    expect((await chamar('POST', '/api/patrimonio/emprestimos/${saida.$2['id']}/devolver', token: consulta,
+      json: {'bemIds': [bem['id']], 'conservacao': 'bom'})).$1, 403);
+    final pessoas = await chamar('GET', '/api/patrimonio/pessoas', token: gestor);
+    expect(pessoas.$1, 200);
+    expect(jsonEncode(pessoas.$2), isNot(contains('sigiloso')));
+    expect(jsonEncode(pessoas.$2), isNot(contains('privado')));
+  });
+}

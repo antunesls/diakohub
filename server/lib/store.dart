@@ -29,6 +29,39 @@ class Store {
   // Serializa as operações inteiras (ler o estado, gravar, publicar), na ordem pedida.
   Future<void> _fila = Future.value();
   Future<void> _filaCasais = Future.value();
+  static final _filasPatrimonio = <String, Future<void>>{};
+  static final _zonaPatrimonio = Object();
+
+  /// Mesma fila para domínio, fotos, backup e restauração da instalação.
+  Future<T> serializarPatrimonio<T>(Future<T> Function() operacao) =>
+      serializarPatrimonioNaPasta(pasta, operacao);
+
+  /// FIFO por pasta absoluta normalizada, compartilhada entre instâncias neste
+  /// isolate. Chamadas aninhadas devem ser aguardadas e reutilizam o dono ativo.
+  /// Uma callback tardia pode herdar a Zone, mas nunca um bloqueio já encerrado.
+  static Future<T> serializarPatrimonioNaPasta<T>(String pasta, Future<T> Function() operacao) {
+    final absoluta = p.normalize(p.absolute(pasta));
+    final chave = Platform.isWindows ? absoluta.toLowerCase() : absoluta;
+    final donos = Zone.current[_zonaPatrimonio] as Map<String, _DonoPatrimonio>? ?? const {};
+    if (donos[chave]?.ativo == true) return Future<T>.sync(operacao);
+
+    final resultado = (_filasPatrimonio[chave] ?? Future<void>.value()).then((_) {
+      final dono = _DonoPatrimonio();
+      return runZoned(() async {
+        try {
+          return await operacao();
+        } finally {
+          dono.ativo = false;
+        }
+      }, zoneValues: {_zonaPatrimonio: {...donos, chave: dono}});
+    });
+    final fila = resultado.then<void>((_) {}, onError: (Object _, StackTrace __) {});
+    _filasPatrimonio[chave] = fila;
+    fila.then((_) {
+      if (identical(_filasPatrimonio[chave], fila)) _filasPatrimonio.remove(chave);
+    });
+    return resultado;
+  }
 
   /// Compartilha o bloqueio entre encontros, roteiros e limpeza de membros.
   /// Não é uma transação entre coleções; cada gravação continua atômica por arquivo.
@@ -42,7 +75,8 @@ class Store {
     'indisponibilidades', 'linksEscala', 'repertorio', 'palavras', 'roteiros', 'escolhasPalavra', 'gestaoCasa', 'atas',
     'ministerios', 'devocionais', 'assinaturasDevocionais', 'enviosDevocionais', 'trilhasDevocionais', 'configDevocionais',
     'casaisContatos', 'casaisEnvios', 'encontros', 'inscricoes', 'tarefasEncontros', 'materiais', 'tiposMaterial', 'convidados', 'semanasEscala',
-    'bazarEdicoes', 'bazarItens', 'bazarDoacoes', 'bazarCaixas', 'bazarVendas'];
+    'bazarEdicoes', 'bazarItens', 'bazarDoacoes', 'bazarCaixas', 'bazarVendas',
+    'patrimonioBens', 'patrimonioConferencias'];
 
   Stream<String> get mudancas => _mudancas.stream;
   Map<String, int> get versoes => Map.unmodifiable(_versoes);
@@ -145,3 +179,7 @@ String novoId() {
 }
 
 final _rng = Random.secure();
+
+class _DonoPatrimonio {
+  bool ativo = true;
+}

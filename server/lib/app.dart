@@ -23,6 +23,8 @@ import 'auth.dart';
 import 'backup.dart';
 import 'bazar.dart';
 import 'bazar_pdf.dart';
+import 'patrimonio.dart';
+import 'patrimonio_api.dart';
 import 'backup_cifrado.dart';
 import 'cadastro_publico.dart';
 import 'cartazes.dart';
@@ -149,6 +151,10 @@ class Servidor {
   late final Materiais materiais = Materiais(store, agora: _agora);
   late final GestaoCasa casa = GestaoCasa(store, agora: _agora);
   late final Bazar bazar = Bazar(store, agora: _agora);
+  late final Patrimonio patrimonio = Patrimonio(store, agora: _agora);
+  late final Future<void> _patrimonioPronto = patrimonio.carregar();
+  late final PatrimonioApi _apiPatrimonio = PatrimonioApi(patrimonio: patrimonio, pronto: _patrimonioPronto,
+    store: store, auth: auth, urlBase: () => _urlBase, igreja: () => nomeIgreja);
   late final AnexosCasa fotosBazar = AnexosCasa.bazar(store.pasta);
   late final AnexosCasa anexosCasa = AnexosCasa(store.pasta);
   late final Atas atas = Atas(store, agora: _agora);
@@ -345,6 +351,8 @@ class Servidor {
       ..post('/api/login', _login)
       ..post('/api/logout', _logout)
       ..get('/api/eu', _eu)
+      ..mount('/api/patrimonio', _apiPatrimonio.handler)
+      ..get('/ajuda/patrimonio', (Request _) => _pagina('ajuda-patrimonio.html'))
       ..post('/api/eu/senha', _minhaSenha)
       ..get('/api/admin/usuarios', _listarUsuarios)
       ..post('/api/admin/usuarios', _criarUsuario)
@@ -981,8 +989,10 @@ class Servidor {
   // ---------- Usuários e perfis ----------
 
   /// GET /api/eu — quem está logado e o que pode fazer (o painel e o app escondem o resto).
-  Response _eu(Request req) {
+  Future<Response> _eu(Request req) async {
     final c = Auth.contaDa(req)!;
+    await _patrimonioPronto;
+    final temPatrimonio = patrimonio.temAcesso(c);
     return _json({
       'id': c.id,
       'nome': c.nome,
@@ -991,10 +1001,10 @@ class Servidor {
       'perfil': c.perfil.id,
       'perfilNome': c.perfil.nome,
       'perfis': c.perfis,
-      'permissoes': [for (final p in c.perfil.permissoes) p.name],
+      'permissoes': {for (final p in c.perfil.permissoes) p.name, if (temPatrimonio) 'patrimonio'}.toList(),
       'trocarSenha': c.trocarSenha,
       'senhaMinima': senhaMinima,
-      'entrada': c.perfil.entrada,
+      'entrada': temPatrimonio ? '/painel' : c.perfil.entrada,
       'site': {'ativo': cfg?.siteAtivo ?? false, 'galeria': cfg?.siteGaleria ?? false},
       // Regra da igreja para o telão (o app projeta direto no Holyrics, então precisa saber).
       'textoMotivos': cfg?.textoMotivos ?? true,

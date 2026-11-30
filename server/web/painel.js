@@ -9,6 +9,7 @@ const ORIGENS = { site: 'pelo site', app: 'pelo tablet', painel: 'pelo painel' }
 // ---------- Login ----------
 
 function sair() {
+  document.dispatchEvent(new Event('sessao-encerrada'));
   if (token) fetch('/api/logout', { method: 'POST', headers: { Authorization: 'Bearer ' + token } }).catch(() => {});
   token = null;
   eu = null;
@@ -2545,6 +2546,7 @@ function conectarTempoReal() {
   ws.onopen = () => ($('conexao').textContent = '● ao vivo');
   ws.onmessage = (e) => {
     const { tipo } = JSON.parse(e.data);
+    document.dispatchEvent(new CustomEvent('dados-painel', { detail: { tipo } }));
     if (tipo === 'motivos') { if (pode('motivosVer')) carregarMotivos(); }
     else if (tipo === 'mensagens') { if (pode('mensagens')) carregarMensagens(); }
     else if ((tipo === abaAtual && abaAtual !== 'encontros') || (tipo === 'membros' && abaAtual === 'recados') || (tipo === 'visitas' && abaAtual === 'membros') ||

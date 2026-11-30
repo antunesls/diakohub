@@ -39,6 +39,7 @@ const MENU_GRUPOS = [
     { id: 'bazarEtiquetas', titulo: 'Etiquetas', permissao: 'bazar' },
   ] },
   { nome: 'Operação', itens: [
+    { id: 'patrimonio', titulo: 'Patrimônio', permissao: 'patrimonio' },
     { id: 'gestaoCasa', titulo: 'Gestão da Casa', permissao: 'gestaoCasa', badge: 'badge-casa' },
     { id: 'atas', titulo: 'Atas de reunião', permissao: 'atas', badge: 'badge-atas' },
     { id: 'historico', titulo: 'Histórico', permissao: 'painel' },

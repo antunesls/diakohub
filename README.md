@@ -69,7 +69,15 @@ O menu é organizado por área, e cada pessoa vê só o que os seus perfis permi
 | Acompanhamento | Motivos de oração, Mensagens, Membros, Casais e Família, Encontros e inscrições, Ministérios |
 | Cultos | Escalas, Repertório, Roteiros, Palavras |
 | Comunicação | Agenda, Recados, Cartazes, Galeria, Devocionais, Resumo da semana |
-| Operação | Gestão da Casa, Atas de reunião, Histórico, Auditoria, Status, Acessos às escalas, Usuários e acessos, Administração |
+| Operação | Patrimônio, Gestão da Casa, Atas de reunião, Histórico, Auditoria, Status, Acessos às escalas, Usuários e acessos, Administração |
+
+### Patrimônio dos Ministérios
+
+A aba **Patrimônio** controla equipamentos de uso dos ministérios e da **Igreja / Uso geral**, separados das mercadorias do Bazar. Cada bem tem código/QR próprios, foto, conservação, localização, responsável e histórico. Inclui empréstimos com prazo obrigatório, devoluções parciais, manutenção simples, baixa justificada, conferência por lista/QR e etiquetas/relatórios.
+
+Os acessos são explícitos por usuário e ministério: **Gestão** registra operações; **Consulta** apenas visualiza. O **Administrador** e o perfil **Gestor geral do Patrimônio** têm acesso global e concedem acessos locais dentro do módulo. Perfis do Bazar e participação em ministérios não concedem acesso automático. O destinatário de um empréstimo vê apenas os bens recebidos e dados mínimos, não o restante do patrimônio de origem. Guia: `/ajuda/patrimonio`.
+
+Dados e fotos entram no backup; concessões de acesso ficam em `data/patrimonio-acessos.json`, separadas do backup comum, como contas e perfis.
 
 ### Acompanhamento
 
