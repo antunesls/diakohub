@@ -107,3 +107,4 @@ dialog.pt-dialogo { width: min(780px, calc(100vw - 24px)); max-height: calc(100d
 }
 @media (max-width: 420px) { .pt-tiles { grid-template-columns: minmax(0, 1fr); } }
 .pt-tabela .pt-acoes { flex-wrap: nowrap; margin: 0; }
+.pt-previa-foto { width: 220px; margin-top: 8px; }

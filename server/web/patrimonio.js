@@ -18,6 +18,7 @@ let ptSelecionado = null;
 let ptCarga = 0;
 let ptSessao = 0;
 let ptLinkAberto = false;
+let ptAvisoDepois = '';
 const ptSessaoValida = (geracao) => !!token && geracao === ptSessao;
 const ptNomeEscopo = (id) => ptContexto.escopos.find((e) => e.id === id)?.nome || (id === 'igreja' ? 'Igreja / Uso geral' : id);
 const ptGestao = (id) => ptContexto.global || ptContexto.escopos.some((e) => e.id === id && e.nivel === 'gestao');
@@ -147,6 +148,7 @@ async function carregarPatrimonio() {
     ptPessoasCache = pessoas;
     ptMensagem('');
     renderPatrimonio();
+    if (ptAvisoDepois) { ptMensagem(ptAvisoDepois); ptAvisoDepois = ''; }
     if (!ptLinkAberto) {
       ptLinkAberto = true;
       const id = new URLSearchParams(location.search).get('bem');
@@ -433,18 +435,32 @@ function ptFormulario(titulo, campos, salvar, textoSalvar = 'Salvar') {
       input.value = o.opcoes.some(([v]) => v === o.valor) ? o.valor : (o.opcoes[0]?.[0] ?? '');
     } else if (o.tipo === 'textarea') input = el('textarea', { maxlength: o.maximo || 1000 });
     else if (o.tipo === 'checkbox') input = el('input', { type: 'checkbox' });
+    else if (o.tipo === 'file') input = el('input', { type: 'file', accept: o.accept });
     else input = el('input', { type: o.tipo || 'text', inputmode: o.inputmode, maxlength: o.maximo || 200, list: o.lista });
     if (!o.checks) {
       input.name = chave;
       input.setAttribute('aria-label', nome);
       input.required = !!o.obrigatorio;
-      if (!o.opcoes && o.tipo !== 'checkbox') input.value = o.valor ?? '';
+      if (!o.opcoes && o.tipo !== 'checkbox' && o.tipo !== 'file') input.value = o.valor ?? '';
+    }
+    if (o.tipo === 'file' && o.previa) {
+      // Prévia da foto escolhida (ou da atual, na edição), antes de salvar.
+      const previa = el('div', { class: 'pt-foto-g pt-previa-foto' });
+      if (o.previa !== true) previa.append(el('img', { src: o.previa, alt: 'Foto atual' }));
+      else previa.hidden = true;
+      input.addEventListener('change', () => {
+        const f = input.files[0];
+        previa.querySelector('img')?.remove();
+        if (f) previa.append(el('img', { src: URL.createObjectURL(f), alt: 'Foto escolhida' }));
+        previa.hidden = !previa.querySelector('img');
+      });
+      input.previa = previa;
     }
     inputs[chave] = input;
     form.append(o.tipo === 'checkbox'
       ? el('label', { class: 'pt-largo pt-confirma' }, input, nome)
       : el(o.checks ? 'div' : 'label', { class: o.largo || o.checks ? 'pt-largo' : '' }, o.checks ? el('span', { class: 'pt-rotulo' }, nome) : nome, input,
-        o.ajuda ? el('small', { class: 'dica' }, o.ajuda) : null));
+        o.ajuda ? el('small', { class: 'dica' }, o.ajuda) : null, input.previa || null));
   }
   const erro = el('p', { class: 'erro pt-largo', role: 'alert' });
   const enviar = el('button', { type: 'submit', class: 'botao' }, textoSalvar);
@@ -461,7 +477,7 @@ function ptFormulario(titulo, campos, salvar, textoSalvar = 'Salvar') {
         if (o.checks) {
           valores[chave] = [...i.querySelectorAll('input:checked')].map((x) => x.value);
           if (o.obrigatorio && !valores[chave].length) throw new Error(`Escolha ao menos um item em "${nome}".`);
-        } else valores[chave] = o.tipo === 'checkbox' ? i.checked : i.value.trim();
+        } else valores[chave] = o.tipo === 'checkbox' ? i.checked : o.tipo === 'file' ? (i.files[0] || null) : i.value.trim();
       }
       await salvar(valores);
       if (!ptSessaoValida(sessao)) return;
@@ -481,6 +497,8 @@ async function cadastroPatrimonio(bem) {
   const pessoas = await ptPessoas();
   if (!ptSessaoValida(sessao)) return;
   const ocupado = bem && ['emprestado', 'manutencao'].includes(bem.estado);
+  const fotoAtual = bem?.foto ? await urlAutenticada(`/api/patrimonio/bens/${bem.id}/foto?v=${encodeURIComponent(bem.foto)}`).catch(() => null) : null;
+  if (!ptSessaoValida(sessao)) return;
   const campos = [
     ...(!bem ? [ptCampoEscopo()] : []),
     ['Equipamento', 'nome', { obrigatorio: true, valor: bem?.nome, maximo: 160 }],
@@ -495,16 +513,29 @@ async function cadastroPatrimonio(bem) {
       ['Conservação', 'conservacao', { opcoes: PT_CONSERVACAO, valor: bem?.conservacao || 'bom' }],
     ] : []),
     ['Observações', 'observacao', { tipo: 'textarea', largo: true, valor: bem?.observacao }],
+    [bem?.foto ? 'Trocar a foto' : 'Foto', 'foto', { tipo: 'file', accept: 'image/jpeg,image/png', largo: true, previa: fotoAtual || true,
+      ajuda: 'Opcional. JPG ou PNG, até 15 MB. No celular, dá para tirar a foto na hora.' }],
     ...(!bem ? [['Cadastrar outro em seguida', 'continuar', { tipo: 'checkbox' }]] : []),
   ];
   let continuar = false;
   const f = ptFormulario(bem ? `Editar ${bem.codigo}` : 'Cadastrar equipamento', campos, async (v) => {
+    const foto = v.foto; delete v.foto; // a foto vai pelo envio próprio, depois de salvar
+    if (foto && !['image/jpeg', 'image/png'].includes(foto.type)) throw new Error('A foto precisa ser JPG ou PNG.');
+    if (foto && foto.size > 15 * 1024 * 1024) throw new Error('A foto passa de 15 MB. Escolha uma menor.');
     v.valorCentavos = ptCentavos(v.valor); delete v.valor;
     if (!v.dataAquisicao) v.dataAquisicao = null;
     if (!ocupado && !v.responsavelId) v.responsavelId = null;
     continuar = !!v.continuar; delete v.continuar;
     const salvo = await api(bem ? 'PUT' : 'POST', '/api/patrimonio/bens' + (bem ? '/' + bem.id : ''), v);
-    if (!bem) ptSelecionado = salvo.id;
+    ptSelecionado = salvo.id;
+    if (foto) {
+      try {
+        await api('POST', `/api/patrimonio/bens/${salvo.id}/foto`, foto, { bruto: true, tipo: foto.type });
+      } catch (e) {
+        // O equipamento já foi salvo: fecha o formulário (para não cadastrar de novo) e avisa.
+        ptAvisoDepois = `${salvo.codigo} foi salvo, mas a foto não foi enviada: ${e.message} Tente pela ficha.`;
+      }
+    }
   });
   if (!bem) f.dlg.addEventListener('close', () => { if (continuar) setTimeout(ptAcao(() => cadastroPatrimonio()), 0); }, { once: true });
 }

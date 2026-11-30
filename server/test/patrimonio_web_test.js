@@ -90,6 +90,14 @@ test('celular: etiqueta lida pelo QR, código completo ou só o número; emprés
   assert.match(html, /primeiro-acesso\.js/);
 });
 
+test('cadastro aceita foto, mas ela vai pelo envio próprio depois de salvar (o servidor recusa foto no JSON)', () => {
+  const js = ler('patrimonio.js');
+  const cadastro = js.slice(js.indexOf('async function cadastroPatrimonio'), js.indexOf('async function movimentarPatrimonio'));
+  assert.match(cadastro, /tipo: 'file'/);
+  assert.match(cadastro, /delete v\.foto/);
+  assert.ok(cadastro.indexOf("'/api/patrimonio/bens' + (bem") < cadastro.indexOf('/foto`, foto'), 'salva o equipamento antes de enviar a foto');
+});
+
 test('tela prevê recebidos, acessos, conferência e foto autenticada', () => {
   const js = ler('patrimonio.js');
   for (const texto of ['recebidos', 'conferencias', '/acessos', 'urlAutenticada', 'baixarArquivo']) {
