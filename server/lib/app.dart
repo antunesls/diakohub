@@ -661,6 +661,7 @@ class Servidor {
       ..get('/api/repertorio', _listarRepertorio)
       ..get('/api/repertorio/uso', _listarUsoRepertorio)
       ..get('/api/repertorio/youtube', _infoYoutubeRepertorio)
+      ..get('/api/repertorio/<id>/historico', _historicoTonsRepertorio)
       ..post('/api/repertorio/importar/previa', _previaRepertorio)
       ..post('/api/repertorio/importar', _importarRepertorio)
       ..post('/api/repertorio', _criarMusicaRepertorio)
@@ -4141,6 +4142,31 @@ class Servidor {
   Response _listarUsoRepertorio(Request _) => _json({
         for (final e in _usoDoRepertorio().entries) e.key: {'ultima': e.value.ultima, 'vezes': e.value.vezes},
       });
+
+  /// Tons das ocorrências vinculadas à música nas escalas até hoje.
+  Response _historicoTonsRepertorio(Request _, String id) {
+    if (store.buscar('repertorio', id) == null) return _erro(404, 'Música não encontrada.');
+    final hoje = diaEscala(_agora());
+    final nomes = _nomesEscala();
+    final cultos = _cultosVisiveis()
+        .where((c) => c.escalaLouvor && c.data.compareTo(hoje) <= 0)
+        .toList()
+      ..sort((a, b) {
+        final ordem = '${b.data} ${b.hora}'.compareTo('${a.data} ${a.hora}');
+        return ordem != 0 ? ordem : a.id.compareTo(b.id);
+      });
+    return _json([
+      for (final c in cultos)
+        for (final m in c.musicas.where((m) => m.repertorioId == id))
+          {
+            'cultoId': c.id, 'data': c.data, 'hora': c.hora, 'nome': c.nome, 'tom': m.tom,
+            'ministros': [
+              for (final pessoa in c.da(TipoEscala.louvor)['Ministro'] ?? const <String>[])
+                {'id': pessoa, 'nome': _nomeDe(nomes)(pessoa)},
+            ],
+          },
+    ]);
+  }
 
   /// GET /api/repertorio/youtube?link=… — título e cantor sugeridos pelo vídeo, para a ficha da música.
   Future<Response> _infoYoutubeRepertorio(Request req) async {
