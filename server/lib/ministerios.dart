@@ -134,6 +134,27 @@ class Ministerios {
     return v;
   }
 
+  /// Grupo que lidera: outro ministério (ex.: Comissão do Louvor lidera o Louvor). Vazio = nenhum.
+  String _liderMinisterio(Object? v, String id) {
+    if (v == null || v == '') return '';
+    if (v is! String || buscar(v) == null) throw const FormatException('Grupo de liderança não encontrado.');
+    if (v == id) throw const FormatException('Um ministério não pode liderar a si mesmo.');
+    if (buscar(v)!['liderMinisterio'] == id) {
+      throw const FormatException('Esse grupo já é liderado por este ministério: um não pode liderar o outro de volta.');
+    }
+    return v;
+  }
+
+  /// Ministério que lidera [ministerio], se ainda existir.
+  Map<String, dynamic>? grupoLider(Map<String, dynamic> ministerio) {
+    final id = ministerio['liderMinisterio'] as String? ?? '';
+    return id.isEmpty ? null : buscar(id);
+  }
+
+  /// Ministérios que [id] lidera, em ordem alfabética.
+  List<Map<String, dynamic>> liderados(String id) =>
+      listar().where((m) => m['liderMinisterio'] == id && m['id'] != id).toList();
+
   /// Id do líder, só se a pessoa ainda participa (pode ter saído pelo cadastro de membros).
   String? liderDe(Map<String, dynamic> ministerio) {
     final id = ministerio['lider'] as String? ?? '';
@@ -172,7 +193,16 @@ class Ministerios {
       if (corpo.containsKey('reuniao')) 'reuniao': _reuniao(corpo['reuniao']),
       if (corpo.containsKey('cor')) 'cor': _cor(corpo['cor']),
       if (corpo.containsKey('lider')) 'lider': _lider(corpo['lider'], atual),
+      if (corpo.containsKey('liderMinisterio')) 'liderMinisterio': _liderMinisterio(corpo['liderMinisterio'], id),
     };
+    // Liderança é de uma pessoa ou de um grupo, nunca dos dois.
+    if ((doc['liderMinisterio'] as String? ?? '').isNotEmpty && (doc['lider'] as String? ?? '').isNotEmpty) {
+      if (corpo.containsKey('liderMinisterio') && corpo['liderMinisterio'] != '' && corpo['liderMinisterio'] != null) {
+        doc['lider'] = '';
+      } else {
+        doc['liderMinisterio'] = '';
+      }
+    }
     if (nome != atual['nome']) {
       await _trocarNasPessoas(atual, (lista) => [for (final x in lista) chave(x) == chave(atual['nome'] as String) ? nome : x]);
       await store.salvarVarios('atas', [
@@ -213,6 +243,9 @@ class Ministerios {
       ].join(' e ')}: mude o ministério deles antes de excluir.');
     }
     await _trocarNasPessoas(atual, (lista) => [for (final x in lista) if (chave(x) != chave(atual['nome'] as String)) x]);
+    // Quem era liderado por este grupo fica sem liderança.
+    final liderados = [for (final m in store.listar(colecao)) if (m['liderMinisterio'] == id) {...m, 'liderMinisterio': ''}];
+    if (liderados.isNotEmpty) await store.salvarVarios(colecao, liderados);
     await store.excluir(colecao, id);
   });
 

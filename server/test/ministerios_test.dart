@@ -92,4 +92,40 @@ void main() {
     final conselho = await ministerios.editar('conselho', {'reuniao': '1º sábado, 9h', 'cor': ''});
     expect(conselho['reuniao'], '1º sábado, 9h');
   });
+
+  test('liderança por grupo: a comissão (outro ministério) lidera o louvor', () async {
+    final louvor = (await ministerios.criar({'nome': 'Louvor'}))['id'] as String;
+    final comissao = (await ministerios.criar({'nome': 'Comissão do Louvor'}))['id'] as String;
+    final infantil = (await ministerios.criar({'nome': 'Infantil'}))['id'] as String;
+    await store.salvarVarios('membros', [
+      {'id': 'm1', 'nome': 'Ana', 'ministerios': ['Louvor', 'Comissão do Louvor']},
+      {'id': 'm2', 'nome': 'Bruno', 'ministerios': ['Comissão do Louvor']},
+    ]);
+    await ministerios.editar(louvor, {'lider': 'm1'});
+    await ministerios.editar(louvor, {'lider': '', 'liderMinisterio': comissao});
+    var doc = ministerios.buscar(louvor)!;
+    expect(doc['liderMinisterio'], comissao);
+    expect(doc['lider'], '', reason: 'pessoa ou grupo, nunca os dois');
+    expect(ministerios.grupoLider(doc)!['nome'], 'Comissão do Louvor');
+    expect([for (final p in ministerios.pessoas(comissao)) p['nome']], ['Ana', 'Bruno']);
+
+    // A mesma comissão pode liderar mais de um ministério.
+    await ministerios.editar(infantil, {'liderMinisterio': comissao});
+    expect([for (final m in ministerios.liderados(comissao)) m['nome']], ['Infantil', 'Louvor']);
+
+    expect(() => ministerios.editar(comissao, {'liderMinisterio': comissao}), throwsA(isA<FormatException>()));
+    expect(() => ministerios.editar(comissao, {'liderMinisterio': louvor}), throwsA(isA<FormatException>()),
+        reason: 'um não lidera o outro de volta');
+    expect(() => ministerios.editar(louvor, {'liderMinisterio': 'nao-existe'}), throwsA(isA<FormatException>()));
+
+    // Voltar para uma pessoa tira o grupo.
+    await ministerios.editar(infantil, {'lider': '', 'liderMinisterio': ''});
+    await ministerios.editar(louvor, {'lider': 'm1'});
+    expect(ministerios.buscar(louvor)!['liderMinisterio'], '');
+
+    // Excluir o grupo deixa quem ele liderava sem liderança.
+    await ministerios.editar(louvor, {'lider': '', 'liderMinisterio': comissao});
+    await ministerios.excluir(comissao);
+    expect(ministerios.buscar(louvor)!['liderMinisterio'], '');
+  });
 }

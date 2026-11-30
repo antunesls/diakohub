@@ -35,10 +35,12 @@ test('Ministérios é uma tabela com busca e filtro, e edita numa gaveta', () =>
   const html = web('painel.html');
   assert.match(html, /<tbody id="mn-linhas"><\/tbody>/);
   assert.match(html, /<input type="search" id="mn-busca"/);
-  assert.match(html, /<option value="semlider">Sem líder<\/option>/);
+  assert.match(html, /<option value="semlider">Sem liderança<\/option>/);
   assert.match(html, /<dialog class="mn-gaveta" id="mn-gaveta"/);
   const js = web('ministerios.js');
   assert.match(js, /api\('PUT', `\/api\/ministerios\/\$\{encodeURIComponent\(m\.id\)\}`, dados\)/);
-  assert.match(js, /dados\.lider = lider\.value/, 'manda o líder escolhido');
+  assert.match(js, /dados\.liderMinisterio = lider\.value\.startsWith\('m:'\)/, 'liderança pode ser um grupo (outro ministério)');
+  assert.match(js, /dados\.lider = lider\.value\.startsWith\('p:'\)/, 'ou uma pessoa');
+  assert.match(html, /<th>Liderança<\/th>/);
   assert.doesNotMatch(js, /confirm\(/, 'a confirmação de exclusão fica dentro da gaveta');
 });

@@ -2002,6 +2002,15 @@ class Servidor {
             if (cadastro) 'lider': atas.ministerios.liderDe(m),
             if (cadastro && atas.ministerios.liderDe(m) != null)
               'liderNome': store.buscar('membros', atas.ministerios.liderDe(m)!)?['nome'],
+            if (cadastro) ...() {
+              final grupo = atas.ministerios.grupoLider(m);
+              return <String, Object?>{
+                'liderMinisterio': grupo?['id'],
+                if (grupo != null) 'liderMinisterioNome': grupo['nome'],
+                if (grupo != null) 'liderGrupo': atas.ministerios.pessoas(grupo['id'] as String),
+                'lidera': [for (final l in atas.ministerios.liderados(m['id'] as String)) l['nome']],
+              };
+            }(),
           },
       ],
       if (cadastro) 'semCadastro': [

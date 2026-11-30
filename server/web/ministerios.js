@@ -30,7 +30,7 @@ function ministeriosFiltrados() {
   const filtro = $('mn-filtro').value;
   return ministeriosLista.filter((m) =>
     (!k || mnChave(m.nome).includes(k) || mnChave(m.descricao).includes(k)) &&
-    (filtro === 'fixos' ? m.fixo : filtro === 'outros' ? !m.fixo : filtro === 'semlider' ? !m.lider : filtro === 'vazios' ? !m.pessoas : true));
+    (filtro === 'fixos' ? m.fixo : filtro === 'outros' ? !m.fixo : filtro === 'semlider' ? !m.lider && !m.liderMinisterio : filtro === 'vazios' ? !m.pessoas : true));
 }
 
 function desenharListaMinisterios() {
@@ -40,8 +40,9 @@ function desenharListaMinisterios() {
     el('td', {}, el('div', { class: 'mn-nome' },
       el('span', { class: 'mn-ponto', style: m.cor ? `background:${m.cor}` : null }),
       el('div', {}, el('strong', {}, m.nome, m.fixo ? el('span', { class: 'mn-tag' }, 'fixo') : null),
-        el('small', { title: m.descricao || null }, m.descricao || 'Sem descrição')))),
-    el('td', {}, m.liderNome || el('span', { class: 'dica' }, 'Sem líder')),
+        el('small', { title: m.descricao || null }, m.descricao || 'Sem descrição'),
+        m.lidera && m.lidera.length ? el('small', {}, 'Lidera: ' + m.lidera.join(', ')) : null))),
+    el('td', {}, celulaLideranca(m)),
     el('td', { class: 'n' }, String(m.pessoas)),
     el('td', { class: 'n' }, String(m.atas)),
     el('td', { class: 'n' }, String(m.bens)),
@@ -49,6 +50,21 @@ function desenharListaMinisterios() {
     el('td', { style: 'text-align:right' }, botao('Editar', () => abrirMinisterio(m.id), 'secundario pequeno')))),
   ...(itens.length ? [] : [el('tr', {}, el('td', { colspan: '7', class: 'mn-vazio' },
     ministeriosLista.length ? 'Nenhum ministério com essa busca ou filtro.' : 'Nenhum ministério ainda.'))]));
+}
+
+const mnPrimeiros = (pessoas) => {
+  const n = pessoas.map((p) => String(p.nome).split(' ')[0]);
+  return n.length <= 1 ? n.join('') : n.slice(0, -1).join(', ') + ' e ' + n[n.length - 1];
+};
+
+/** Liderança na tabela: uma pessoa, ou o grupo (outro ministério) com os primeiros nomes. */
+function celulaLideranca(m) {
+  if (m.liderMinisterio) {
+    return el('div', { style: 'display:flex;flex-direction:column' },
+      el('strong', {}, '→ ' + m.liderMinisterioNome),
+      el('small', { class: 'dica', style: 'font-size:12.5px' }, (m.liderGrupo || []).length ? mnPrimeiros(m.liderGrupo) : 'Grupo sem pessoas'));
+  }
+  return m.liderNome || el('span', { class: 'dica' }, 'Sem liderança');
 }
 
 /** Nomes escritos nos cadastros de membros que ainda não são ministérios (importação, cadastro pelo link). */
@@ -91,8 +107,25 @@ function formMinisterio(m) {
   const descricao = el('textarea', { id: 'mn-f-descricao', maxlength: '300', rows: '3', placeholder: 'Para que serve, quem procurar…' });
   descricao.value = m ? m.descricao || '' : '';
   const reuniao = el('input', { type: 'text', id: 'mn-f-reuniao', maxlength: '60', value: m ? m.reuniao || '' : '', placeholder: 'ex.: Quinta, 20h' });
-  const lider = el('select', { id: 'mn-f-lider', disabled: novo },
-    el('option', { value: '' }, novo ? 'Adicione pessoas depois de criar' : 'Sem líder'));
+  const grupos = ministeriosLista.filter((x) => !m || (x.id !== m.id && x.liderMinisterio !== m.id));
+  const atualLider = m ? (m.liderMinisterio ? 'm:' + m.liderMinisterio : m.lider ? 'p:' + m.lider : '') : '';
+  const lider = el('select', { id: 'mn-f-lider' },
+    el('option', { value: '' }, 'Sem liderança'),
+    el('optgroup', { label: novo ? 'Uma pessoa (adicione pessoas depois de criar)' : 'Uma pessoa do ministério', id: 'mn-f-lider-pessoas' }),
+    el('optgroup', { label: 'Um grupo (outro ministério)' },
+      ...grupos.map((g) => el('option', { value: 'm:' + g.id, selected: atualLider === 'm:' + g.id }, g.nome))));
+  const quadroGrupo = el('div');
+  function desenharQuadroGrupo() {
+    const g = lider.value.startsWith('m:') ? ministeriosLista.find((x) => x.id === lider.value.slice(2)) : null;
+    quadroGrupo.replaceChildren(...(g ? [el('div', { style: 'background:var(--neutro);border-radius:12px;padding:12px 14px;display:flex;flex-direction:column;gap:8px' },
+      el('strong', {}, `${g.nome} · ${mnQtd(g.pessoas, 'pessoa', 'pessoas')}`),
+      el('p', { class: 'dica', style: 'margin:0' }, 'O grupo é um ministério à parte, com pessoas e atas próprias. Mude quem faz parte dele na gaveta do grupo.'),
+      m && m.liderMinisterio === g.id && (m.liderGrupo || []).length
+        ? el('div', { class: 'mn-sugestoes', style: 'margin:0' }, ...m.liderGrupo.map((p) => el('span', { class: 'mn-lider', style: 'font-size:13px;padding:3px 10px' }, p.nome)))
+        : null,
+      botao('Abrir ' + g.nome, () => abrirMinisterio(g.id), 'secundario pequeno'))] : []));
+  }
+  lider.addEventListener('change', desenharQuadroGrupo);
   const cores = el('div', { class: 'mn-cores', role: 'radiogroup', 'aria-label': 'Cor' },
     ...['', ...MN_CORES].map((c) => el('button', {
       type: 'button', role: 'radio', class: 'mn-cor' + (c ? '' : ' sem'), 'aria-checked': String(c === cor),
@@ -131,7 +164,8 @@ function formMinisterio(m) {
     e.preventDefault();
     const dados = { descricao: descricao.value.trim(), reuniao: reuniao.value.trim(), cor };
     if (!m || !m.fixo) dados.nome = nome.value.trim();
-    if (!novo) dados.lider = lider.value;
+    dados.lider = lider.value.startsWith('p:') ? lider.value.slice(2) : '';
+    dados.liderMinisterio = lider.value.startsWith('m:') ? lider.value.slice(2) : '';
     try {
       if (novo) {
         const criado = await api('POST', '/api/ministerios', dados);
@@ -151,10 +185,12 @@ function formMinisterio(m) {
     m && m.fixo ? el('span', { class: 'dica' }, 'Ministério fixo: as atas formais deste tipo pertencem a ele. Não pode ser renomeado nem excluído.') : null),
   el('div', { class: 'campo' }, el('label', { for: 'mn-f-descricao' }, 'Descrição'), descricao),
   el('div', { class: 'mn-dupla' },
-    el('div', { class: 'campo' }, el('label', { for: 'mn-f-lider' }, 'Líder'), lider),
+    el('div', { class: 'campo' }, el('label', { for: 'mn-f-lider' }, 'Liderado por'), lider),
     el('div', { class: 'campo' }, el('label', { for: 'mn-f-reuniao' }, 'Reuniões'), reuniao)),
+  quadroGrupo,
   el('div', { class: 'campo' }, el('span', { class: 'dica', style: 'font-weight:600' }, 'Cor na lista'), cores),
   saida, acoes);
+  desenharQuadroGrupo();
   return { form, lider };
 }
 
@@ -178,7 +214,8 @@ function editorPessoasMinisterio(m, pessoas) {
       ? fora.map((p) => el('button', { type: 'button', class: 'mn-sug', onclick: () => vincular([p.id], true) }, '+ ' + p.nome))
       : [el('span', { class: 'dica' }, 'Ninguém com esse nome fora do ministério.')]));
   } });
-  const ordem = [...pessoas].sort((a, b) => (a.id === m.lider ? -1 : b.id === m.lider ? 1 : 0));
+  const lideranca = new Set(m.liderMinisterio ? (m.liderGrupo || []).map((p) => p.id) : m.lider ? [m.lider] : []);
+  const ordem = [...pessoas].sort((a, b) => (lideranca.has(b.id) ? 1 : 0) - (lideranca.has(a.id) ? 1 : 0));
   return el('div', {},
     el('h3', { style: 'font-size:16px;margin:0 0 8px' }, mnQtd(pessoas.length, 'pessoa', 'pessoas')),
     el('div', { class: 'campo', style: 'margin-bottom:10px' }, el('label', { for: 'mn-busca-pessoa' }, 'Adicionar pessoa'), busca, sugestoes),
@@ -186,7 +223,7 @@ function editorPessoasMinisterio(m, pessoas) {
     pessoas.length
       ? el('ul', { class: 'mn-pessoas' }, ...ordem.map((p) => el('li', {},
         el('span', {}, p.nome),
-        p.id === m.lider ? el('span', { class: 'mn-lider' }, 'Líder') : null,
+        lideranca.has(p.id) ? el('span', { class: 'mn-lider' }, m.liderMinisterio ? m.liderMinisterioNome : 'Líder') : null,
         botao('Remover', () => vincular([p.id], false), 'secundario pequeno'))))
       : el('p', { class: 'dica' }, 'Ninguém ainda. Sem pessoas, só quem vê todos os ministérios vê as atas dele.'));
 }
@@ -203,7 +240,8 @@ async function abrirMinisterio(id) {
     ]);
   } catch (e) { mensagem($('ministerios-resultado'), e.message, false); return; }
   const { form, lider } = formMinisterio(m);
-  lider.append(...pessoas.map((p) => el('option', { value: p.id, selected: p.id === m.lider }, p.nome)));
+  lider.querySelector('#mn-f-lider-pessoas').append(...pessoas.map((p) =>
+    el('option', { value: 'p:' + p.id, selected: !m.liderMinisterio && p.id === m.lider }, p.nome)));
   const busca = document.activeElement && document.activeElement.id === 'mn-busca-pessoa';
   mostrarGaveta(m.nome, m.cor, form, editorPessoasMinisterio(m, pessoas));
   if (busca) $('mn-busca-pessoa').focus();
