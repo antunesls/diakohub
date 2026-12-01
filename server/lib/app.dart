@@ -4115,9 +4115,13 @@ class Servidor {
 
   bool _podeEditarRepertorio(Request req) => Auth.contaDa(req)?.pode(Permissao.escalaLouvor) ?? false;
 
-  Response _listarRepertorio(Request _) => _json([
-    for (final m in store.listar('repertorio')) m,
-  ]);
+  /// As observações internas só vão para quem edita o repertório.
+  Response _listarRepertorio(Request req) {
+    final editor = _podeEditarRepertorio(req);
+    return _json([
+      for (final m in store.listar('repertorio')) editor ? m : ({...m}..remove('observacoesInternas')),
+    ]);
+  }
 
   /// Repertório por id; um registro que não abre mais (editado à mão) só fica de fora.
   Map<String, RepertorioMusica> _repertorioPorId() => {
@@ -4437,11 +4441,18 @@ class Servidor {
 
   /// Culto como o painel e o tablet mostram: nomes e avisos já resolvidos por função, só nas
   /// escalas [visiveis] (as outras nem aparecem no JSON).
+  /// [internas]: escalas cuja observação interna a conta vê (as que ela monta); vazio no Modo Culto.
   Map<String, dynamic> _cultoParaTela(CultoEscala original, Map<String, String> nomes, List<Indisponibilidade> ind,
-      {required Set<TipoEscala> visiveis, Map<String, RepertorioMusica>? repertorio}) {
+      {required Set<TipoEscala> visiveis, Set<TipoEscala> internas = const {}, Map<String, RepertorioMusica>? repertorio}) {
     final c = original.soComEscalas(visiveis);
+    final notasInternas = {
+      for (final e in c.observacoesInternas.entries) if (internas.contains(e.key)) e.key.name: e.value,
+    };
     return {
-        ...c.toJson()..removeWhere((k, _) => TipoEscala.values.any((t) => k == t.name && !visiveis.contains(t))),
+        ...c.toJson()
+          ..removeWhere((k, _) => TipoEscala.values.any((t) => k == t.name && !visiveis.contains(t)))
+          ..remove('observacoesInternas'),
+        if (notasInternas.isNotEmpty) 'observacoesInternas': notasInternas,
         'musicas': c.escalaLouvor && visiveis.contains(TipoEscala.louvor)
             ? _musicasParaTela(c.musicas, repertorio ?? _repertorioPorId())
             : [],
@@ -4489,7 +4500,7 @@ class Servidor {
       'horariosConfigurados': horariosDosCultos(cfg?.siteCultos ?? '').isNotEmpty,
       // Controle do DiakoPlayer: o painel mostra "Abrir no DiakoPlayer" nas músicas do louvor.
       if ((cfg?.diakoPlayerUrl ?? '').isNotEmpty) 'diakoPlayerUrl': cfg!.diakoPlayerUrl,
-      'cultos': [for (final c in cultos) _cultoParaTela(c, nomes, ind, visiveis: visiveis, repertorio: repertorio)],
+      'cultos': [for (final c in cultos) _cultoParaTela(c, nomes, ind, visiveis: visiveis, internas: monta.toSet(), repertorio: repertorio)],
       'avisos': {
         for (final t in TipoEscala.values)
           if (visiveis.contains(t))
@@ -4767,7 +4778,8 @@ class Servidor {
     await store.salvar('escalas', culto.toJson());
     await _auditar(req, tipo: 'escala', acao: 'culto-criado', alvo: _alvoCulto(culto.toJson()),
         detalhe: 'Culto extra criado (${culto.nome}${culto.ceia ? ', com Santa Ceia' : ''})');
-    return _json(_cultoParaTela(culto, _nomesEscala(), _indisponibilidades(), visiveis: _escalasVisiveis(req)), status: 201);
+    return _json(_cultoParaTela(culto, _nomesEscala(), _indisponibilidades(), visiveis: _escalasVisiveis(req), internas: _escalasQueMonta(req)),
+        status: 201);
   }
 
   /// PUT /api/escalas/<id> — {tipo, funcao, membros: [ids]} (quem serve numa função), {musicas} (louvor)
@@ -4812,6 +4824,28 @@ class Servidor {
       if (antes != novo) {
         eventos.add((tipo: 'escala', acao: 'observacao-alterada',
             detalhe: '${tipo.titulo}: ${novo.isEmpty ? 'observação apagada' : '"$novo"'}'));
+      }
+    }
+    if (corpo.containsKey('observacaoInterna')) {
+      // Só para quem monta a escala; não sai para os integrantes em lugar nenhum.
+      final tipo = TipoEscala.porNome(corpo['tipo']);
+      if (tipo == null) return _erro(400, 'Escala inválida.');
+      if (!_podeEscala(req, tipo)) return _semPermissaoEscala(tipo);
+      final texto = corpo['observacaoInterna'];
+      if (texto is! String) return _erro(400, 'Observação interna inválida.');
+      final novo = texto.trim();
+      if (novo.length > CultoEscala.maximoObservacaoInterna) {
+        return _erro(400, 'Observação interna longa demais (até ${CultoEscala.maximoObservacaoInterna} letras).');
+      }
+      final antes = ((atual['observacoesInternas'] as Map?)?[tipo.name] as String? ?? '').trim();
+      doc['observacoesInternas'] = {
+        for (final e in Map<String, dynamic>.from(atual['observacoesInternas'] as Map? ?? const {}).entries)
+          if (e.key != tipo.name) e.key: e.value,
+        if (novo.isNotEmpty) tipo.name: novo,
+      };
+      if (antes != novo) {
+        eventos.add((tipo: 'escala', acao: 'observacao-interna-alterada',
+            detalhe: '${tipo.titulo}: ${novo.isEmpty ? 'observação interna apagada' : 'observação interna alterada'}'));
       }
     }
     if (corpo.containsKey('musicas')) {
@@ -4859,8 +4893,10 @@ class Servidor {
     for (final e in eventos) {
       await _auditar(req, tipo: e.tipo, acao: e.acao, alvo: _alvoCulto(atual), detalhe: e.detalhe);
     }
-    return _json(_cultoParaTela(culto, _nomesEscala(), _indisponibilidades(), visiveis: _escalasVisiveis(req)));
+    return _json(_cultoParaTela(culto, _nomesEscala(), _indisponibilidades(), visiveis: _escalasVisiveis(req), internas: _escalasQueMonta(req)));
   }
+
+  Set<TipoEscala> _escalasQueMonta(Request req) => {for (final t in TipoEscala.values) if (_podeEscala(req, t)) t};
 
   Future<Response> _excluirCulto(Request req, String id) async {
     if (!_podeEscala(req, TipoEscala.pastoral)) return _semPermissaoEscala(TipoEscala.pastoral);

@@ -26,6 +26,7 @@ class RepertorioMusica {
     this.referencia = '',
     this.solicitadoPor = '',
     this.observacoes = '',
+    this.observacoesInternas = '',
     this.status = 'Ok',
     this.tomOriginal = '',
     this.tomDiakonia = '',
@@ -38,6 +39,8 @@ class RepertorioMusica {
   });
 
   final String id, titulo, cantor, compositor, ano, referencia, solicitadoPor, observacoes;
+  /// Anotação de quem administra o repertório; não aparece para a banda (Minha Escala, convidado, ensaio).
+  final String observacoesInternas;
   final String status, tomOriginal, tomDiakonia, bpm, biografiaCantor, biografiaCompositor;
   /// Nota em que a voz entra, cadastrada no Tom Diakonia ([tomPadrao]); vazio enquanto ninguém preencheu.
   final String primeiraNota;
@@ -57,6 +60,7 @@ class RepertorioMusica {
         'status': status, 'tomOriginal': tomOriginal, 'tomDiakonia': tomDiakonia, 'bpm': bpm,
         if (tomSelecionado != null) 'tomSelecionado': tomSelecionado,
         if (primeiraNota.isNotEmpty) 'primeiraNota': primeiraNota,
+        if (observacoesInternas.isNotEmpty) 'observacoesInternas': observacoesInternas,
         'biografiaCantor': biografiaCantor, 'biografiaCompositor': biografiaCompositor, 'ativo': ativo,
       };
 
@@ -85,6 +89,7 @@ class RepertorioMusica {
       id: id, titulo: titulo, cantor: cantor, compositor: campo('compositor', 400),
       ano: campo('ano', 40), referencia: campo('referencia', 500),
       solicitadoPor: campo('solicitadoPor', 120), observacoes: campo('observacoes', 4000),
+      observacoesInternas: campo('observacoesInternas', 4000),
        status: campo('status', 80), tomOriginal: campo('tomOriginal', 120),
        tomDiakonia: campo('tomDiakonia', 500), tomSelecionado: tomSelecionado, bpm: campo('bpm', 40),
       primeiraNota: primeiraNota,

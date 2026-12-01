@@ -70,7 +70,12 @@ class CultoEscala {
     Map<TipoEscala, bool>? participacao,
     List<Musica>? musicas,
     Map<TipoEscala, String>? observacoes,
+    Map<TipoEscala, String>? observacoesInternas,
   })  : observacoes = {for (final e in (observacoes ?? const <TipoEscala, String>{}).entries) if (e.value.trim().isNotEmpty) e.key: e.value.trim()},
+        observacoesInternas = {
+          for (final e in (observacoesInternas ?? const <TipoEscala, String>{}).entries)
+            if (e.value.trim().isNotEmpty) e.key: e.value.trim()
+        },
         _escalas = {
           for (final t in TipoEscala.values)
             t: switch (t) {
@@ -108,6 +113,13 @@ class CultoEscala {
   /// Tamanho máximo de uma observação.
   static const maximoObservacao = 500;
 
+  /// Anotação de cada escala só para quem a monta no painel ("Fulano pediu folga em março").
+  /// Nunca vai para a Minha Escala, o convidado, o WhatsApp, o PDF ou o Modo Culto.
+  final Map<TipoEscala, String> observacoesInternas;
+
+  /// Tamanho máximo de uma observação interna.
+  static const maximoObservacaoInterna = 2000;
+
   Map<String, List<String>> get pastoral => da(TipoEscala.pastoral);
   Map<String, List<String>> get louvor => da(TipoEscala.louvor);
   bool get escalaPastoral => participa(TipoEscala.pastoral);
@@ -125,6 +137,7 @@ class CultoEscala {
   CultoEscala soComEscalas(Set<TipoEscala> visiveis) => copiar(
         escalas: {for (final t in TipoEscala.values) if (!visiveis.contains(t)) t: const {}},
         observacoes: {for (final t in TipoEscala.values) if (!visiveis.contains(t)) t: ''},
+        observacoesInternas: {for (final t in TipoEscala.values) if (!visiveis.contains(t)) t: ''},
       );
 
   /// Funções deste culto: a Santa Ceia só aparece no culto de ceia.
@@ -157,6 +170,8 @@ class CultoEscala {
     List<Musica>? musicas,
     /// Só as escalas que mudam; '' apaga a observação daquela escala.
     Map<TipoEscala, String>? observacoes,
+    /// Idem, para a observação interna.
+    Map<TipoEscala, String>? observacoesInternas,
   }) =>
       CultoEscala(
         id: id,
@@ -169,6 +184,7 @@ class CultoEscala {
         participacao: {..._participa, ...?participacao},
         musicas: musicas ?? this.musicas,
         observacoes: {...this.observacoes, ...?observacoes},
+        observacoesInternas: {...this.observacoesInternas, ...?observacoesInternas},
       );
 
   Map<String, dynamic> toJson() => {
@@ -183,6 +199,8 @@ class CultoEscala {
           t.name: {for (final e in da(t).entries) if (e.value.isNotEmpty) e.key: e.value},
         if (musicas.isNotEmpty) 'musicas': [for (final m in musicas) m.toJson()],
         if (observacoes.isNotEmpty) 'observacoes': {for (final e in observacoes.entries) e.key.name: e.value},
+        if (observacoesInternas.isNotEmpty)
+          'observacoesInternas': {for (final e in observacoesInternas.entries) e.key.name: e.value},
       };
 
   /// Valida tudo: data, hora, funções conhecidas, ids e músicas.
@@ -208,11 +226,12 @@ class CultoEscala {
       escalas: {for (final t in TipoEscala.values) t: lerFuncoes(t, j[t.name])},
       musicas: [for (final m in (j['musicas'] as List? ?? const [])) Musica.fromJson(Map<String, dynamic>.from(m as Map))],
       observacoes: lerObservacoes(j['observacoes']),
+      observacoesInternas: lerObservacoes(j['observacoesInternas'], maximo: maximoObservacaoInterna),
     );
   }
 
-  /// {escala: texto}: só escalas conhecidas e textos até [maximoObservacao] letras.
-  static Map<TipoEscala, String> lerObservacoes(Object? valor) {
+  /// {escala: texto}: só escalas conhecidas e textos até [maximo] letras.
+  static Map<TipoEscala, String> lerObservacoes(Object? valor, {int maximo = maximoObservacao}) {
     if (valor == null) return {};
     if (valor is! Map) throw const FormatException('Observações inválidas.');
     final r = <TipoEscala, String>{};
@@ -220,7 +239,7 @@ class CultoEscala {
       final tipo = TipoEscala.porNome(e.key);
       if (tipo == null || e.value is! String) throw const FormatException('Observações inválidas.');
       final texto = (e.value as String).trim();
-      if (texto.length > maximoObservacao) throw const FormatException('Observação longa demais (até 500 letras).');
+      if (texto.length > maximo) throw FormatException('Observação longa demais (até $maximo letras).');
       if (texto.isNotEmpty) r[tipo] = texto;
     }
     return r;

@@ -257,3 +257,23 @@ test('histórico permite tentar novamente após erro e apresenta vazio', async (
   await todos(conteudo).find((n) => n.tag === 'button').props.onclick();
   assert.match(conteudo.textContent, /Nenhum uso registrado/);
 });
+
+test('exportar CSV: mesmas colunas que a importação lê, vírgula, aspas e proteção contra fórmula', async () => {
+  const { run, botaoCom } = ambiente({ gestao: false, musicas: [
+    ...MUSICAS,
+    { id: 'd', titulo: 'Ele vem, "aleluia"', cantor: '=Fórmula', status: 'OK', ativo: true, tomDiakonia: 'Em\n(Intro: C)', bpm: '72' },
+  ], uso: { a: { ultima: '2026-11-29', vezes: 4 } } });
+  await run('carregarRepertorio()');
+  assert.ok(botaoCom('Exportar CSV'), 'exportar aparece também para quem só consulta');
+  const csv = run('gerarCsvRepertorio(repertorioMusicas)');
+  assert.ok(csv.startsWith('\uFEFF'));
+  const linhas = csv.slice(1).split('\r\n');
+  const cabecalho = linhas[0].split(',');
+  // Toda coluna que o servidor lê na importação precisa sair com o mesmo nome.
+  const dart = fs.readFileSync(path.join(__dirname, '../lib/repertorio.dart'), 'utf8');
+  for (const [, nome] of dart.matchAll(/ler\(linha, '([^']+)'\)/g)) assert.ok(cabecalho.includes(nome), `coluna ${nome}`);
+  assert.match(linhas[1], /^Bondade de Deus,Isaias Saad,/);
+  assert.match(linhas[1], /,OK,,,G maior,D,68,29\/11\/2026,4,/);
+  assert.ok(csv.includes('"Ele vem, ""aleluia""",\'=Fórmula,'));
+  assert.ok(csv.includes('"Em\n(Intro: C)"'));
+});

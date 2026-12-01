@@ -116,36 +116,40 @@ function desenharEscala() {
       'aria-controls': 'dlg-avisos-escala', onclick: abrirAvisosEscala,
     }, `${avisos.length} ${avisos.length === 1 ? 'aviso' : 'avisos'}`) : null);
 
-  const cabecalho = el('tr', {}, el('th', { scope: 'col' }, 'Culto'),
-    ...colunas.map((f) => el('th', { scope: 'col' }, f)),
-    tipo === 'louvor' ? el('th', { scope: 'col' }, 'Músicas') : null);
-  // Uma faixa por semana (segunda a domingo) com a chave Em elaboração | Firme da escala aberta.
-  const colunasTotal = 1 + colunas.length + (tipo === 'louvor' ? 1 : 0);
-  const linhas = [];
-  let semanaAtual = null;
+  // Um cartão por culto, agrupados por semana (cada semana com a chave Em elaboração | Firme):
+  // equipe em quantas colunas couberem, músicas ao lado (louvor) e observações no rodapé.
+  const semanas = new Map(); // segunda-feira → cultos, na ordem do mês
   for (const c of d.cultos) {
     const semana = segundaDaSemanaEscala(c.data);
-    if (semana !== semanaAtual) {
-      semanaAtual = semana;
-      linhas.push(faixaSemana(semana, tipo, podeTipo, colunasTotal));
-    }
-    linhas.push(linhaCulto(c, semanaFirme(semana, tipo)));
+    semanas.set(semana, [...(semanas.get(semana) || []), c]);
   }
-  function linhaCulto(c, firme) {
-    return el('tr', { class: firme ? '' : 'em-elaboracao' },
-    el('td', { class: 'culto' },
-      el('div', { style: 'font-weight:600' }, `${c.rotulo} · ${c.horaTexto}`),
-      el('div', { class: 'sub' }, c.nome + (c.tema && tipo === 'pastoral' ? ' · ' + c.tema : '')),
-      c.ceia ? el('span', { class: 'ceia' }, 'Santa Ceia') : null,
-      (c.observacoes || {})[tipo] ? el('div', { class: 'obs-culto', title: 'Observação desta escala' }, '📝 ' + c.observacoes[tipo]) : null,
-      podeTipo ? el('div', {}, el('button', { type: 'button', class: 'link', style: 'font-size:13px', onclick: () => abrirObservacao(c, tipo) },
-        (c.observacoes || {})[tipo] ? 'Editar observação' : 'Observação')) : null,
-      d.pode.cultos ? el('div', {}, el('button', { type: 'button', class: 'link', style: 'font-size:13px', onclick: () => abrirCulto(c) }, 'Editar culto')) : null,
-      el('div', {}, el('button', { type: 'button', class: 'link', style: 'font-size:13px', onclick: () => abrirAvisarGrupo(c.id) }, 'Avisar o grupo'))),
-    ...colunas.map((f) => el('td', {}, celulaEscala(c, tipo, f, podeTipo))),
-    tipo === 'louvor' ? el('td', {}, celulaMusicas(c, d.pode.louvor)) : null);
+  const blocos = [...semanas].map(([semana, cultos]) => el('section', { class: 'escala-semana' },
+    faixaSemana(semana, tipo, podeTipo),
+    el('div', { class: 'escala-semana-cultos' }, ...cultos.map((c) => cartaoCulto(c, semanaFirme(semana, tipo))))));
+  function cartaoCulto(c, firme) {
+    const funcoes = colunas.filter((f) => c.funcoes[tipo].includes(f));
+    const cheias = funcoes.filter((f) => (c[tipo][f] || []).length).length;
+    const obs = (c.observacoes || {})[tipo];
+    const interna = (c.observacoesInternas || {})[tipo]; // só chega do servidor para quem monta esta escala
+    const acao = (texto, fn) => el('button', { type: 'button', class: 'link', onclick: fn }, texto);
+    return el('article', { class: 'culto-cartao' + (firme ? '' : ' em-elaboracao') + (tipo === 'louvor' ? ' com-musicas' : ''), 'aria-label': `${c.rotulo} · ${c.horaTexto}` },
+      el('div', { class: 'culto-lado' },
+        el('div', { class: 'culto-data' }, c.rotulo, el('span', {}, c.horaTexto)),
+        el('div', { class: 'sub' }, c.nome + (c.tema && tipo === 'pastoral' ? ' · ' + c.tema : '')),
+        c.ceia ? el('span', { class: 'ceia' }, 'Santa Ceia') : null,
+        el('div', { class: 'sub culto-preenchido' }, `${cheias} de ${funcoes.length} ${funcoes.length === 1 ? 'função' : 'funções'}`),
+        el('div', { class: 'culto-acoes' },
+          podeTipo ? acao(obs || interna ? 'Editar observações' : 'Observações', () => abrirObservacao(c, tipo)) : null,
+          d.pode.cultos ? acao('Editar culto', () => abrirCulto(c)) : null,
+          acao('Avisar o grupo', () => abrirAvisarGrupo(c.id)))),
+      el('div', { class: 'culto-equipe' }, ...funcoes.map((f) => el('div', { class: 'culto-funcao' },
+        el('span', { class: 'culto-funcao-nome' }, f), celulaEscala(c, tipo, f, podeTipo)))),
+      tipo === 'louvor' ? musicasDoCartao(c, d.pode.louvor) : null,
+      obs || interna ? el('div', { class: 'culto-rodape' },
+        obs ? el('div', { class: 'obs-culto', title: 'Observação desta escala' }, '📝 ' + obs) : null,
+        interna ? el('div', { class: 'obs-culto obs-interna', title: 'Observação interna: não aparece para a escala' }, '🔒 ' + interna) : null) : null);
   }
-  $('escala-grade').replaceChildren(el('thead', {}, cabecalho), el('tbody', {}, ...linhas));
+  $('escala-grade').replaceChildren(...blocos);
 
   $('escala-avisos').replaceChildren(...elementosAvisosEscala(avisos));
 
@@ -205,8 +209,8 @@ function rotuloSemanaEscala(segunda) {
 /** Sem registro no servidor, a semana é firme. */
 const semanaFirme = (segunda, tipo) => ((escala.dados.semanas || {})[tipo] || {})[segunda] !== 'elaboracao';
 
-/** Linha de título da semana: a chave para quem monta esta escala, só o selo para quem vê. */
-function faixaSemana(segunda, tipo, podeTipo, colunas) {
+/** Título da semana: a chave para quem monta esta escala, só o selo para quem vê. */
+function faixaSemana(segunda, tipo, podeTipo) {
   const firme = semanaFirme(segunda, tipo);
   const rotulo = rotuloSemanaEscala(segunda);
   const controle = podeTipo
@@ -216,11 +220,10 @@ function faixaSemana(segunda, tipo, podeTipo, colunas) {
         onclick: () => mudarSemana(segunda, tipo, estado),
       }, texto)))
     : el('span', { class: 'selo-semana ' + (firme ? 'firme' : 'elaboracao') }, firme ? 'Firme' : 'Em elaboração');
-  return el('tr', { class: 'faixa-semana' }, el('td', { colspan: colunas },
-    el('div', { class: 'linha-semana' },
-      el('strong', {}, `Semana de ${rotulo}`),
-      el('small', {}, firme ? 'liberada na Minha Escala' : 'em elaboração: só quem monta a escala vê'),
-      controle)));
+  return el('header', { class: 'faixa-semana' }, el('div', { class: 'linha-semana' },
+    el('strong', {}, `Semana de ${rotulo}`),
+    el('small', {}, firme ? 'liberada na Minha Escala' : 'em elaboração: só quem monta a escala vê'),
+    controle));
 }
 
 async function mudarSemana(segunda, tipo, estado) {
@@ -292,12 +295,22 @@ function celulaEscala(c, tipo, funcao, podeEditar) {
   }, ...filhos);
 }
 
-function celulaMusicas(c, podeEditar) {
-  const n = (c.musicas || []).length;
-  const texto = n ? `${n} ${n === 1 ? 'música' : 'músicas'}` : null;
-  if (!podeEditar) return texto ? el('button', { type: 'button', class: 'escala-celula', onclick: () => abrirMusicas(c, false) }, el('span', { class: 'musicas' }, texto)) : el('span', { class: 'dica' }, '—');
-  return el('button', { type: 'button', class: 'escala-celula', onclick: () => abrirMusicas(c, true) },
-    texto ? el('span', { class: 'musicas' }, texto) : el('span', { class: 'vaga' }, '+ Músicas'));
+/** Coluna das músicas no cartão do louvor: a lista com o tom e o botão para escolher/alterar. */
+function musicasDoCartao(c, podeEditar) {
+  const musicas = c.musicas || [];
+  const lista = musicas.length
+    ? el('ol', {}, ...musicas.map((m) => el('li', {}, m.titulo, m.tom ? el('b', {}, m.tom) : null)))
+    : null;
+  let botao = null;
+  if (podeEditar) {
+    botao = musicas.length
+      ? el('button', { type: 'button', class: 'link', onclick: () => abrirMusicas(c, true) }, 'Alterar músicas')
+      : el('button', { type: 'button', class: 'escala-celula', onclick: () => abrirMusicas(c, true) }, el('span', { class: 'vaga' }, '+ Músicas'));
+  } else if (musicas.length) {
+    botao = el('button', { type: 'button', class: 'link', onclick: () => abrirMusicas(c, false) }, 'Ver detalhes');
+  }
+  return el('div', { class: 'culto-musicas' }, el('h3', {}, 'Músicas'), lista,
+    musicas.length || podeEditar ? null : el('span', { class: 'dica' }, 'O ministro ainda vai escolher.'), botao);
 }
 
 // ---------- Escolher quem serve ----------
@@ -362,13 +375,15 @@ $('escalar-busca').addEventListener('input', () => escalarAtual && desenharEscal
 
 // ---------- Observação da escala no culto ----------
 
-/** Recado para quem serve nesta escala neste culto ("Ensaio sábado 17h"): Minha Escala, WhatsApp, PDF e convidado. */
+/** Recado para quem serve nesta escala neste culto ("Ensaio sábado 17h"): Minha Escala, WhatsApp, PDF e convidado.
+ *  A observação interna fica só no painel, para quem monta a escala. */
 function abrirObservacao(c, tipo) {
-  $('observacao-escala').textContent = `${tipoEscala(tipo).titulo} · observação`;
+  $('observacao-escala').textContent = `${tipoEscala(tipo).titulo} · observações`;
   $('titulo-observacao').textContent = `${c.rotulo} · ${c.horaTexto}`;
   $('observacao-texto').value = (c.observacoes || {})[tipo] || '';
+  $('observacao-interna-texto').value = (c.observacoesInternas || {})[tipo] || '';
   abrirDialogo($('dlg-observacao'), $('erro-observacao'), async () => {
-    await api('PUT', '/api/escalas/' + c.id, { tipo, observacao: $('observacao-texto').value });
+    await api('PUT', '/api/escalas/' + c.id, { tipo, observacao: $('observacao-texto').value, observacaoInterna: $('observacao-interna-texto').value });
     await carregarEscalas();
   });
   $('observacao-texto').focus();

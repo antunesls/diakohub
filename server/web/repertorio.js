@@ -118,6 +118,11 @@ function listaRepertorio() {
   const qtdPendentes = pendentes().length;
   $('repertorio-tela').replaceChildren(
     el('div', { class: 'barra' }, el('h1', {}, 'Repertório'), el('span', { class: 'espaco' }),
+      botao('Exportar CSV', () => {
+        const lista = visiveis();
+        exportarCsvRepertorio(lista);
+        mensagem(status, `${lista.length} ${lista.length === 1 ? 'música exportada' : 'músicas exportadas'} (as que estão na lista, com o filtro atual).`);
+      }),
       ...(editar ? [
         botao('Importar CSV', abrirImportacaoRepertorio),
         botao(`Completar cadastro (${qtdPendentes})`, () => { rep.fila = pendentes(); rep.pos = 0; if (rep.fila.length) { rep.tela = 'completar'; desenharRepertorio(); } }),
@@ -317,7 +322,7 @@ function cartaoVideoRepertorio(d, aoMudar, { compacto = false } = {}) {
 // ---------- Ficha em página ----------
 
 const camposRepertorio = ['titulo', 'cantor', 'compositor', 'ano', 'bpm', 'tomOriginal', 'tomDiakonia',
-  'referencia', 'solicitadoPor', 'observacoes', 'biografiaCantor', 'biografiaCompositor'];
+  'referencia', 'solicitadoPor', 'observacoes', 'observacoesInternas', 'biografiaCantor', 'biografiaCompositor'];
 
 function fichaRepertorio() {
   const m = rep.aberta ? repertorioMusicas.find((x) => x.id === rep.aberta) : null;
@@ -422,6 +427,10 @@ function fichaRepertorio() {
             radio.addEventListener('change', () => { d.status = v; atualizarPrevia(); });
             return el('label', {}, radio, el('span', {}, el('strong', {}, v), el('small', {}, t)));
           }))),
+        // Só para quem cuida do repertório; o servidor nem manda para quem só consulta.
+        pode('escalaLouvor') ? el('section', { class: 'rep-bloco rep-interna' }, el('h2', {}, '🔒 Observações internas'),
+          el('p', { class: 'dica' }, 'Só aqui no painel, para quem cuida do repertório. Não aparece para a banda.'),
+          campo('observacoesInternas', 'Anotação', { area: 4, max: 4000, largo: true })) : null,
         previa,
         m ? el('section', { class: 'rep-bloco' }, el('h2', {}, 'Na escala'), el('div', { class: 'rep-uso' },
           el('div', {}, el('b', {}, uso?.ultima ? dataUsoRep(uso.ultima) : 'Nunca'), el('span', {}, 'última vez')),
@@ -482,13 +491,47 @@ function completarRepertorio() {
   globalThis.scrollTo?.(0, 0);
 }
 
+// ---------- Exportação de CSV ----------
+// Mesmas colunas e separador (vírgula) que a importação lê: dá para editar na planilha e importar de volta.
+// As colunas a mais (tom escolhido, 1ª nota, uso nas escalas) são só para consulta; a importação ignora.
+
+const COLUNAS_CSV_REP = [
+  ['Louvor', (m) => m.titulo], ['Cantor', (m) => m.cantor], ['Compositor', (m) => m.compositor], ['Ano', (m) => m.ano],
+  ['Link Versão', (m) => m.referencia], ['Solicitado por', (m) => m.solicitadoPor], ['Observações', (m) => m.observacoes], ['Observações internas', (m) => m.observacoesInternas],
+  ['Status', (m) => m.status || statusParaFiltro(m)], ['Tom Original', (m) => m.tomOriginal], ['Tom Diakonia', (m) => m.tomDiakonia],
+  ['Tom escolhido', (m) => (m.tomSelecionado ? nomeTomRep(m.tomSelecionado) : '')], ['1ª nota', (m) => nomeNotaRep(m.primeiraNota)],
+  ['Bpm', (m) => m.bpm],
+  ['Última vez na escala', (m) => { const u = usoRep(m)?.ultima; return u ? `${u.slice(8, 10)}/${u.slice(5, 7)}/${u.slice(0, 4)}` : ''; }],
+  ['Vezes em 12 meses', (m) => String(usoRep(m)?.vezes || 0)],
+  ['Resumo Biografia Cantor', (m) => m.biografiaCantor], ['Resumo Biografia Compositor', (m) => m.biografiaCompositor],
+];
+
+function gerarCsvRepertorio(lista) {
+  const celula = (v) => {
+    let t = String(v ?? '');
+    if (/^[=+@\t\r]/.test(t)) t = "'" + t; // a planilha não executa o texto como fórmula
+    return /[",\r\n]/.test(t) || t !== t.trim() ? `"${t.replace(/"/g, '""')}"` : t;
+  };
+  const linhas = [COLUNAS_CSV_REP.map(([nome]) => nome), ...lista.map((m) => COLUNAS_CSV_REP.map(([, valor]) => valor(m)))];
+  return '﻿' + linhas.map((l) => l.map(celula).join(',')).join('\r\n') + '\r\n';
+}
+
+function exportarCsvRepertorio(lista) {
+  const hoje = new Date();
+  const dia = `${hoje.getFullYear()}-${String(hoje.getMonth() + 1).padStart(2, '0')}-${String(hoje.getDate()).padStart(2, '0')}`;
+  const url = URL.createObjectURL(new Blob([gerarCsvRepertorio(lista)], { type: 'text/csv;charset=utf-8' }));
+  const a = el('a', { href: url, download: `repertorio-${dia}.csv` });
+  document.body.append(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 30000);
+}
+
 // ---------- Importação de CSV ----------
 
 let csvRepertorio = '';
 function abrirImportacaoRepertorio() {
   csvRepertorio = '';
   $('repertorio-arquivo').value = '';
-  $('repertorio-previa').textContent = 'Selecione um CSV exportado da planilha.';
+  $('repertorio-previa').textContent = 'Selecione um arquivo CSV.';
   $('repertorio-preview-lista').replaceChildren();
   $('repertorio-confirmar').disabled = true;
   $('repertorio-erro').hidden = true;

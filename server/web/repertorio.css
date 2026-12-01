@@ -152,3 +152,4 @@ details.rep-bloco:not([open]) { gap: 0; }
   .rep-resumo { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .rep-grade, .rep-grade3 { grid-template-columns: minmax(0, 1fr); }
 }
+.rep-interna { border-style: dashed; background: var(--fundo); }

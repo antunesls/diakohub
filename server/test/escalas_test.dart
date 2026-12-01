@@ -1051,6 +1051,77 @@ void main() {
       expect(pub['cultos'].single['musicas'].single['observacoes'], 'Intro só teclado; bateria entra no refrão');
     });
 
+    test('observação interna: só quem monta a escala vê; nunca vai para Minha Escala, convidado ou WhatsApp', () async {
+      await chamar('PUT', '/api/admin/configuracoes', token: admin, json: {'siteCultos': 'Domingo — 19h'});
+      await chamar('POST', '/api/escalas/gerar', token: admin, json: {'mes': '2026-11'});
+      await liberarMes('2026-11');
+      final bruno = await membro('Bruno Reis', ministerios: ['Louvor']);
+      final (stMus, mus) = await chamar('POST', '/api/repertorio', token: admin, json: {
+        'titulo': 'Abertura', 'cantor': 'Cantor', 'tomDiakonia': 'G',
+        'observacoes': 'Intro só teclado', 'observacoesInternas': 'Pedir autorização da editora',
+      });
+      expect(stMus, 201);
+      expect(mus['observacoesInternas'], 'Pedir autorização da editora');
+      final d01 = culto(await mes('2026-11'), '2026-11-01')['id'];
+      await chamar('PUT', '/api/escalas/$d01', token: admin, json: {'tipo': 'louvor', 'funcao': 'Violão', 'membros': [bruno]});
+      await chamar('PUT', '/api/escalas/$d01', token: admin, json: {'musicas': [{'repertorioId': mus['id'], 'tom': 'G'}]});
+
+      // Quem monta o louvor escreve a interna do louvor; a da pastoral não.
+      final comissao = await criarUsuario('comissao', Perfil.comissaoLouvor);
+      expect((await chamar('PUT', '/api/escalas/$d01', token: comissao, json: {'tipo': 'pastoral', 'observacaoInterna': 'x'})).$1, 403);
+      expect((await chamar('PUT', '/api/escalas/$d01', token: comissao, json: {'tipo': 'louvor', 'observacaoInterna': 'x' * 2001})).$1, 400);
+      final (st, c01) = await chamar('PUT', '/api/escalas/$d01', token: comissao,
+          json: {'tipo': 'louvor', 'observacao': 'Ensaio sábado 17h', 'observacaoInterna': ' Bruno pediu folga em dezembro '});
+      expect(st, 200);
+      expect(c01['observacoesInternas'], {'louvor': 'Bruno pediu folga em dezembro'});
+      expect(c01['observacoes'], {'louvor': 'Ensaio sábado 17h'});
+      await chamar('PUT', '/api/escalas/$d01', token: admin, json: {'tipo': 'pastoral', 'observacaoInterna': 'Só da pastoral'});
+
+      // Painel: o admin vê as duas; a comissão vê a pastoral, mas não a interna dela.
+      expect(culto(await mes('2026-11'), '2026-11-01')['observacoesInternas'],
+          {'pastoral': 'Só da pastoral', 'louvor': 'Bruno pediu folga em dezembro'});
+      final daComissao = await mes('2026-11', token: comissao);
+      expect(culto(daComissao, '2026-11-01')['observacoesInternas'], {'louvor': 'Bruno pediu folga em dezembro'});
+      expect(jsonEncode(daComissao['whatsapp']), isNot(contains('folga')));
+      expect(jsonEncode((await mes('2026-11'))['whatsapp']), isNot(contains('Só da pastoral')));
+
+      // Minha Escala: nada da interna, nem da escala nem da música.
+      final tok = await criarUsuario('bruno.reis', Perfil.integrante);
+      final usuarioId = ((await chamar('GET', '/api/acessos-escala', token: admin)).$2['usuarios'] as List).firstWhere((u) => u['login'] == 'bruno.reis')['id'];
+      await chamar('POST', '/api/acessos-escala/vincular', token: admin, json: {'usuarioId': usuarioId, 'membroId': bruno});
+      final minha = jsonEncode((await chamar('GET', '/api/minha-escala', token: tok)).$2);
+      expect(minha, contains('Ensaio sábado 17h'));
+      expect(minha, isNot(contains('folga')));
+      expect(minha, isNot(contains('editora')));
+
+      // Convidado: idem.
+      final conv = (await chamar('POST', '/api/convidados', token: comissao, json: {'nome': 'Marcos Lima'})).$2['id'];
+      await chamar('PUT', '/api/escalas/$d01', token: comissao, json: {'tipo': 'louvor', 'funcao': 'Baixo', 'membros': [conv]});
+      final link = (await chamar('POST', '/api/convidados/$conv/link', token: comissao)).$2['link'] as String;
+      final pub = jsonEncode((await chamar('POST', '/api/public/convidado', json: {'token': link.split('#').last})).$2);
+      expect(pub, contains('Intro só teclado'));
+      expect(pub, isNot(contains('folga')));
+      expect(pub, isNot(contains('editora')));
+
+      // Repertório: quem só consulta (secretaria) não recebe a interna; quem edita, sim.
+      final secretaria = await criarUsuario('secretaria-rep', Perfil.secretaria);
+      final listaSecretaria = (await chamar('GET', '/api/repertorio', token: secretaria)).$2 as List;
+      expect(listaSecretaria.single.containsKey('observacoesInternas'), isFalse);
+      expect(listaSecretaria.single['observacoes'], 'Intro só teclado');
+      expect(((await chamar('GET', '/api/repertorio', token: comissao)).$2 as List).single['observacoesInternas'], 'Pedir autorização da editora');
+
+      // Editar outro campo da música mantém a interna; a auditoria não mostra o texto da escala.
+      await chamar('PUT', '/api/repertorio/${mus['id']}', token: comissao, json: {'bpm': '70'});
+      expect(((await chamar('GET', '/api/repertorio', token: admin)).$2 as List).single['observacoesInternas'], 'Pedir autorização da editora');
+      final trilha = jsonEncode((await chamar('GET', '/api/auditoria?tipo=escala', token: admin)).$2);
+      expect(trilha, contains('observacao-interna-alterada'));
+      expect(trilha, isNot(contains('folga')));
+
+      // Apagar com texto vazio.
+      await chamar('PUT', '/api/escalas/$d01', token: comissao, json: {'tipo': 'louvor', 'observacaoInterna': ''});
+      expect(culto(await mes('2026-11'), '2026-11-01')['observacoesInternas'], {'pastoral': 'Só da pastoral'});
+    });
+
     test('convidado pelo nome livre: entra na escala e abre o link temporário só com os cultos dele', () async {
       await chamar('PUT', '/api/admin/configuracoes', token: admin, json: {'siteCultos': 'Domingo — 19h'});
       await chamar('POST', '/api/escalas/gerar', token: admin, json: {'mes': '2026-11'});

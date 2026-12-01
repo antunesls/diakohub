@@ -7,7 +7,7 @@
 <link rel="icon" href="/logo.png" type="image/png">
 <link rel="stylesheet" href="/estilo.css?v=5">
 <link rel="stylesheet" href="/casais.css?v=8">
-<link rel="stylesheet" href="/repertorio.css?v=1">
+<link rel="stylesheet" href="/repertorio.css?v=2">
 <link rel="stylesheet" href="/musicas-culto.css?v=2">
 <link rel="stylesheet" href="/bazar.css?v=5">
 <link rel="stylesheet" href="/patrimonio.css?v=4">
@@ -367,14 +367,10 @@
   .escala-resumo button.alerta:hover { border-color: #8a3b12; }
   .escala-resumo button.alerta:focus-visible { outline: 3px solid var(--primaria); outline-offset: 2px; }
   #dlg-avisos-escala { max-height: 85dvh; overflow-y: auto; }
-  .escala-grade-cartao { padding: 0; overflow: hidden; margin-bottom: 20px; }
-  .escala-grade { width: 100%; min-width: 900px; border-collapse: collapse; }
-  .escala-grade th { padding: 14px 12px; font-size: 13px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--suave); text-align: left; border-bottom: 1px solid var(--linha); }
-  .escala-grade td { padding: 10px; vertical-align: top; border-top: 1px solid var(--neutro); }
-  .escala-grade tbody tr:nth-child(even) td { background: var(--campo); }
-  /* Semana: faixa com a chave Em elaboração | Firme; cultos em elaboração com fundo listrado. */
-  .escala-grade tbody tr.faixa-semana td { background: var(--neutro); padding: 8px 16px; border-top: 2px solid var(--linha); }
-  .faixa-semana .linha-semana { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; }
+  /* Escala: um cartão por culto (opção B), agrupados por semana com a chave Em elaboração | Firme. */
+  .escala-grade { display: grid; gap: 18px; margin-bottom: 20px; }
+  .escala-semana { display: grid; gap: 10px; }
+  .faixa-semana .linha-semana { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; padding: 0 4px; }
   .faixa-semana .linha-semana strong { font-size: 14px; }
   .faixa-semana .linha-semana small { color: var(--suave); font-size: 13px; }
   .faixa-semana .chave-semana { margin-left: auto; }
@@ -386,12 +382,36 @@
   .selo-semana { display: inline-block; margin-left: auto; padding: 3px 11px; border-radius: 999px; font-size: 12.5px; font-weight: 700; }
   .selo-semana.elaboracao { background: #fbefe2; color: #8a5a00; }
   .selo-semana.firme { background: #e3f1e8; color: #1f6b3f; }
-  .escala-grade tbody tr.em-elaboracao td { background: repeating-linear-gradient(135deg, var(--superficie) 0 10px, #fdf6ec 10px 20px); }
+  .escala-semana-cultos { display: grid; gap: 12px; }
+  .culto-cartao { display: grid; grid-template-columns: 160px minmax(0, 1fr); background: var(--superficie); border: 1px solid var(--linha); border-radius: var(--raio); overflow: hidden; }
+  .culto-cartao.com-musicas { grid-template-columns: 160px minmax(0, 1fr) 220px; }
+  .culto-cartao.em-elaboracao { background: repeating-linear-gradient(135deg, var(--superficie) 0 10px, #fdf6ec 10px 20px); }
   #avisar-elaboracao { margin: 0 0 12px; padding: 10px 12px; border-radius: 12px; background: #fbefe2; color: #6b3d00; font-size: 14px; }
-  .escala-grade .culto { padding: 12px 16px; min-width: 170px; }
-  .escala-grade .culto .sub { font-size: 13px; color: var(--suave); }
-  .escala-grade .culto .obs-culto { margin-top: 6px; max-width: 230px; padding: 4px 8px; border-radius: 8px; background: var(--primaria-suave); color: var(--primaria-escura); font-size: 12.5px; white-space: pre-line; overflow-wrap: anywhere; }
-  .escala-grade .culto .ceia { display: inline-block; margin-top: 4px; padding: 1px 8px; border-radius: 10px; background: var(--primaria-suave); color: var(--primaria-escura); font-size: 12px; font-weight: 600; }
+  .culto-lado { padding: 14px 16px; border-right: 1px solid var(--linha); display: flex; flex-direction: column; gap: 6px; }
+  .culto-data { font-family: var(--fonte-titulo); font-size: 19px; font-weight: 600; line-height: 1.15; }
+  .culto-data span { display: block; }
+  .culto-lado .sub { font-size: 13px; color: var(--suave); }
+  .culto-lado .ceia { align-self: flex-start; padding: 1px 8px; border-radius: 10px; background: var(--primaria-suave); color: var(--primaria-escura); font-size: 12px; font-weight: 600; }
+  .culto-acoes { margin-top: auto; padding-top: 6px; display: grid; gap: 4px; justify-items: start; }
+  .culto-acoes .link { font-size: 13px; }
+  .culto-equipe { padding: 14px 16px; display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: 12px 14px; align-content: start; }
+  .culto-funcao { display: grid; gap: 5px; align-content: start; min-width: 0; }
+  .culto-funcao-nome { font-size: 11px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--suave); }
+  .culto-musicas { padding: 14px 16px; border-left: 1px solid var(--linha); background: var(--campo); display: grid; gap: 8px; align-content: start; }
+  .culto-musicas h3 { margin: 0; font-family: var(--fonte); font-size: 11px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--suave); }
+  .culto-musicas ol { margin: 0; padding-left: 18px; display: grid; gap: 3px; font-size: 14px; }
+  .culto-musicas ol b { margin-left: 6px; font-size: 12.5px; color: var(--primaria-escura); }
+  .culto-musicas .link { justify-self: start; font-size: 13px; }
+  .culto-rodape { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 8px; padding: 10px 16px; border-top: 1px solid var(--linha); background: var(--campo); }
+  .culto-rodape .obs-culto { padding: 5px 10px; border-radius: 8px; background: var(--primaria-suave); color: var(--primaria-escura); font-size: 13px; white-space: pre-line; overflow-wrap: anywhere; max-width: 100%; }
+  .culto-rodape .obs-culto.obs-interna { background: var(--neutro); color: var(--suave); border: 1px dashed var(--borda); }
+  @media (max-width: 860px) {
+    .culto-cartao, .culto-cartao.com-musicas { grid-template-columns: minmax(0, 1fr); }
+    .culto-lado { border-right: 0; border-bottom: 1px solid var(--linha); flex-direction: row; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; }
+    .culto-data span { display: inline; margin-left: 6px; }
+    .culto-acoes { margin: 0; width: 100%; display: flex; flex-wrap: wrap; gap: 14px; }
+    .culto-musicas { border-left: 0; border-top: 1px solid var(--linha); }
+  }
   .escala-celula { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; width: 100%; padding: 0; border: 0; background: transparent; text-align: left; font: inherit; color: inherit; }
   button.escala-celula { cursor: pointer; border-radius: 12px; }
   button.escala-celula:hover .pessoa { outline: 2px solid var(--primaria-suave); }
@@ -807,7 +827,7 @@
       </div>
       <div id="escala-conteudo">
         <div class="escala-resumo" id="escala-resumo"></div>
-        <div class="cartao escala-grade-cartao"><div class="tabela-rolagem"><table class="escala-grade" id="escala-grade"></table></div></div>
+        <div class="escala-grade" id="escala-grade"></div>
         <div class="cartao">
           <h2 style="font-size:18px">Avisos do mês</h2>
           <div id="escala-avisos" class="escala-avisos"></div>
@@ -1436,8 +1456,13 @@
   <form method="dialog">
     <p class="sobretitulo" id="observacao-escala"></p>
     <h2 id="titulo-observacao" style="font-size:22px;margin:0 0 6px"></h2>
-    <p class="dica">Aparece para quem está nesta escala: na Minha Escala, no aviso do WhatsApp, no PDF e no link do convidado. Deixe em branco para apagar.</p>
-    <div class="campo"><label for="observacao-texto">Observação</label><textarea id="observacao-texto" maxlength="500" rows="4" placeholder="Ex.: Ensaio no sábado às 17h. Chegar às 18h30."></textarea></div>
+    <div class="campo"><label for="observacao-texto">Observação para a escala</label>
+      <small class="dica">Aparece para quem está nesta escala: na Minha Escala, no aviso do WhatsApp, no PDF e no link do convidado.</small>
+      <textarea id="observacao-texto" maxlength="500" rows="3" placeholder="Ex.: Ensaio no sábado às 17h. Chegar às 18h30."></textarea></div>
+    <div class="campo"><label for="observacao-interna-texto">🔒 Observação interna</label>
+      <small class="dica">Só no painel, para quem monta esta escala. Não vai para os integrantes.</small>
+      <textarea id="observacao-interna-texto" maxlength="2000" rows="3" placeholder="Ex.: Fulano pediu para não ser escalado no domingo de manhã."></textarea></div>
+    <p class="dica">Deixe em branco para apagar.</p>
     <p class="erro" id="erro-observacao" hidden></p>
     <div class="dialogo-acoes">
       <button class="botao secundario" value="cancelar" formnovalidate>Cancelar</button>
@@ -1474,7 +1499,7 @@
 <dialog id="dlg-importar-repertorio">
   <form method="dialog">
     <h2>Importar repertório</h2>
-    <p class="dica">Exporte a aba da planilha como CSV. Título + cantor identificam duplicidades; músicas existentes só ganham o link do vídeo quando ainda não têm um; o resto não é alterado.</p>
+    <p class="dica">Use um CSV com as colunas Louvor e Cantor, como o do botão "Exportar CSV" ou a aba da planilha salva em CSV. Título + cantor identificam duplicidades; músicas existentes só ganham o link do vídeo quando ainda não têm um; o resto não é alterado.</p>
     <div class="campo"><label for="repertorio-arquivo">Arquivo CSV</label><input id="repertorio-arquivo" type="file" accept=".csv,text/csv"></div>
     <p id="repertorio-previa" role="status"></p>
     <div id="repertorio-preview-lista" style="max-height:240px;overflow:auto"></div>
@@ -1876,7 +1901,7 @@
 <script src="/repertorio-busca.js?v=2"></script>
 <script src="/musica-youtube.js?v=1"></script>
 <script src="/musicas-culto.js?v=2"></script>
-<script src="/repertorio.js?v=7"></script>
+<script src="/repertorio.js?v=8"></script>
 <script src="/roteiros.js?v=1"></script>
 <script src="/palavras-pdf.js?v=1"></script>
 <script src="/palavras-ensaio.js?v=1"></script>
@@ -1885,7 +1910,7 @@
 <script src="/escala-impressao.js?v=3"></script>
 <script src="/horarios-escalas.js?v=2"></script>
 <script src="/aviso-whatsapp.js?v=5"></script>
-<script src="/escalas.js?v=24"></script>
+<script src="/escalas.js?v=26"></script>
 <script src="/bazar.js?v=5"></script>
 <script src="/patrimonio.js?v=4"></script>
 </body>
