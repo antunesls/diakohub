@@ -391,7 +391,8 @@ function renderEdicoesBazar() {
         }) : null,
         e.estado === 'encerrada' ? botao('Reabrir', () => estadoEdicaoBazar(e, 'aberta')) : null,
         e.estado !== 'encerrada' ? botao('Promoções', () => promocoesBazar(e)) : null,
-        botao('Editar', () => formEdicaoBazar(e))) : null);
+        botao('Editar', () => formEdicaoBazar(e)),
+        pode('admin') ? botao('Excluir', () => excluirEdicaoBazar(e)) : null) : null);
   }) : [el('p', { class: 'bz-vazio' }, 'Nenhuma edição cadastrada. Crie a primeira, por exemplo "Bazar de Natal".')]));
 }
 
@@ -432,6 +433,22 @@ function formEdicaoBazar(e) {
   }, e ? 'Salvar' : 'Criar edição');
 }
 $('bz-nova-edicao').addEventListener('click', () => formEdicaoBazar(null));
+
+function excluirEdicaoBazar(e) {
+  const caixas = (dadosBazar.caixas || []).filter((c) => c.edicaoId === e.id).length;
+  const { corpo } = formularioBazar(`Excluir ${e.nome}`, [
+    ['Digite o nome da edição para confirmar', 'confirmacao', { obrigatorio: true, largo: true, ajuda: e.nome }],
+  ], async (v) => {
+    const r = await api('POST', `/api/bazar/edicoes/${e.id}/excluir`, { confirmacao: v.confirmacao });
+    mensagem($('bz-edicoes-resultado'), `${r.nome} excluída: ${r.caixas} caixa(s), ${r.vendas} venda(s) e ${r.vales} vale(s) apagados; ` +
+      `${r.pecasDevolvidas} peça(s) voltaram ao estoque.`);
+  }, 'Excluir para sempre');
+  corpo.querySelector('form').before(el('div', { class: 'bz-aviso-exclusao' },
+    el('p', {}, el('strong', {}, 'Isto não tem volta. '),
+      `Apaga a edição com ${caixas ? `${caixas} caixa(s), ` : ''}todas as vendas, vales e promoções dela. As peças vendidas voltam ao estoque, ` +
+      'e a parte do Bazar desta edição sai do caixa próprio do Bazar. Fica registrado na auditoria.'),
+    el('p', { class: 'dica' }, 'Para guardar o histórico, use "Encerrar edição" em vez de excluir.')));
+}
 
 // ---------- Etiquetas ----------
 

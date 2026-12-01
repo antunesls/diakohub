@@ -545,4 +545,32 @@ void main() {
       expect((bazar.fundo()['partes'] as List).single['parcial'], true);
     });
   });
+
+  test('excluir edição apaga caixas, vendas e vales e devolve as peças ao estoque', () async {
+    final e = await bazar.criarEdicao({'nome': 'Teste', 'inicio': '2026-12-05', 'estado': 'aberta'}, por: 'x');
+    final c = await bazar.abrirCaixa({'nome': 'Caixa 1', 'trocoCentavos': 10000}, por: 'x');
+    final casaco = await peca();
+    final bolo = await produto(quantidade: 5);
+    await bazar.vender({'caixaId': c['id'], 'forma': 'pix', 'itens': [{'itemId': casaco['id']}, {'itemId': bolo['id'], 'quantidade': 2}]}, por: 'x');
+    final cancelada = await bazar.vender({'caixaId': c['id'], 'forma': 'pix', 'itens': [{'itemId': bolo['id']}]}, por: 'x');
+    await bazar.cancelarVenda(cancelada['id'], {'motivo': 'teste'}, por: 'x');
+    await bazar.vender({'caixaId': c['id'], 'forma': 'dinheiro', 'avulsa': true, 'valorCentavos': 500}, por: 'x');
+    final vale = await bazar.registrarVale(c['id'], {'valorCentavos': 100, 'categoria': 'gas', 'descricao': 'g', 'recebidoPor': 'm'}, por: 'x');
+    await bazar.definirComprovante(c['id'], vale['id'], 'foto.jpg');
+
+    expect(() => bazar.excluirEdicao(e['id'], confirmacao: 'teste'), throwsFormatException);
+    final r = await bazar.excluirEdicao(e['id'], confirmacao: ' Teste ');
+    expect(r['vendas'], 3);
+    expect(r['caixas'], 1);
+    expect(r['pecasDevolvidas'], 3);
+    expect(r['comprovantes'], ['foto.jpg']);
+    expect(store.buscar(Bazar.colEdicoes, e['id']), isNull);
+    expect(store.listar(Bazar.colVendas), isEmpty);
+    expect(store.listar(Bazar.colCaixas), isEmpty);
+    expect(bazar.item(casaco['id'])['situacao'], 'disponivel');
+    expect(bazar.item(casaco['id'])['quantidade'], 1);
+    expect(bazar.item(bolo['id'])['quantidade'], 5);
+    expect((bazar.item(bolo['id'])['movimentos'] as List).where((m) => m['vendaId'] != null), isEmpty);
+    expect(bazar.fundo()['saldoCentavos'], 0);
+  });
 }

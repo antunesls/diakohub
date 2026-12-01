@@ -207,6 +207,50 @@ class Bazar {
         return doc;
       });
 
+  /// Exclui a edição com tudo o que é dela: caixas (com vales), vendas e promoções.
+  /// As peças vendidas voltam ao estoque e os movimentos dessas vendas saem do histórico
+  /// do item. Pede o nome da edição como confirmação. Devolve contagens e os comprovantes
+  /// dos vales, para apagar os arquivos.
+  Future<Map<String, dynamic>> excluirEdicao(String id, {required Object? confirmacao}) => _serial(() async {
+        final e = store.buscar(colEdicoes, id) ?? (throw const NaoEncontrado('Edição não encontrada.'));
+        if (confirmacao is! String || confirmacao.trim() != (e['nome'] as String).trim()) {
+          throw const FormatException('Digite o nome da edição exatamente como está para confirmar.');
+        }
+        final vendas = [for (final v in store.listar(colVendas)) if (v['edicaoId'] == id) v];
+        final idsVendas = {for (final v in vendas) v['id']};
+        final devolver = <String, int>{};
+        for (final v in vendas) {
+          if (v['cancelada'] == true) continue; // o cancelamento já devolveu
+          for (final l in (v['itens'] as List).cast<Map<String, dynamic>>()) {
+            devolver[l['itemId'] as String] = (devolver[l['itemId']] ?? 0) + (l['quantidade'] as int);
+          }
+        }
+        final itens = <Map<String, dynamic>>[];
+        for (final i in store.listar(colItens)) {
+          final movimentos = (i['movimentos'] as List? ?? const []).cast<Map<String, dynamic>>();
+          if (!devolver.containsKey(i['id']) && !movimentos.any((m) => idsVendas.contains(m['vendaId']))) continue;
+          final restantes = [for (final m in movimentos) if (!idsVendas.contains(m['vendaId'])) m];
+          final quantidade = (i['quantidade'] as int) + (devolver[i['id']] ?? 0);
+          itens.add({...i, 'quantidade': quantidade, 'movimentos': restantes,
+            'situacao': _situacao(i['tipo'] as String, quantidade, restantes)});
+        }
+        final caixas = [for (final c in store.listar(colCaixas)) if (c['edicaoId'] == id) c];
+        final vales = caixas.expand((c) => (c['movimentos'] as List).cast<Map<String, dynamic>>()).where((m) => m['tipo'] == 'vale').toList();
+        if (itens.isNotEmpty) await store.salvarVarios(colItens, itens);
+        for (final v in vendas) {
+          await store.excluir(colVendas, v['id'] as String);
+        }
+        for (final c in caixas) {
+          await store.excluir(colCaixas, c['id'] as String);
+        }
+        await store.excluir(colEdicoes, id);
+        return {
+          'nome': e['nome'], 'caixas': caixas.length, 'vendas': vendas.length, 'vales': vales.length,
+          'pecasDevolvidas': devolver.values.fold<int>(0, (s, q) => s + q),
+          'comprovantes': [for (final v in vales) if (v['comprovante'] != null) v['comprovante']],
+        };
+      });
+
   // ---------- doações ----------
 
   Map<String, dynamic> _camposDoacao(Map<String, dynamic> corpo) {

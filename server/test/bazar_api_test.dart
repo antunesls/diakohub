@@ -264,4 +264,14 @@ void main() {
     expect(stPdf, 200);
     expect(String.fromCharCodes((pdf as List<int>).take(4)), '%PDF');
   });
+
+  test('só a Administração exclui edição do Bazar, com o nome como confirmação', () async {
+    final (_, e) = await chamar('POST', '/api/bazar/edicoes', token: coordenacao, json: {'nome': 'Teste', 'inicio': '2026-12-05'});
+    expect((await chamar('POST', '/api/bazar/edicoes/${e['id']}/excluir', token: coordenacao, json: {'confirmacao': 'Teste'})).$1, 403);
+    expect((await chamar('POST', '/api/bazar/edicoes/${e['id']}/excluir', token: admin, json: {'confirmacao': 'Outro'})).$1, 400);
+    final (st, r) = await chamar('POST', '/api/bazar/edicoes/${e['id']}/excluir', token: admin, json: {'confirmacao': 'Teste'});
+    expect(st, 200, reason: '$r');
+    expect(r['vendas'], 0);
+    expect(r.containsKey('comprovantes'), isFalse);
+  });
 }

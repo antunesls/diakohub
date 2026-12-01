@@ -108,3 +108,6 @@ button.bz-pill:hover { filter: brightness(.95); }
 .bz-fundo-saldo strong { display: block; font-family: var(--fonte-titulo); font-size: 30px; color: var(--texto); font-variant-numeric: tabular-nums; }
 /* Janela do caixa: a coluna rola inteira, sem espremer cada tabela numa caixinha. */
 .bz-detalhe-caixa .dialogo-coluna > * { flex-shrink: 0; }
+.bz-aviso-exclusao { background: #fae7e0; color: #8a3525; border-radius: 12px; padding: 12px 14px; margin-bottom: 14px; }
+.bz-aviso-exclusao p { margin: 0 0 4px; }
+.bz-aviso-exclusao .dica { color: #8a3525; }

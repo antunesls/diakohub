@@ -567,6 +567,20 @@ class Servidor {
           bazar.criarEdicao(await _corpo(req), por: _autorCasa(req)), status: 201))
       ..put('/api/bazar/edicoes/<id>', (Request req, String id) => _operacaoCasais(() async =>
           bazar.editarEdicao(id, await _corpo(req), por: _autorCasa(req))))
+      // Só a Administração exclui uma edição (com caixas, vendas e vales); fica na auditoria.
+      ..post('/api/bazar/edicoes/<id>/excluir', (Request req, String id) => _operacaoCasais(() async {
+            if (!(Auth.contaDa(req)?.pode(Permissao.admin) ?? false)) {
+              throw StateError('Sem permissão: só a Administração exclui edições do Bazar.');
+            }
+            final r = await bazar.excluirEdicao(id, confirmacao: (await _corpo(req))['confirmacao']);
+            for (final nome in (r['comprovantes'] as List).cast<String>()) {
+              await fotosBazar.excluir(nome);
+            }
+            await _auditar(req, tipo: 'bazar', acao: 'edicao-excluida', alvo: '${r['nome']}',
+                detalhe: '${r['caixas']} caixa(s), ${r['vendas']} venda(s), ${r['vales']} vale(s); '
+                    '${r['pecasDevolvidas']} peça(s) de volta ao estoque');
+            return {'ok': true, ...r..remove('comprovantes')};
+          }))
       ..post('/api/bazar/doacoes', (Request req) => _operacaoCasais(() async =>
           bazar.criarDoacao(await _corpo(req), por: _autorCasa(req)), status: 201))
       ..put('/api/bazar/doacoes/<id>', (Request req, String id) => _operacaoCasais(() async =>

@@ -495,6 +495,7 @@ const TIPOS_AUDITORIA = {
   indisponibilidade: 'Indisponibilidade',
   acesso: 'Acesso',
   encontro: 'Encontro',
+  bazar: 'Bazar',
 };
 
 const ACOES_AUDITORIA = {
@@ -502,6 +503,7 @@ const ACOES_AUDITORIA = {
   'culto-alterado': 'Culto alterado',
   'culto-excluido': 'Culto excluído',
   'encontro-excluido': 'Encontro excluído',
+  'edicao-excluida': 'Edição do Bazar excluída',
   'cultos-gerados': 'Cultos gerados',
   'escala-repetida': 'Escala repetida',
   'funcao-alterada': 'Função alterada',
