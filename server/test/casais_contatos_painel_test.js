@@ -21,7 +21,7 @@ function ambiente(gerenciar = true) {
     mensagem: (n, t) => n.textContent = t, confirm: () => true,
     navigator: { clipboard: { writeText: async t => copias.push(t) } }, window: { addEventListener() {}, open() {} },
     api: async (m, u, b) => { chamadas.push({ m, u, b }); if (m === 'GET') return { casais: lista };
-      if (u.endsWith('/previa')) return { previaId: 'p', texto: b.texto, assunto: 'Parabéns', destinatario: 'ana@example.test' };
+      if (u.endsWith('/previa')) return { previaId: 'p', texto: b.texto, html: '<html><body>Cartão de aniversário</body></html>', assunto: 'Parabéns', destinatario: 'ana@example.test' };
       return { estado: 'aceito_smtp' }; } });
   vm.runInContext(codigo, contexto);
   const todos = n => [n, ...(n.children || []).flatMap(x => typeof x === 'object' ? todos(x) : [])];
@@ -41,7 +41,41 @@ test('trocar casal descarta editor anterior somente após confirmação', async 
   const botoes = a.todos(a.nos.get('casais-lista')).filter(n => n.tag === 'button' && n.children.includes('Preparar mensagem'));
   await botoes[0].props.onclick();
   await botoes[1].props.onclick();
-  assert.equal(a.todos(a.nos.get('casais-lista')).filter(n => n.tag === 'textarea').length, 1);
+  assert.equal(a.todos(a.nos.get('casais-lista')).filter(n => n.tag === 'textarea').length, 2);
+});
+
+test('mensagens por canal têm emojis, personalização e edições independentes', async () => {
+  const a = ambiente(); await a.run('carregarCasais()');
+  await a.botao('Preparar mensagem').props.onclick();
+  const campos = a.todos(a.nos.get('casais-lista')).filter(n => n.tag === 'textarea');
+  assert.equal(campos.length, 2);
+  const [whatsapp, email] = campos;
+  assert.match(whatsapp.value, /💍 \*Feliz aniversário de casamento!\*/u);
+  assert.match(whatsapp.value, /\*<Ana> e Bruno\*/);
+  assert.match(whatsapp.value, /10 anos/);
+  assert.match(email.value, /18\/11\/2026/);
+  assert.ok(email.value.length > whatsapp.value.length);
+  assert.doesNotMatch(email.value, /\*/);
+  email.value = 'Minha mensagem de e-mail'; email.events.input();
+  await a.botao('Prévia de e-mail').props.onclick();
+  assert.equal(a.chamadas.at(-1).b.texto, email.value);
+  const previa = a.todos(a.nos.get('casais-lista')).find(n => n.tag === 'iframe');
+  assert.equal(previa.props.sandbox, '');
+  assert.match(previa.props.srcdoc, /Cartão de aniversário/);
+  email.value = 'Nova edição'; email.events.input();
+  assert.equal(a.botao('Confirmar envio de e-mail'), undefined);
+  await a.botao('Copiar mensagem').props.onclick();
+  assert.equal(a.copias.at(-1), whatsapp.value);
+});
+
+test('WhatsApp usa singular no primeiro aniversário', async () => {
+  const a = ambiente(); a.lista[0].anos = 1;
+  await a.run('carregarCasais()'); await a.botao('Preparar mensagem').props.onclick();
+  const campo = a.todos(a.nos.get('casais-lista')).find(n => n.tag === 'textarea');
+  assert.match(campo.value, /1 ano de casamento/);
+  assert.doesNotMatch(campo.value, /1 anos/);
+  const email = a.todos(a.nos.get('casais-lista')).filter(n => n.tag === 'textarea')[1];
+  assert.match(email.value, /seu 1 ano de casamento/);
 });
 test('clique duplo envia uma vez; edição invalida confirmação anterior', async () => {
   const a = ambiente(); await a.run('carregarCasais()'); await a.botao('Preparar mensagem').props.onclick();

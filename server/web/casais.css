@@ -12,6 +12,7 @@
 .casais-editor textarea { display: block; width: 100%; box-sizing: border-box; resize: vertical; }
 .casais-editor { margin-top: 16px; }
 .casais-previa pre { white-space: pre-wrap; overflow-wrap: anywhere; font: inherit; }
+.casais-email-cartao { display: block; width: 100%; height: 640px; border: 0; background: #f3f6f4; }
 .casais-historico { border-top: 1px solid var(--linha); padding: 8px 0; }
 .casais-previa:not(:empty) { padding: 16px; background: var(--campo); border: 1px solid var(--linha); border-radius: 12px; }
 @media (max-width: 600px) { .casais-acoes > * { max-width: 100%; } }

@@ -24,4 +24,24 @@ void main() {
     expect(email.texto, '<script>Oi</script>');
     expect(email.html, contains('&lt;script&gt;'));
   });
+  test('cartão acolhedor destaca casal, data e assinatura com segurança', () {
+    final email = montarEmailCasais({
+      'nome': '<Ana>',
+      'conjugeNome': 'Bruno',
+      'anos': 10,
+      'dataAniversario': '2026-11-18'
+    }, destinatario: 'ana@example.test', igreja: 'Igreja & Família');
+    expect(
+        email.assunto, '💍 <Ana> e Bruno, celebramos seus 10 anos de união!');
+    expect(email.texto, contains('🙏'));
+    expect(email.texto, contains('companheirismo'));
+    expect(email.texto, contains('Ministério de Casais e Família'));
+    expect(email.html, contains('Celebrando o amor e a união'));
+    expect(email.html, contains('role="presentation"'));
+    expect(email.html, contains('10 anos de casamento'));
+    expect(email.html, contains('18/11/2026'));
+    expect(email.html, contains('Igreja &amp; Família'));
+    expect(email.html, contains('<p style='));
+    expect(email.html, isNot(contains('<Ana>')));
+  });
 }

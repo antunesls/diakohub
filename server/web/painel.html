@@ -6,7 +6,7 @@
 <title>Painel — DiakoHub</title>
 <link rel="icon" href="/logo.png" type="image/png">
 <link rel="stylesheet" href="/estilo.css?v=5">
-<link rel="stylesheet" href="/casais.css?v=8">
+<link rel="stylesheet" href="/casais.css?v=9">
 <link rel="stylesheet" href="/repertorio.css?v=3">
 <link rel="stylesheet" href="/musicas-culto.css?v=3">
 <link rel="stylesheet" href="/bazar.css?v=5">
@@ -601,7 +601,7 @@
         <section class="cartao"><h2>Pedidos para aprovar <button type="button" class="link" data-ir="motivos">Ver todos</button></h2><div id="ck-pedidos"></div></section>
         <section class="cartao"><h2>Próximos eventos <span class="acoes-ck"><button type="button" class="link" id="ck-novo-evento" data-permissao="agendaEditar" hidden>Novo</button><button type="button" class="link" data-ir="agenda">Agenda</button></span></h2><div id="ck-eventos"></div></section>
         <section class="cartao" data-permissao="mensagens"><h2>Mensagens novas <button type="button" class="link" data-ir="mensagens">Abrir</button></h2><div id="ck-mensagens"></div></section>
-        <section class="cartao" data-permissao="membros"><h2>Aniversariantes da semana <button type="button" class="link" data-ir="membros">Ver todos</button></h2><div id="ck-aniversarios"></div></section>
+        <section class="cartao" id="ck-aniversarios-cartao" hidden><h2>Aniversários da semana <span class="acoes-ck"><button type="button" class="link" data-permissao="membros" data-ir="membros">Membros</button><button type="button" class="link" data-permissao="casais" data-ir="casais">Casais</button></span></h2><div id="ck-aniversarios" aria-live="polite"></div></section>
         <section class="cartao"><h2>Recados no tablet <button type="button" class="link" data-ir="recados">Editar</button></h2><div id="ck-recados"></div></section>
         <section class="cartao"><h2>Sistema <button type="button" class="link" data-ir="status">Detalhes</button></h2><div id="ck-sistema"></div></section>
         <section class="cartao" data-permissao="patrimonio"><h2>Patrimônio <button type="button" class="link" data-ir="patrimonio">Abrir</button></h2><div id="ck-patrimonio"></div></section>
@@ -1892,9 +1892,10 @@
 <script src="/atas.js?v=2"></script>
 <script src="/encontros.js?v=7"></script>
 <script src="/materiais.js?v=1"></script>
-<script src="/casais.js?v=7"></script>
+<script src="/casais.js?v=8"></script>
 <script src="/devocionais.js?v=4"></script>
-<script src="/painel.js?v=39"></script>
+<script src="/aniversarios-inicio.js?v=1"></script>
+<script src="/painel.js?v=40"></script>
 <script src="/certificado.js?v=1"></script>
 <script src="/acessos-escala.js?v=4"></script>
 <script src="/ministerios.js?v=3"></script>

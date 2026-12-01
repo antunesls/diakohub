@@ -115,15 +115,22 @@ function abrirMensagemCasal(casal, editor, resultado) {
   const contatos = casal.contatos || [];
   const destinatario = el('select', { 'aria-label': 'Destinatário da mensagem' }, ...contatos.map(c => el('option', { value: c.membroId }, c.nome)));
   destinatario.value = contatos[0]?.membroId || '';
-  const texto = el('textarea', { rows: 7, maxlength: 10000, 'aria-label': 'Mensagem editável de parabéns' });
-  texto.value = `${casal.nome} e ${casal.conjugeNome}, parabéns pelos ${casal.anos} ${casal.anos === 1 ? 'ano' : 'anos'} de casamento em ${(casal.dataAniversario || '').split('-').reverse().join('/')}! Que Deus abençoe a família de vocês.`;
+  const nomes = `${casal.nome} e ${casal.conjugeNome || 'seu cônjuge'}`;
+  const tempo = `${casal.anos} ${casal.anos === 1 ? 'ano' : 'anos'} de casamento`;
+  const texto = el('textarea', { rows: 12, maxlength: 10000, 'aria-label': 'Mensagem editável de WhatsApp' });
+  texto.value = `💍 *Feliz aniversário de casamento!*\n\nQueridos *${nomes}*,\n\nCelebrar *${tempo}* é uma bênção! Que alegria compartilhar essa data especial com vocês! ❤️\n\n🙏 Que Deus continue sendo o centro dessa união, renovando o amor, a amizade e o cuidado de um pelo outro. Que o lar de vocês seja sempre cheio de paz, acolhimento e fé.\n\n✨ Que venham novos capítulos de cumplicidade, sonhos compartilhados e motivos para agradecer!\n\nRecebam nosso carinho e nossas orações. Parabéns por essa linda história!\n\n*Ministério de Casais e Família*`;
+  const textoEmail = el('textarea', { rows: 15, maxlength: 10000, 'aria-label': 'Mensagem editável de e-mail' });
+  textoEmail.value = `Queridos ${nomes},\n\nNeste dia ${diaCasal(casal.dataAniversario)}, celebramos com carinho ${casal.anos === 1 ? 'seu' : 'seus'} ${tempo}! 💍\n\nCada ano dessa caminhada representa uma história construída com amor, companheirismo e dedicação. Entre alegrias, aprendizados e desafios, vocês seguem escrevendo juntos uma história única e preciosa. ❤️\n\n🙏 Nossa oração é que Deus continue sendo o centro dessa união, renovando a cada dia a amizade, a paciência e a disposição de cuidar um do outro. Que o lar de vocês seja sempre um lugar de paz, acolhimento e fé.\n\nQue os próximos capítulos sejam repletos de cumplicidade, sonhos compartilhados e motivos para agradecer. Que nunca faltem diálogo, ternura e a alegria de caminhar lado a lado! ✨\n\nRecebam nosso carinho e nossas orações. Feliz aniversário de casamento!\n\nCom carinho,\nMinistério de Casais e Família`;
   const previa = el('div', { class: 'casais-previa' });
   let revisada = null;
   const invalidar = () => { revisada = null; previa.replaceChildren(); casaisEdicao = true; };
   texto.addEventListener('input', invalidar);
+  textoEmail.addEventListener('input', invalidar);
   destinatario.addEventListener('change', invalidar);
-  const pedido = () => ({ ...baseCasal(casal), ocorrencia: casal.dataAniversario, destinatarioMembroId: destinatario.value, texto: texto.value });
-  editor.append(el('label', {}, 'Contato selecionado', destinatario), el('label', {}, 'Mensagem', texto),
+  const pedido = () => ({ ...baseCasal(casal), ocorrencia: casal.dataAniversario, destinatarioMembroId: destinatario.value, texto: textoEmail.value });
+  editor.append(el('label', {}, 'Contato selecionado', destinatario),
+    el('p', { class: 'dica' }, 'Cada canal tem sua própria mensagem. Você pode editar as duas antes de enviar.'),
+    el('label', {}, '💬 Mensagem para WhatsApp', texto),
     el('div', { class: 'casais-acoes' },
       acaoCasal('Copiar mensagem', async () => { await navigator.clipboard.writeText(texto.value); mensagem(resultado, 'Texto copiado; contato não registrado.'); }, resultado),
       acaoCasal('Abrir WhatsApp', async () => {
@@ -134,12 +141,16 @@ function abrirMensagemCasal(casal, editor, resultado) {
         window.open(`https://api.whatsapp.com/send/?phone=${numero}&text=${encodeURIComponent(texto.value)}`, '_blank', 'noopener,noreferrer');
         mensagem(resultado, 'WhatsApp aberto; envio e registro dependem de ação humana.');
       }, resultado),
+    ),
+    el('label', {}, '✉️ Mensagem para e-mail', textoEmail),
+    el('div', { class: 'casais-acoes' },
       acaoCasal('Prévia de e-mail', async () => {
         const corpo = pedido();
         const r = await api('POST', '/api/casais/parabens/previa', corpo);
         if (JSON.stringify(corpo) !== JSON.stringify(pedido())) throw new Error('A mensagem mudou. Prepare nova prévia.');
         revisada = { corpo, previaId: r.previaId };
-        previa.replaceChildren(el('p', {}, `Para: ${r.destinatario} · ${r.assunto}`), el('pre', {}, r.texto),
+        previa.replaceChildren(el('p', {}, `Para: ${r.destinatario} · ${r.assunto}`),
+          r.html ? el('iframe', { class: 'casais-email-cartao', title: 'Prévia do cartão de aniversário de casamento', sandbox: '', srcdoc: r.html }) : el('pre', {}, r.texto),
           acaoCasal('Confirmar envio de e-mail', async () => {
             if (!revisada || JSON.stringify(revisada.corpo) !== JSON.stringify(pedido())) throw new Error('Revise uma nova prévia.');
             if (!confirm('Enviar exatamente esta mensagem ao destinatário exibido?')) return;

@@ -250,18 +250,8 @@ async function carregarInicio() {
       : [vazioCk('Nenhum evento nos próximos 7 dias.')]));
   }
 
-  // Aniversariantes (hoje e nos próximos 6 dias)
-  const inicioHoje = new Date(agora.getFullYear(), agora.getMonth(), agora.getDate());
-  const aniversarios = membros.filter((m) => m.ativo && m.dia && m.mes).map((m) => {
-    let data = new Date(agora.getFullYear(), m.mes - 1, m.dia);
-    if (data < inicioHoje) data = new Date(agora.getFullYear() + 1, m.mes - 1, m.dia);
-    return { nome: m.nome, data, dias: Math.round((data - inicioHoje) / 86400000) };
-  }).filter((a) => a.dias < 7).sort((a, b) => a.dias - b.dias);
-  $('ck-aniversarios').replaceChildren(...(aniversarios.length
-    ? aniversarios.map((a) => el('div', { class: 'par' },
-        el('span', {}, a.nome),
-        a.dias === 0 ? el('strong', { style: 'color:var(--primaria)' }, 'hoje') : el('span', { class: 'dica' }, ddmm(a.data))))
-    : [vazioCk('Nenhum aniversariante nos próximos 7 dias.')]));
+  // Aniversários pessoais e de casamento (hoje e nos próximos 6 dias).
+  await carregarAniversariosInicio(membros, agora);
 
   if (pode('visitantes')) carregarVisitantesInicio().catch(() => {});
 }
