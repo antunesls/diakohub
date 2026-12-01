@@ -60,6 +60,24 @@ async function api(metodo, caminho, corpo) {
   return j;
 }
 
+async function apiFoto(caminho, blob) {
+  const r = await fetch(caminho, { method: 'POST', headers: { Authorization: 'Bearer ' + token, 'Content-Type': blob.type || 'image/jpeg' }, body: blob });
+  if (r.status === 401) { sair(); throw new Error('Sessão expirada. Entre novamente.'); }
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(j.erro || 'Erro ' + r.status);
+  return j;
+}
+
+async function baixar(caminho, nome) {
+  try {
+    const r = await fetch(caminho, { headers: { Authorization: 'Bearer ' + token } });
+    if (!r.ok) throw new Error((await r.json().catch(() => ({}))).erro || 'Não foi possível gerar o PDF.');
+    const url = URL.createObjectURL(await r.blob());
+    const a = el('a', { href: url, download: nome }); document.body.append(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 30000);
+  } catch (e) { retorno(e.message, 'erro'); }
+}
+
 function retorno(texto, tipo = 'ok') {
   const p = $('pc-retorno');
   p.textContent = texto; p.className = 'pc-retorno ' + tipo; p.hidden = !texto;
@@ -133,12 +151,16 @@ async function carregar() {
 function desenhar() {
   const gestor = estado.contexto.global || estado.contexto.escopos.some((e) => e.nivel === 'gestao');
   document.querySelectorAll('.pc-modos button').forEach((b) => b.setAttribute('aria-selected', String(b.dataset.modo === estado.modo)));
-  for (const m of ['conferir', 'retirar', 'devolver']) $('pc-' + m).hidden = estado.modo !== m;
-  const aviso = !gestor ? 'Seu acesso é de consulta: dá para localizar equipamentos, mas conferir, retirar e devolver é da gestão da área.' : '';
+  $('pc-aba-cadastrar').hidden = !gestor;
+  if (estado.modo === 'cadastrar' && !gestor) estado.modo = 'conferir';
+  for (const m of ['conferir', 'retirar', 'devolver', 'cadastrar']) $('pc-' + m).hidden = estado.modo !== m;
+  $('pc-ler-form').hidden = estado.modo === 'cadastrar';
+  const aviso = !gestor ? 'Seu acesso é de consulta: dá para localizar equipamentos, mas conferir, retirar, devolver e cadastrar é da gestão da área.' : '';
   $('pc-aviso').textContent = aviso; $('pc-aviso').hidden = !aviso;
   if (estado.modo === 'conferir') desenharConferir();
   else if (estado.modo === 'retirar') desenharRetirar();
-  else desenharDevolver();
+  else if (estado.modo === 'devolver') desenharDevolver();
+  else desenharCadastrar();
 }
 document.querySelectorAll('.pc-modos button').forEach((b) => b.addEventListener('click', () => {
   estado.modo = b.dataset.modo; retorno(''); desenhar();
@@ -233,14 +255,7 @@ $('pc-conf-concluir').addEventListener('click', async () => {
 });
 $('pc-conf-pdf').addEventListener('click', async () => {
   const c = conferenciaAtual();
-  if (!c) return;
-  try {
-    const r = await fetch(`/api/patrimonio/conferencias/${c.id}/relatorio.pdf`, { headers: { Authorization: 'Bearer ' + token } });
-    if (!r.ok) throw new Error((await r.json().catch(() => ({}))).erro || 'Não foi possível gerar o PDF.');
-    const url = URL.createObjectURL(await r.blob());
-    const a = el('a', { href: url, download: 'conferencia.pdf' }); document.body.append(a); a.click(); a.remove();
-    setTimeout(() => URL.revokeObjectURL(url), 30000);
-  } catch (e) { retorno(e.message, 'erro'); }
+  if (c) await baixar(`/api/patrimonio/conferencias/${c.id}/relatorio.pdf`, 'conferencia.pdf');
 });
 
 // ---------- retirar ----------
@@ -356,6 +371,253 @@ $('pc-dev-confirmar').addEventListener('click', async () => {
   finally { estado.enviando = false; await carregar(); }
 });
 
+// ---------- cadastrar ----------
+// Foto primeiro (câmera nativa pelo campo de arquivo com capture), depois "o que é" e "onde fica".
+// Área, local e categoria ficam guardados para o próximo: no inventário, a sala é a mesma.
+
+const cad = {
+  etapa: 'inicio', salvamento: null, foto: null, fotoUrl: '', recentes: [],
+  ministerioId: '', categoria: '', local: '', conservacao: 'bom',
+};
+
+/** "12" → 12; vazio → 1; fora de 1..100000 → null. */
+function pcQuantidade(texto) {
+  const t = String(texto ?? '').trim();
+  if (!t) return 1;
+  if (!/^\d{1,6}$/.test(t)) return null;
+  const n = Number(t);
+  return n >= 1 && n <= 100000 ? n : null;
+}
+
+/** "1.234,56" / "89,9" / "" → centavos inteiros (ou null). Igual ao painel. */
+function pcCentavos(valor) {
+  let s = String(valor || '').replace(/R\$|\s/g, '').trim();
+  if (!s) return null;
+  if (s.includes(',')) s = s.replace(/\./g, '').replace(',', '.');
+  if (!/^\d+(\.\d{1,2})?$/.test(s)) throw new Error('Informe o valor em reais, como 250,00.');
+  const n = Math.round(Number(s) * 100);
+  if (!Number.isSafeInteger(n)) throw new Error('Valor acima do limite permitido.');
+  return n;
+}
+
+/** Reduz a foto no próprio celular (lado maior até 1600 px, JPEG) para subir rápido no 4G. */
+async function pcReduzirFoto(arquivo, lado = 1600) {
+  const url = URL.createObjectURL(arquivo);
+  try {
+    const img = await new Promise((ok, erro) => {
+      const i = new Image();
+      i.onload = () => ok(i);
+      i.onerror = () => erro(new Error('Não consegui abrir esta foto. Tente tirar de novo.'));
+      i.src = url;
+    });
+    const escala = Math.min(1, lado / Math.max(img.naturalWidth, img.naturalHeight));
+    if (escala === 1 && arquivo.type === 'image/jpeg' && arquivo.size < 2.5 * 1024 * 1024) return arquivo;
+    const c = document.createElement('canvas');
+    c.width = Math.round(img.naturalWidth * escala); c.height = Math.round(img.naturalHeight * escala);
+    c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+    const blob = await new Promise((ok) => c.toBlob(ok, 'image/jpeg', 0.85));
+    if (!blob) throw new Error('Não consegui preparar a foto.');
+    return blob;
+  } finally { URL.revokeObjectURL(url); }
+}
+
+const pcAreasGestao = () => estado.contexto.escopos.filter((e) => pcGestao(e.id));
+
+function chips(alvo, valores, atual, aoEscolher) {
+  $(alvo).replaceChildren(...valores.map(([valor, rotulo]) => el('button', {
+    type: 'button', 'aria-pressed': String(valor === atual), onclick: () => aoEscolher(valor),
+  }, rotulo)));
+}
+
+/** Mais usados primeiro (na área escolhida), até [max]. */
+function pcMaisUsados(campo, max) {
+  const conta = new Map();
+  for (const b of estado.dados.bens) {
+    if (b.estado === 'baixado' || (cad.ministerioId && b.ministerioId !== cad.ministerioId)) continue;
+    const v = (b[campo] || '').trim();
+    if (v) conta.set(v, (conta.get(v) || 0) + 1);
+  }
+  return [...conta].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], 'pt-BR')).slice(0, max).map(([v]) => v);
+}
+
+function desenharCadastrar() {
+  const areas = pcAreasGestao();
+  if (!areas.some((a) => a.id === cad.ministerioId)) cad.ministerioId = areas[0]?.id || '';
+  for (const etapa of ['inicio', 'passo1', 'passo2']) $('pc-cad-' + etapa).hidden = cad.etapa !== etapa;
+  $('pc-cad-rodape1').hidden = cad.etapa !== 'passo1';
+  $('pc-cad-rodape2').hidden = cad.etapa !== 'passo2';
+  if (cad.etapa === 'inicio') desenharCadInicio();
+  else {
+    desenharCadFoto();
+    if (cad.etapa === 'passo1') desenharCadPasso1(); else desenharCadPasso2();
+  }
+}
+
+function desenharCadInicio() {
+  $('pc-cad-fotografar-texto').textContent = cad.recentes.length ? 'Fotografar o próximo' : 'Fotografar e cadastrar';
+  $('pc-cad-recentes-bloco').hidden = !cad.recentes.length;
+  $('pc-cad-etiquetas').textContent = `Etiquetas (${cad.recentes.length})`;
+  $('pc-cad-recentes').replaceChildren(...cad.recentes.map((r) => el('div', { class: 'pc-item pc-cad-item' },
+    r.fotoUrl ? el('img', { src: r.fotoUrl, alt: '' }) : el('span', { class: 'pc-sem-foto' }, 'sem foto'),
+    el('div', {}, el('b', {}, r.nome, r.quantidade > 1 ? el('span', { class: 'pc-qtd-tag' }, ` ×${r.quantidade}`) : null),
+      el('small', {}, `${r.codigo} · ${r.local}${r.aviso ? ' · ' + r.aviso : ''}`)))));
+}
+
+function desenharCadFoto() {
+  for (const alvo of document.querySelectorAll('#pc-cadastrar [data-foto]')) {
+    alvo.replaceChildren(
+      cad.fotoUrl ? el('img', { src: cad.fotoUrl, alt: 'Foto do equipamento' }) : el('span', { class: 'pc-sem-foto' }, 'sem foto'),
+      el('div', {}, el('small', {}, 'Novo equipamento'),
+        el('button', { type: 'button', class: 'pc-link-suave', onclick: () => $('pc-cad-camera').click() }, cad.foto ? 'Tirar outra' : 'Tirar foto'),
+        el('button', { type: 'button', class: 'pc-link-suave', onclick: () => $('pc-cad-galeria').click() }, 'Galeria'),
+        cad.foto ? el('button', { type: 'button', class: 'pc-link-suave', onclick: () => definirFoto(null) }, 'Remover') : null));
+  }
+}
+
+function desenharCadPasso1() {
+  const usadas = pcMaisUsados('categoria', 8);
+  const marcar = (v) => { cad.categoria = v; $('pc-cad-categoria').value = v; desenharCadPasso1(); };
+  chips('pc-cad-categorias', usadas.map((c) => [c, c]), cad.categoria, marcar);
+  $('pc-categorias').replaceChildren(...(estado.dados.categorias || []).map((c) => el('option', { value: c })));
+}
+
+function desenharCadPasso2() {
+  const areas = pcAreasGestao();
+  $('pc-cad-area-bloco').hidden = areas.length < 2;
+  chips('pc-cad-areas', areas.map((a) => [a.id, a.nome]), cad.ministerioId, (v) => { cad.ministerioId = v; desenharCadPasso2(); });
+  chips('pc-cad-locais', pcMaisUsados('localHabitual', 8).map((l) => [l, l]), cad.local,
+    (v) => { cad.local = v; $('pc-cad-local').value = v; desenharCadPasso2(); });
+  for (const b of $('pc-cad-conservacao').querySelectorAll('button')) b.setAttribute('aria-pressed', String(b.dataset.valor === cad.conservacao));
+}
+
+function definirFoto(blob) {
+  if (cad.fotoUrl) URL.revokeObjectURL(cad.fotoUrl);
+  cad.foto = blob; cad.fotoUrl = blob ? URL.createObjectURL(blob) : '';
+}
+
+function limparCadastro() {
+  definirFoto(null);
+  for (const id of ['pc-cad-nome', 'pc-cad-serie', 'pc-cad-valor', 'pc-cad-data', 'pc-cad-obs']) $(id).value = '';
+  $('pc-cad-qtd').value = '1'; $('pc-cad-origem').value = 'compra'; cad.conservacao = 'bom';
+  $('pc-cad-mais').open = false;
+  $('pc-cad-nome').classList.remove('pc-erro-campo'); $('pc-cad-local').classList.remove('pc-erro-campo');
+}
+
+function irPara(etapa) {
+  cad.etapa = etapa;
+  desenharCadastrar();
+  window.scrollTo({ top: 0 });
+}
+
+function comecar(foto, manterAviso = false) {
+  limparCadastro();
+  if (foto) definirFoto(foto);
+  $('pc-cad-categoria').value = cad.categoria;
+  $('pc-cad-local').value = cad.local;
+  if (!manterAviso) retorno('');
+  irPara('passo1');
+  if (!foto) $('pc-cad-nome').focus();
+}
+
+async function fotoEscolhida(input) {
+  const arquivo = input.files[0];
+  input.value = '';
+  if (!arquivo) return;
+  try {
+    const foto = await pcReduzirFoto(arquivo);
+    if (cad.salvamento) {
+      // Foto do próximo, tirada enquanto o anterior ainda estava sendo salvo.
+      const salvou = await cad.salvamento;
+      if (salvou) comecar(foto, true); // mantém o "PAT-… salvo" do anterior à vista
+      return;
+    }
+    if (cad.etapa === 'inicio') comecar(foto);
+    else { definirFoto(foto); desenharCadFoto(); }
+  } catch (e) { retorno(e.message, 'erro'); }
+}
+$('pc-cad-camera').addEventListener('change', () => fotoEscolhida($('pc-cad-camera')));
+$('pc-cad-galeria').addEventListener('change', () => fotoEscolhida($('pc-cad-galeria')));
+$('pc-cad-fotografar').addEventListener('click', () => $('pc-cad-camera').click());
+$('pc-cad-galeria-abrir').addEventListener('click', () => $('pc-cad-galeria').click());
+$('pc-cad-sem-foto').addEventListener('click', () => comecar(null));
+
+document.querySelectorAll('#pc-cadastrar [data-qtd]').forEach((b) => b.addEventListener('click', () => {
+  const atual = pcQuantidade($('pc-cad-qtd').value) || 1;
+  $('pc-cad-qtd').value = String(Math.min(100000, Math.max(1, atual + Number(b.dataset.qtd))));
+}));
+$('pc-cad-categoria').addEventListener('input', () => { cad.categoria = $('pc-cad-categoria').value.trim(); desenharCadPasso1(); });
+$('pc-cad-local').addEventListener('input', () => {
+  cad.local = $('pc-cad-local').value.trim(); $('pc-cad-local').classList.remove('pc-erro-campo'); desenharCadPasso2();
+});
+$('pc-cad-nome').addEventListener('input', () => $('pc-cad-nome').classList.remove('pc-erro-campo'));
+$('pc-cad-conservacao').addEventListener('click', (e) => {
+  const b = e.target.closest('button[data-valor]');
+  if (b) { cad.conservacao = b.dataset.valor; desenharCadPasso2(); }
+});
+
+$('pc-cad-cancelar').addEventListener('click', () => { limparCadastro(); retorno(''); irPara('inicio'); });
+$('pc-cad-voltar').addEventListener('click', () => { retorno(''); irPara('passo1'); });
+$('pc-cad-continuar').addEventListener('click', () => {
+  if (!$('pc-cad-nome').value.trim()) {
+    $('pc-cad-nome').classList.add('pc-erro-campo'); $('pc-cad-nome').focus();
+    return retorno('Diga o que é o equipamento.', 'erro');
+  }
+  if (pcQuantidade($('pc-cad-qtd').value) === null) { $('pc-cad-qtd').focus(); return retorno('A quantidade vai de 1 a 100000.', 'erro'); }
+  cad.categoria = $('pc-cad-categoria').value.trim();
+  retorno('');
+  irPara('passo2');
+});
+
+async function salvarCadastro(proximo) {
+  if (estado.enviando) return;
+  const local = $('pc-cad-local').value.trim();
+  if (!cad.ministerioId) return retorno('Você não faz a gestão de nenhuma área.', 'erro');
+  if (!local) { $('pc-cad-local').classList.add('pc-erro-campo'); $('pc-cad-local').focus(); return retorno('Diga onde o equipamento fica guardado.', 'erro'); }
+  let valorCentavos;
+  try { valorCentavos = pcCentavos($('pc-cad-valor').value); } catch (e) { $('pc-cad-mais').open = true; return retorno(e.message, 'erro'); }
+  const corpo = {
+    ministerioId: cad.ministerioId, nome: $('pc-cad-nome').value.trim(), quantidade: pcQuantidade($('pc-cad-qtd').value) || 1,
+    categoria: cad.categoria || 'Sem categoria', localHabitual: local, conservacao: cad.conservacao,
+    serie: $('pc-cad-serie').value.trim(), origem: $('pc-cad-origem').value, valorCentavos,
+    dataAquisicao: $('pc-cad-data').value || null, observacao: $('pc-cad-obs').value.trim(), responsavelId: null,
+  };
+  // Ainda dentro do toque: no celular, a câmera só abre por gesto do usuário.
+  if (proximo) $('pc-cad-camera').click();
+  let terminou;
+  cad.salvamento = new Promise((ok) => { terminou = ok; });
+  let salvou = false;
+  estado.enviando = true;
+  const botoes = ['pc-cad-salvar', 'pc-cad-salvar-proximo'].map($);
+  botoes.forEach((b) => { b.disabled = true; });
+  try {
+    const salvo = await api('POST', '/api/patrimonio/bens', corpo);
+    let aviso = '';
+    if (cad.foto) {
+      try { await apiFoto(`/api/patrimonio/bens/${salvo.id}/foto`, cad.foto); } catch (e) { aviso = 'foto não enviada'; }
+    }
+    cad.local = local;
+    // A miniatura da lista reaproveita a foto já reduzida; o URL passa a ser da lista.
+    cad.recentes.unshift({ id: salvo.id, codigo: salvo.codigo, nome: salvo.nome, quantidade: salvo.quantidade || 1, local, fotoUrl: cad.fotoUrl, aviso });
+    cad.foto = null; cad.fotoUrl = '';
+    limparCadastro();
+    cad.etapa = 'inicio';
+    retorno(aviso ? `${salvo.codigo} salvo, mas a foto não foi enviada. Adicione pela ficha no painel.`
+      : `${salvo.codigo} salvo: ${salvo.nome}${corpo.quantidade > 1 ? ' ×' + corpo.quantidade : ''}.`, aviso ? 'atencao' : 'ok');
+    estado.dados.bens = [...estado.dados.bens, salvo];
+    desenhar();
+    carregar();
+    salvou = true;
+  } catch (e) { retorno(e.message, 'erro'); }
+  finally {
+    estado.enviando = false; botoes.forEach((b) => { b.disabled = false; });
+    cad.salvamento = null; terminou(salvou);
+  }
+}
+$('pc-cad-salvar').addEventListener('click', () => salvarCadastro(false));
+$('pc-cad-salvar-proximo').addEventListener('click', () => salvarCadastro(true));
+
+$('pc-cad-etiquetas').addEventListener('click', () => baixar(`/api/patrimonio/etiquetas.pdf?ids=${cad.recentes.map((r) => r.id).join(',')}`, 'etiquetas.pdf'));
+
 // ---------- leitura (digitada ou câmera) ----------
 
 function lido(valor) {
@@ -363,6 +625,7 @@ function lido(valor) {
   if (!b) return retorno(`${String(valor).slice(0, 40)}: não achei entre os equipamentos que você pode ver.`, 'erro');
   if (estado.modo === 'retirar') return adicionarRetirada(b);
   if (estado.modo === 'devolver') return adicionarDevolucao(b);
+  if (estado.modo === 'cadastrar') return retorno(`${b.codigo} · ${b.nome} já está cadastrado.`, 'atencao');
   const c = conferenciaAtual();
   if (!c) return retorno('Escolha ou abra uma conferência antes de ler.', 'erro');
   if (c.estado !== 'aberta') return retorno('Esta conferência já foi concluída.', 'erro');
@@ -413,5 +676,5 @@ function fecharCamera() {
 $('pc-camera-abrir').addEventListener('click', abrirCamera);
 $('pc-camera-fechar').addEventListener('click', fecharCamera);
 
-if (typeof module !== 'undefined' && module.exports) module.exports = { pcResolver, pcEmprestimoDo };
+if (typeof module !== 'undefined' && module.exports) module.exports = { pcResolver, pcEmprestimoDo, pcQuantidade, pcCentavos };
 if (token) iniciar(); else $('entrar').hidden = false;

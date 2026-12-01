@@ -47,9 +47,9 @@ Future<Uint8List> gerarRelatorioPatrimonio(List<Map<String, dynamic>> bens, {req
       pw.SizedBox(height: 15),
       if (bens.isEmpty) pw.Text('Nenhum equipamento neste filtro.')
       else pw.TableHelper.fromTextArray(
-        headers: ['Codigo', 'Equipamento', 'Proprietario', 'Local', 'Situacao', 'Aquisicao'],
+        headers: ['Codigo', 'Equipamento', 'Qtd', 'Proprietario', 'Local', 'Situacao', 'Aquisicao'],
         data: [for (final b in bens) [
-          b['codigo'], b['nome'], b['ministerioNome'] ?? b['ministerioId'], b['localAtual'], _estados[b['estado']] ?? b['estado'],
+          b['codigo'], b['nome'], b['quantidade'] ?? 1, b['ministerioNome'] ?? b['ministerioId'], b['localAtual'], _estados[b['estado']] ?? b['estado'],
           b['valorCentavos'] == null ? '' : reais(b['valorCentavos'] as int),
         ].map((v) => textoLatin1('${v ?? ''}')).toList()],
         headerStyle: pw.TextStyle(fontSize: 8, fontWeight: pw.FontWeight.bold),
@@ -85,9 +85,9 @@ Future<Uint8List> gerarConferenciaPatrimonio(Map<String, dynamic> c, {required S
         style: pw.TextStyle(fontSize: 10, fontWeight: pw.FontWeight.bold)),
       pw.SizedBox(height: 12),
       pw.TableHelper.fromTextArray(
-        headers: ['Codigo', 'Equipamento', 'Local', 'Resultado', 'Conferido por', 'Observacao'],
+        headers: ['Codigo', 'Equipamento', 'Qtd', 'Local', 'Resultado', 'Conferido por', 'Observacao'],
         data: [for (final i in itens) [
-          i['codigo'], i['nome'], i['localAtual'], _resultados[i['resultado']] ?? 'Sem conferir',
+          i['codigo'], i['nome'], i['quantidade'] ?? 1, i['localAtual'], _resultados[i['resultado']] ?? 'Sem conferir',
           i['autorNome'] == null ? '' : '${i['autorNome']} ${data(i['conferidoEm'])}', i['observacao'],
         ].map((v) => textoLatin1('${v ?? ''}')).toList()],
         headerStyle: pw.TextStyle(fontSize: 8, fontWeight: pw.FontWeight.bold),
@@ -112,8 +112,8 @@ String patrimonioCsv(List<Map<String, dynamic>> bens) {
     return '"${s.replaceAll('"', '""')}"';
   }
   return '\uFEFF${[
-    ['Código', 'Equipamento', 'Categoria', 'Proprietário', 'Local', 'Situação', 'Aquisição (centavos)'],
-    for (final b in bens) [b['codigo'], b['nome'], b['categoria'], b['ministerioNome'] ?? b['ministerioId'],
+    ['Código', 'Equipamento', 'Quantidade', 'Categoria', 'Proprietário', 'Local', 'Situação', 'Aquisição (centavos)'],
+    for (final b in bens) [b['codigo'], b['nome'], b['quantidade'] ?? 1, b['categoria'], b['ministerioNome'] ?? b['ministerioId'],
       b['localAtual'], _estados[b['estado']] ?? b['estado'], b['valorCentavos']],
   ].map((linha) => linha.map(celula).join(';')).join('\r\n')}\r\n';
 }

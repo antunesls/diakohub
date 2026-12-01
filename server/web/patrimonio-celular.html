@@ -7,7 +7,7 @@
 <meta name="theme-color" content="#1f5f5b">
 <title>Patrimônio · Celular — DiakoHub</title>
 <link rel="stylesheet" href="/estilo.css?v=5">
-<link rel="stylesheet" href="/patrimonio-celular.css?v=1">
+<link rel="stylesheet" href="/patrimonio-celular.css?v=2">
 </head>
 <body class="publico pc">
 <main>
@@ -33,6 +33,7 @@
       <button type="button" role="tab" data-modo="conferir" aria-selected="true">Conferir</button>
       <button type="button" role="tab" data-modo="retirar" aria-selected="false">Retirar</button>
       <button type="button" role="tab" data-modo="devolver" aria-selected="false">Devolver</button>
+      <button type="button" role="tab" data-modo="cadastrar" aria-selected="false" id="pc-aba-cadastrar" hidden>Cadastrar</button>
     </div>
 
     <p id="pc-aviso" class="pc-aviso" role="status" hidden></p>
@@ -100,6 +101,88 @@
         <button type="button" class="botao" id="pc-dev-confirmar">Registrar devolução</button>
       </div>
     </div>
+
+    <!-- Cadastrar: foto primeiro, depois "o que é" e "onde fica" -->
+    <div id="pc-cadastrar" class="pc-modo" hidden>
+      <input type="file" id="pc-cad-camera" accept="image/*" capture="environment" class="pc-escondido" tabindex="-1" aria-hidden="true">
+      <input type="file" id="pc-cad-galeria" accept="image/*" class="pc-escondido" tabindex="-1" aria-hidden="true">
+
+      <div id="pc-cad-inicio" class="pc-cad-etapa">
+        <button type="button" class="botao pc-cad-grande" id="pc-cad-fotografar">
+          <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg>
+          <span id="pc-cad-fotografar-texto">Fotografar e cadastrar</span>
+        </button>
+        <p class="pc-cad-alt"><button type="button" class="pc-link-suave" id="pc-cad-galeria-abrir">Escolher da galeria</button> · <button type="button" class="pc-link-suave" id="pc-cad-sem-foto">Cadastrar sem foto</button></p>
+        <div id="pc-cad-recentes-bloco" hidden>
+          <div class="pc-cad-recentes-topo"><b>Cadastrados agora</b><button type="button" class="botao secundario pc-pequeno" id="pc-cad-etiquetas">Etiquetas</button></div>
+          <div id="pc-cad-recentes" class="pc-lista"></div>
+        </div>
+      </div>
+
+      <div id="pc-cad-passo1" class="pc-cad-etapa" hidden>
+        <div class="pc-passos" aria-label="Etapa 1 de 2"><i class="on"></i><i></i></div>
+        <div class="pc-cad-foto" data-foto></div>
+        <div class="pc-form">
+          <label for="pc-cad-nome">O que é?</label>
+          <input id="pc-cad-nome" class="pc-cad-nome" maxlength="160" autocomplete="off" placeholder="Ex.: Caixa de som ativa">
+          <span class="pc-rotulo">Quantidade</span>
+          <div class="pc-qtd">
+            <button type="button" data-qtd="-1" aria-label="Diminuir quantidade">−</button>
+            <input id="pc-cad-qtd" inputmode="numeric" pattern="[0-9]*" value="1" aria-label="Quantidade">
+            <button type="button" data-qtd="1" aria-label="Aumentar quantidade">+</button>
+          </div>
+          <small class="dica">Mais de 1 quando forem itens iguais com uma etiqueta só (ex.: 12 cabos XLR).</small>
+          <label for="pc-cad-categoria">Categoria</label>
+          <div class="pc-chips" id="pc-cad-categorias" role="group" aria-label="Categorias usadas"></div>
+          <input id="pc-cad-categoria" list="pc-categorias" maxlength="80" autocomplete="off" placeholder="Ou digite outra">
+        </div>
+      </div>
+
+      <div id="pc-cad-passo2" class="pc-cad-etapa" hidden>
+        <div class="pc-passos" aria-label="Etapa 2 de 2"><i class="on"></i><i class="on"></i></div>
+        <div class="pc-cad-foto" data-foto></div>
+        <div class="pc-form">
+          <div id="pc-cad-area-bloco">
+            <span class="pc-rotulo">Área</span>
+            <div class="pc-chips" id="pc-cad-areas" role="group" aria-label="Área"></div>
+          </div>
+          <label for="pc-cad-local">Onde fica guardado</label>
+          <div class="pc-chips" id="pc-cad-locais" role="group" aria-label="Locais usados"></div>
+          <input id="pc-cad-local" list="pc-locais" maxlength="200" autocomplete="off" placeholder="Ou digite outro">
+          <span class="pc-rotulo">Conservação</span>
+          <div class="pc-chips" id="pc-cad-conservacao" role="group" aria-label="Conservação">
+            <button type="button" data-valor="bom" aria-pressed="true">Bom</button>
+            <button type="button" data-valor="regular" aria-pressed="false">Regular</button>
+            <button type="button" data-valor="reparo" aria-pressed="false">Precisa de reparo</button>
+          </div>
+          <details class="pc-nova" id="pc-cad-mais">
+            <summary>Mais detalhes <span class="dica">série, valor, origem, observação</span></summary>
+            <div class="pc-form">
+              <label>Número de série<input id="pc-cad-serie" maxlength="200" autocomplete="off"></label>
+              <div class="pc-duas">
+                <label>Valor (R$)<input id="pc-cad-valor" inputmode="decimal" placeholder="0,00"></label>
+                <label>Origem<select id="pc-cad-origem"><option value="compra">Compra</option><option value="doacao">Doação</option></select></label>
+              </div>
+              <label>Data de aquisição<input id="pc-cad-data" type="date"></label>
+              <label>Observações<input id="pc-cad-obs" maxlength="2000"></label>
+            </div>
+          </details>
+        </div>
+      </div>
+
+      <div class="pc-rodape" id="pc-cad-rodape1" hidden>
+        <button type="button" class="botao secundario" id="pc-cad-cancelar">Cancelar</button>
+        <button type="button" class="botao" id="pc-cad-continuar">Continuar</button>
+      </div>
+      <div class="pc-rodape pc-rodape-pilha" id="pc-cad-rodape2" hidden>
+        <button type="button" class="botao" id="pc-cad-salvar-proximo">Salvar e fotografar o próximo</button>
+        <div class="pc-rodape-linha">
+          <button type="button" class="botao secundario" id="pc-cad-voltar">Voltar</button>
+          <button type="button" class="botao secundario" id="pc-cad-salvar">Salvar e terminar</button>
+        </div>
+      </div>
+    </div>
+    <datalist id="pc-categorias"></datalist>
     <datalist id="pc-pessoas"></datalist><datalist id="pc-locais"></datalist>
   </section>
 </main>
@@ -112,6 +195,6 @@
 </div>
 
 <script src="/primeiro-acesso.js?v=1"></script>
-<script src="/patrimonio-celular.js?v=1"></script>
+<script src="/patrimonio-celular.js?v=2"></script>
 </body>
 </html>

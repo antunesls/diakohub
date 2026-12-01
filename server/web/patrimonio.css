@@ -41,6 +41,7 @@
 .pt-com-foto { display: flex; gap: 10px; align-items: center; min-width: 0; }
 .pt-miniatura { width: 46px; height: 36px; flex: none; border-radius: 8px; background: var(--neutro); color: var(--suave); display: grid; place-items: center; font-size: 10px; font-weight: 700; text-transform: uppercase; overflow: hidden; }
 .pt-miniatura img { width: 100%; height: 100%; object-fit: cover; }
+.pt-qtd { color: var(--primaria); font-weight: 600; white-space: nowrap; }
 .pt-codigo { font-family: ui-monospace, "Cascadia Mono", Consolas, monospace; font-size: 12px; color: var(--suave); margin: 0; }
 .pt-pilula { display: inline-block; border-radius: 12px; padding: 2px 10px; background: var(--neutro); color: var(--suave); font-size: 12px; font-weight: 600; white-space: nowrap; }
 .pt-pilula.ok { background: #e1f0e6; color: var(--ok); }

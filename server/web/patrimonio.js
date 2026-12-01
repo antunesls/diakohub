@@ -60,6 +60,15 @@ function ptCentavos(valor) {
   return n;
 }
 
+/** Quantidade digitada ("12", " 3 ") → inteiro de 1 a 100000; vazio = 1. */
+function ptQuantidade(texto) {
+  const t = String(texto ?? '').trim();
+  if (!t) return 1;
+  const n = /^\d+$/.test(t) ? Number(t) : NaN;
+  if (!(n >= 1 && n <= 100000)) throw new Error('Quantidade deve ser um número inteiro de 1 a 100000.');
+  return n;
+}
+
 /** Texto de planilha (CSV com ; , ou tabulação) → equipamentos para o cadastro em lote. */
 function ptLerPlanilha(texto) {
   const linhas = String(texto || '').replace(/^﻿/, '').split(/\r?\n/).filter((l) => l.trim());
@@ -80,7 +89,7 @@ function ptLerPlanilha(texto) {
   const normal = (s) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z]/g, '');
   const COLUNAS = { nome: ['nome', 'equipamento', 'descricao', 'item', 'bem'], categoria: ['categoria', 'tipo'],
     serie: ['serie', 'numerodeserie', 'ndeserie', 'numeroserie'], localHabitual: ['local', 'localhabitual', 'onde', 'sala'],
-    origem: ['origem'], valor: ['valor', 'valordeaquisicao', 'valoraquisicao', 'preco'],
+    quantidade: ['quantidade', 'qtd', 'qtde', 'quant'], origem: ['origem'], valor: ['valor', 'valordeaquisicao', 'valoraquisicao', 'preco'],
     dataAquisicao: ['data', 'datadeaquisicao', 'dataaquisicao', 'aquisicao'], observacao: ['observacao', 'observacoes', 'obs'] };
   const cabecalho = celulas(linhas[0]).map(normal);
   const posicao = Object.fromEntries(Object.entries(COLUNAS).map(([campo, nomes]) => [campo, cabecalho.findIndex((h) => nomes.includes(h))]));
@@ -94,6 +103,7 @@ function ptLerPlanilha(texto) {
       localHabitual: valor('localHabitual'), observacao: valor('observacao'),
       origem: normal(valor('origem')).startsWith('doa') ? 'doacao' : 'compra' };
     try {
+      item.quantidade = ptQuantidade(valor('quantidade'));
       item.valorCentavos = ptCentavos(valor('valor'));
       const data = valor('dataAquisicao');
       const br = data.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);
@@ -257,7 +267,8 @@ function renderEquipamentosPatrimonio() {
     if (b.foto) ptFotoEm(miniatura, b);
     const linha = el('tr', { class: `pt-linha${b.id === ptSelecionado ? ' selecionada' : ''}`, tabindex: '0',
       onclick: () => selecionarPatrimonio(b.id), onkeydown: (e) => { if (e.key === 'Enter') selecionarPatrimonio(b.id); } },
-    el('td', {}, el('div', { class: 'pt-com-foto' }, miniatura, el('div', {}, el('strong', {}, b.nome), el('small', { class: 'pt-codigo' }, b.codigo)))),
+    el('td', {}, el('div', { class: 'pt-com-foto' }, miniatura, el('div', {}, el('strong', {}, b.nome, (b.quantidade || 1) > 1 ? el('span', { class: 'pt-qtd' }, ` ×${b.quantidade}`) : null),
+      el('small', { class: 'pt-codigo' }, b.codigo)))),
     el('td', {}, ptNomeEscopo(b.ministerioId)),
     el('td', {}, b.localAtual || 'Não informado', b.responsavelId ? el('small', {}, ptNomePessoa(b.responsavelId)) : null),
     el('td', {}, ptConservacao(b.conservacao)),
@@ -339,7 +350,7 @@ async function fichaPatrimonio(id) {
   if (gestao && ['disponivel', 'emUso'].includes(b.estado)) acoes.append(ptBotao('Dar baixa', () => baixarPatrimonio(b), 'perigo pequeno'));
 
   const dados = [
-    ['Área', ptNomeEscopo(b.ministerioId)], ['Local atual', b.localAtual], ['Local habitual', b.localHabitual],
+    ['Área', ptNomeEscopo(b.ministerioId)], ['Quantidade', String(b.quantidade || 1)], ['Local atual', b.localAtual], ['Local habitual', b.localHabitual],
     ['Responsável', pessoas.find(([pid]) => pid === b.responsavelId)?.[1] || 'Não informado'],
     ['Número de série', b.serie || 'Não informado'], ['Origem', b.origem === 'doacao' ? 'Doação' : 'Compra'],
     ['Aquisição', b.dataAquisicao ? ptData(b.dataAquisicao) : 'Não informada'], ['Valor de aquisição', ptReais(b.valorCentavos)],
@@ -503,6 +514,8 @@ async function cadastroPatrimonio(bem) {
     ...(!bem ? [ptCampoEscopo()] : []),
     ['Equipamento', 'nome', { obrigatorio: true, valor: bem?.nome, maximo: 160 }],
     ['Categoria', 'categoria', { obrigatorio: true, valor: bem?.categoria, lista: 'pt-categorias', maximo: 80 }],
+    ['Quantidade', 'quantidade', { inputmode: 'numeric', valor: String(bem?.quantidade || 1), maximo: 6,
+      ajuda: 'Mais de 1 para itens iguais com uma etiqueta só (ex.: 12 cabos XLR).' }],
     ['Número de série', 'serie', { valor: bem?.serie }],
     ['Origem', 'origem', { opcoes: [['compra', 'Compra'], ['doacao', 'Doação']], valor: bem?.origem || 'compra' }],
     ['Data de aquisição', 'dataAquisicao', { tipo: 'date', valor: bem?.dataAquisicao }],
@@ -523,6 +536,7 @@ async function cadastroPatrimonio(bem) {
     if (foto && !['image/jpeg', 'image/png'].includes(foto.type)) throw new Error('A foto precisa ser JPG ou PNG.');
     if (foto && foto.size > 15 * 1024 * 1024) throw new Error('A foto passa de 15 MB. Escolha uma menor.');
     v.valorCentavos = ptCentavos(v.valor); delete v.valor;
+    v.quantidade = ptQuantidade(v.quantidade);
     if (!v.dataAquisicao) v.dataAquisicao = null;
     if (!ocupado && !v.responsavelId) v.responsavelId = null;
     continuar = !!v.continuar; delete v.continuar;
@@ -651,7 +665,7 @@ function importarPatrimonio() {
   const area = el('select', { 'aria-label': 'Ministério / área' }, ...ptGestores().map((e) => el('option', { value: e.id }, e.nome)));
   if (ptGestores().some((e) => e.id === $('pt-escopo').value)) area.value = $('pt-escopo').value;
   const arquivo = el('input', { type: 'file', accept: '.csv,.txt,text/csv,text/plain', 'aria-label': 'Arquivo CSV' });
-  const texto = el('textarea', { rows: 6, placeholder: 'Equipamento;Categoria;Local;Série;Origem;Valor;Data;Observações\nMesa de som X32;Som;Sala de som;S123;Compra;18900,00;10/03/2022;', 'aria-label': 'Conteúdo da planilha' });
+  const texto = el('textarea', { rows: 6, placeholder: 'Equipamento;Quantidade;Categoria;Local;Série;Origem;Valor;Data;Observações\nMesa de som X32;1;Som;Sala de som;S123;Compra;18900,00;10/03/2022;', 'aria-label': 'Conteúdo da planilha' });
   const previa = el('div', { class: 'pt-previa', 'aria-live': 'polite' });
   const erro = el('p', { class: 'erro', role: 'alert' });
   const enviar = el('button', { type: 'button', class: 'botao', disabled: true }, 'Cadastrar');
@@ -664,8 +678,8 @@ function importarPatrimonio() {
       lidos = itens;
       previa.append(el('p', {}, el('b', {}, `${itens.length} ${itens.length === 1 ? 'equipamento' : 'equipamentos'}`), ' prontos para cadastrar.'),
         ...(erros.length ? [el('p', { class: 'erro' }, `${erros.length} linha(s) com problema: ${erros.slice(0, 4).join('; ')}`)] : []),
-        ptTabela(['Equipamento', 'Categoria', 'Local', 'Valor'], itens.slice(0, 8).map((i) => el('tr', {},
-          el('td', {}, i.nome), el('td', {}, i.categoria), el('td', {}, i.localHabitual || 'Não informado'), el('td', {}, i.valorCentavos == null ? '' : ptReais(i.valorCentavos))))),
+        ptTabela(['Equipamento', 'Qtd', 'Categoria', 'Local', 'Valor'], itens.slice(0, 8).map((i) => el('tr', {},
+          el('td', {}, i.nome), el('td', {}, String(i.quantidade)), el('td', {}, i.categoria), el('td', {}, i.localHabitual || 'Não informado'), el('td', {}, i.valorCentavos == null ? '' : ptReais(i.valorCentavos))))),
         itens.length > 8 ? el('p', { class: 'dica' }, `e mais ${itens.length - 8}.`) : '');
       enviar.textContent = `Cadastrar ${itens.length}`;
       enviar.disabled = !itens.length || erros.length > 0;

@@ -119,6 +119,27 @@ void main() {
     expect(l['texto'], isNot(contains('http')));
   });
 
+  test('quantidade: padrão 1, aceita inteiros positivos e vai para a conferência', () async {
+    final simples = await bem();
+    expect(simples['quantidade'], 1);
+    final cabos = await bem({'nome': 'Cabo XLR', 'quantidade': 12});
+    expect(cabos['quantidade'], 12);
+    for (final ruim in [0, -1, 2.5, '3', 100001]) {
+      await expectLater(bem({'quantidade': ruim}), throwsA(isA<FormatException>()));
+    }
+    final editado = await patrimonio.editarBem(principal, cabos['id'] as String, {'quantidade': 10});
+    expect(editado['quantidade'], 10);
+    expect(editado['historico'].last['detalhes']['quantidade'], 10);
+    final semMudar = await patrimonio.editarBem(principal, cabos['id'] as String, {'nome': 'Cabo XLR 5 m'});
+    expect(semMudar['quantidade'], 10);
+    final lote = await patrimonio.criarVarios(gestor, {'ministerioId': 'louvor', 'itens': [
+      {'nome': 'Cadeira', 'categoria': 'Móveis', 'localHabitual': 'Templo', 'quantidade': 40},
+    ]});
+    expect(lote.single['quantidade'], 40);
+    final c = await patrimonio.criarConferencia(gestor, {'ministerioId': 'louvor', 'local': 'Armário'});
+    expect({for (final i in c['itens']) i['nome']: i['quantidade']}, {'Microfone': 1, 'Cabo XLR 5 m': 10});
+  });
+
   test('cadastro em lote valida tudo antes de gravar e segue a numeração', () async {
     await bem();
     expect(() => patrimonio.criarVarios(consulta, {'ministerioId': 'louvor', 'itens': [dados()]}), throwsA(negado));

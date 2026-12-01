@@ -50,6 +50,36 @@ test('planilha: cabeçalho em português, ponto e vírgula, aspas, valor e data 
   assert.throws(() => rodar(`ptLerPlanilha(${JSON.stringify('Categoria;Local\nSom;Sala')})`), /Equipamento/);
 });
 
+test('quantidade: planilha, formulário do painel e cadastro no celular', () => {
+  const rodar = logica();
+  const r = rodar(`ptLerPlanilha(${JSON.stringify('Equipamento;Qtd;Local\nCabo XLR;12;Armário\nMesa;;Sala\nCadeira;0;Templo')})`);
+  assert.deepEqual([...r.itens.map((i) => i.quantidade)], [12, 1]);
+  assert.match(r.erros[0], /^Linha 4: Quantidade/);
+  assert.equal(rodar('ptQuantidade(" 7 ")'), 7);
+  assert.throws(() => rodar('ptQuantidade("2,5")'), /Quantidade/);
+  assert.match(ler('patrimonio.js'), /'Quantidade', 'quantidade'/);
+
+  const js = ler('patrimonio-celular.js');
+  const funcao = (nome) => js.slice(js.indexOf(`function ${nome}(`), js.indexOf('\n}\n', js.indexOf(`function ${nome}(`)) + 3);
+  const ctx = vm.createContext({});
+  vm.runInContext(funcao('pcQuantidade') + funcao('pcCentavos'), ctx);
+  const q = (v) => vm.runInContext(`pcQuantidade(${JSON.stringify(v)})`, ctx);
+  assert.equal(q(''), 1); assert.equal(q('12'), 12); assert.equal(q('0'), null); assert.equal(q('1.5'), null); assert.equal(q('100001'), null);
+  assert.equal(vm.runInContext('pcCentavos("1.234,56")', ctx), 123456);
+  assert.equal(vm.runInContext('pcCentavos("")', ctx), null);
+});
+
+test('celular: aba Cadastrar abre a câmera traseira direto e também aceita a galeria', () => {
+  const html = ler('patrimonio-celular.html');
+  assert.match(html, /id="pc-cad-camera" accept="image\/\*" capture="environment"/);
+  assert.match(html, /id="pc-cad-galeria" accept="image\/\*"(?! capture)/);
+  assert.match(html, /data-modo="cadastrar"/);
+  const js = ler('patrimonio-celular.js');
+  // Foto reduzida no celular e enviada pelo endpoint próprio, depois do cadastro.
+  assert.match(js, /pcReduzirFoto/);
+  assert.match(js, /apiFoto\(`\/api\/patrimonio\/bens\/\$\{salvo\.id\}\/foto`/);
+});
+
 test('atenção: atraso, prazo perto, manutenção longa e conferência aberta, do mais grave ao mais leve', () => {
   const rodar = logica();
   const dados = {

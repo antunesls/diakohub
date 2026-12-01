@@ -342,6 +342,8 @@ class Patrimonio {
           'Conservação',
           const {'bom', 'regular', 'reparo'});
     }
+    if (criando || corpo.containsKey('quantidade'))
+      campos['quantidade'] = _quantidade(corpo['quantidade']);
     if (criando || corpo.containsKey('valorCentavos'))
       campos['valorCentavos'] = _dinheiro(corpo['valorCentavos']);
     if (criando || corpo.containsKey('dataAquisicao'))
@@ -694,6 +696,7 @@ class Patrimonio {
                   'bemId': b['id'],
                   'codigo': b['codigo'],
                   'nome': b['nome'],
+                  'quantidade': b['quantidade'] ?? 1,
                   'localAtual': b['localAtual'],
                   'conservacao': b['conservacao'],
                   'estado': b['estado'],
@@ -962,6 +965,14 @@ class Patrimonio {
     if (valor is! int || valor < 0 || valor > 9007199254740991)
       throw const FormatException(
           'Valor deve ser inteiro não negativo em centavos.');
+    return valor;
+  }
+
+  /// Itens iguais sob uma etiqueta só ("12 cabos XLR"). Ausente/nulo = 1.
+  static int _quantidade(Object? valor) {
+    if (valor == null) return 1;
+    if (valor is! int || valor < 1 || valor > 100000)
+      throw const FormatException('Quantidade deve ser um número inteiro de 1 a 100000.');
     return valor;
   }
 
