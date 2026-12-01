@@ -10,11 +10,6 @@ dialog.musicas-culto::backdrop { background: rgba(0, 0, 0, .45); }
 .musicas-culto .corpo { display: grid; grid-template-columns: minmax(0, 1fr) 390px; gap: 16px; align-items: start; }
 .musicas-culto .repertorio { min-width: 0; display: flex; flex-direction: column; gap: 6px; }
 .musicas-culto .repertorio > .dica { margin: 0; }
-.musicas-culto .filtros { display: flex; flex-wrap: wrap; gap: 8px 22px; align-items: center; margin-bottom: 4px; }
-.musicas-culto .filtros > div { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
-.musicas-culto .filtros .rotulo { font-size: 13px; color: var(--suave); margin-right: 2px; }
-.musicas-culto .filtros .chips { gap: 6px; }
-.musicas-culto .filtros .chips label { min-height: 32px; padding: 0 11px; font-size: 13px; }
 
 .musicas-culto .tabela { max-height: min(48dvh, 440px); overflow-y: auto; overflow-x: hidden; border: 1px solid var(--linha); border-radius: 12px; }
 .musicas-culto .tabela:focus-visible { outline: 3px solid var(--primaria-suave); }

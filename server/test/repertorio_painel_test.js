@@ -74,14 +74,21 @@ const MUSICAS = [
   { id: 'c', titulo: 'Me Atraiu', cantor: 'Gabriela Rocha', status: 'Em análise', ativo: false },
 ];
 
-test('lista mostra contagens das músicas OK, vídeo em destaque e uso na escala', async () => {
+test('lista: filtros com contagem (situação e o que falta), vídeo ao lado do título, uso e botões à vista', async () => {
   const a = ambiente({ musicas: MUSICAS, uso: { a: { ultima: '2026-11-09', vezes: 6 } } });
   await a.run('carregarRepertorio()');
   const texto = a.tela().textContent;
-  assert.match(texto, /2músicas OK na escala/);
-  assert.match(texto, /1sem vídeo/);
-  assert.match(texto, /1sem tom/);
+  assert.ok(a.botaoCom('OK 2'), 'OK com a contagem');
+  assert.ok(a.botaoCom('Sem vídeo 1'));
+  assert.ok(a.botaoCom('Sem tom 1'));
   assert.match(texto, /09\/11\/26/);
+  assert.match(texto, /6× em 12 meses/);
+  assert.match(texto, /sem 1ª nota/, 'falta marcada na própria linha');
+  assert.ok(a.botaoCom('Histórico de tons') && a.botaoCom('Editar'), 'botões à vista, sem menu');
+  a.botaoCom('Sem tom').props.onclick();
+  assert.match(a.tela().textContent, /Lugar Secreto/);
+  assert.doesNotMatch(a.tela().textContent, /Bondade de Deus/, 'filtro do que falta mostra só as que faltam');
+  a.botaoCom('OK').props.onclick();
   assert.ok(a.botaoCom('Ouvir'), 'botão vermelho para quem tem YouTube');
   assert.ok(a.achar((n) => n.tag === 'a' && n.textContent === 'outro link'), 'link do Spotify não se passa por vídeo');
   assert.doesNotMatch(texto, /Me Atraiu/, 'abre filtrando as OK');
@@ -92,6 +99,8 @@ test('lista mostra contagens das músicas OK, vídeo em destaque e uso na escala
 test('tom, 1ª nota e BPM gravam na linha só com o campo mudado', async () => {
   const a = ambiente({ musicas: MUSICAS });
   await a.run('carregarRepertorio()');
+  assert.equal(a.achar((n) => n.tag === 'select'), undefined, 'sem caixas de seleção até tocar no tom');
+  a.achar((n) => n.props['aria-label'] === 'Mudar tom, 1ª nota e BPM de Lugar Secreto').props.onclick();
   const tom = a.achar((n) => n.props['aria-label'] === 'Tom Diakonia de Lugar Secreto');
   tom.value = 'A';
   await tom.events.change();
@@ -100,7 +109,9 @@ test('tom, 1ª nota e BPM gravam na linha só com o campo mudado', async () => {
   bpm.value = ' 72 ';
   await bpm.events.change();
   assert.deepEqual(a.chamadas.at(-1).corpo, { bpm: '72' });
-  assert.match(a.tela().textContent, /0sem tom/, 'contagem atualiza na hora');
+  assert.ok(a.botaoCom('Sem tom 0'), 'contagem atualiza na hora');
+  a.botaoCom('Pronto').props.onclick();
+  assert.equal(a.achar((n) => n.tag === 'select'), undefined, 'Pronto volta ao texto');
 });
 
 test('"+ YouTube" grava quando reconhece o vídeo, inclusive sem https', async () => {

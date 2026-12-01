@@ -2,7 +2,7 @@
 
 /*
  * Músicas do culto: uma janela só, usada no painel (escala do louvor) e na Minha Escala (ministro).
- * À esquerda o repertório (busca, filtros de tom e andamento, tabela ordenável e prévia da música em
+ * À esquerda o repertório (busca, tabela ordenável e prévia da música em
  * foco); à direita a ordem do culto, onde se arrasta, sobe, desce, troca o tom e tira música.
  * "+", Enter ou duplo clique adicionam no fim sem fechar a janela. Um Salvar só.
  *
@@ -62,7 +62,7 @@
   }
 
   const est = {
-    cfg: null, musicas: [], mudou: false, movida: null, foco: null, chave: null, crescente: true, tom: '', andamento: '', recolhida: false,
+    cfg: null, musicas: [], mudou: false, movida: null, foco: null, chave: null, crescente: true, recolhida: false,
     aba: 'detalhes', filtroHist: '', historicos: new Map(), // repertorioId → { estado: 'carregando' | 'pronto' | 'erro', linhas, erro }
   };
   let ui = null;
@@ -74,8 +74,6 @@
       dlg,
       sub: h('p', { class: 'dica musicas-sub' }),
       busca: h('input', { id: 'musicas-busca', type: 'search', autocomplete: 'off', placeholder: 'Ex.: santo, intérprete ou compositor' }),
-      tons: h('div', { class: 'chips', role: 'radiogroup', 'aria-label': 'Tom' }),
-      andamento: h('div', { class: 'chips', role: 'radiogroup', 'aria-label': 'Andamento' }),
       contagem: h('p', { class: 'dica', role: 'status' }),
       cabecalho: h('thead'),
       lista: h('tbody'),
@@ -104,9 +102,6 @@
       h('div', { class: 'corpo' },
         h('div', { class: 'repertorio' },
           h('div', { class: 'campo' }, h('label', { for: 'musicas-busca' }, 'Pesquisar no repertório por título, cantor ou compositor'), ui.busca),
-          h('div', { class: 'filtros' },
-            h('div', {}, h('span', { class: 'rotulo' }, 'Tom'), ui.tons),
-            h('div', {}, h('span', { class: 'rotulo' }, 'Andamento'), ui.andamento)),
           ui.contagem, ui.tabela, h('div', { class: 'previa-caixa' }, ui.abas, ui.previa, ui.historico)),
         ui.painelOrdem),
       ui.erro,
@@ -173,8 +168,7 @@
       titulo: (r) => r.titulo, tom: (r) => r.tom || '', bpm: (r) => numeroBpm(r.bpm) ?? -1,
       ultima: (r) => r.ultima || '', vezes: (r) => r.vezes || 0, tomMinistro: (r) => r.tomMinistro || '',
     };
-    const lista = buscarRepertorio(ativas().map((r) => ({ compositor: '', ...r })), { busca: ui.busca.value })
-      .filter((r) => (!est.tom || r.tom === est.tom) && (!est.andamento || andamentoBpm(r.bpm) === est.andamento));
+    const lista = buscarRepertorio(ativas().map((r) => ({ compositor: '', ...r })), { busca: ui.busca.value });
     // Sem coluna escolhida vale a ordem da busca (mais parecida primeiro, depois título).
     if (!est.chave) return lista;
     const v = valor[est.chave];
@@ -185,21 +179,8 @@
     });
   }
 
-  function chips(caixa, nome, opcoes, atual, mudar) {
-    caixa.replaceChildren(...opcoes.map(([valor, texto]) => {
-      const radio = h('input', { type: 'radio', name: nome, value: valor });
-      radio.checked = valor === atual;
-      radio.addEventListener('change', () => mudar(valor));
-      return h('label', {}, radio, texto);
-    }));
-  }
-
   function desenharRepertorio() {
     const todas = ativas();
-    const tons = [...new Set(todas.map((r) => r.tom).filter(Boolean))].sort((a, b) => (semitomDaNota(a) - semitomDaNota(b)) || a.localeCompare(b));
-    chips(ui.tons, 'musicas-tom', [['', 'Todos'], ...tons.map((t) => [t, t])], est.tom, (v) => { est.tom = v; desenharRepertorio(); });
-    chips(ui.andamento, 'musicas-andamento', [['', 'Todos'], ['Lenta', 'Lenta'], ['Média', 'Média'], ['Rápida', 'Rápida']], est.andamento,
-      (v) => { est.andamento = v; desenharRepertorio(); });
     ui.cabecalho.replaceChildren(h('tr', {}, ...colunas().map(([chave, nome, classe]) => {
       const ativa = est.chave === chave;
       return h('th', { class: classe || null, 'aria-sort': ativa ? (est.crescente ? 'ascending' : 'descending') : 'none' },
@@ -451,7 +432,7 @@
   function abrir(cfg) {
     if (!ui) montar();
     Object.assign(est, {
-      cfg: { editavel: true, repertorio: [], ...cfg }, mudou: false, movida: null, foco: null, tom: '', andamento: '', recolhida: false,
+      cfg: { editavel: true, repertorio: [], ...cfg }, mudou: false, movida: null, foco: null, recolhida: false,
       aba: 'detalhes', filtroHist: cfg.ministro?.id || '', historicos: new Map(),
       musicas: (cfg.musicas || []).map((m) => (m.repertorioId
         ? { repertorioId: m.repertorioId, titulo: m.titulo || '', tom: m.tom || '' }
