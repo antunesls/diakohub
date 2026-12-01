@@ -7,6 +7,42 @@ const vm = require('node:vm');
 const ler = (f) => fs.readFileSync(path.join(__dirname, '../web', f), 'utf8');
 const menu = require('../web/menu-lateral.js');
 
+function exportarEstoque(itens, doador = '') {
+  const js = ler('bazar.js');
+  const trecho = js.slice(js.indexOf("$('bz-exportar').addEventListener"), js.indexOf('// ---------- Doações'));
+  let exportar, conteudo;
+  vm.runInNewContext(trecho, {
+    $: () => ({ addEventListener: (_, fn) => { exportar = fn; } }),
+    itensFiltradosBazar: () => itens, doacaoBazar: () => ({ doador }),
+    URL: { createObjectURL: () => 'blob:estoque', revokeObjectURL() {} },
+    Blob: class { constructor(partes) { conteudo = partes.join(''); } },
+    el: () => ({ click() {}, remove() {} }), document: { body: { append() {} } },
+    diaIso: () => '2026-12-01', setTimeout() {},
+  });
+  exportar();
+  return conteudo;
+}
+
+const itemCsv = { codigo: 'BZ-0001', nome: 'Peça', categoria: 'Outros', tipo: 'quantidade',
+  precoCentavos: -1250, quantidade: -2, situacao: 'disponivel', etiquetaImpressa: false };
+
+test('CSV do estoque neutraliza fórmulas textuais, inclusive após espaços e controles', () => {
+  const prefixos = ['=', '+', '-', '@', '\t', '\r', '  =', ' \u0000\u001f+', '\n -', '\u00a0@', ' \ttexto', ' \rtexto'];
+  for (const prefixo of prefixos) {
+    const texto = prefixo + '1+1';
+    const csv = exportarEstoque([{ ...itemCsv, codigo: texto, nome: texto, categoria: texto, situacao: texto }], texto);
+    const protegido = `"'${texto}"`;
+    assert.ok(csv.includes([protegido, protegido, protegido, '"Quantidade"', '"-12,50"', '"-2"', protegido, protegido, '"não"'].join(';')), JSON.stringify(texto));
+  }
+});
+
+test('CSV do estoque mantém BOM, colunas, CRLF, aspas e números negativos sem apóstrofo', () => {
+  const csv = exportarEstoque([{ ...itemCsv, nome: 'Peça; "ótima"\r\nNova' }]);
+  assert.equal(csv, '\uFEFF"Código";"Descrição";"Categoria";"Tipo";"Preço";"Quantidade";"Situação";"Doação";"Etiqueta impressa"\r\n' +
+    '"BZ-0001";"Peça; ""ótima""\r\nNova";"Outros";"Quantidade";"-12,50";"-2";"disponivel";"";"não"');
+  assert.ok(exportarEstoque([{ ...itemCsv, quantidade: '-1+1' }]).includes('"\'-1+1"'));
+});
+
 test('Bazar tem suas páginas no painel, no grupo próprio do menu, só para quem tem a permissão', () => {
   const html = ler('painel.html');
   for (const id of ['bazarResumo', 'bazar', 'bazarCaixa', 'bazarDoacoes', 'bazarEdicoes', 'bazarEtiquetas']) assert.match(html, new RegExp(`data-painel="${id}"`));

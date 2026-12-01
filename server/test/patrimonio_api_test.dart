@@ -155,6 +155,8 @@ void main() {
     expect((await chamar('GET', '/api/patrimonio', token: outro)).$1, 403);
     expect((await chamar('GET', '/api/patrimonio', token: admin)).$1, 200);
     expect(Permissao.porNome('patrimonioGeral'), isNotNull);
+    expect((await chamar('GET', '/api/membros/relatorio.pdf', token: outro)).$1, 403);
+    expect((await chamar('GET', '/api/membros/maria/termo-lgpd.pdf', token: outro)).$1, 403);
   });
 
   test('isolamento por ministério, consulta sem escrita e revogação imediata', () async {
@@ -187,6 +189,19 @@ void main() {
     expect((await chamar('GET', '/api/patrimonio/relatorio.csv?ministerioId=infantil', token: gestor)).$1, 403);
     expect((await chamar('GET', '/api/patrimonio/etiquetas.pdf?ids=${bem['id']}', token: admin)).$1, 200);
     expect((await chamar('GET', '/api/patrimonio/relatorio.pdf?ministerioId=infantil', token: admin)).$1, 200);
+  });
+
+  test('PDF e CSV do patrimônio respeitam busca, categoria e situação da tela', () async {
+    await conceder(consultaId, 'louvor', 'consulta');
+    final alvo = await criar('louvor');
+    final outroBem = await criar('louvor');
+    await store.salvar('patrimonioBens', {...outroBem, 'nome': 'Cabo de áudio', 'categoria': 'Som'});
+    final resultado = await chamar('GET', '/api/patrimonio/relatorio.csv?ministerioId=louvor&busca=Mesa&categoria=M%C3%B3veis&situacao=disponivel', token: consulta);
+    expect(resultado.$1, 200);
+    final csv = utf8.decode(resultado.$2 as List<int>);
+    expect(csv, contains(alvo['codigo']));
+    expect(csv, isNot(contains(outroBem['codigo'])));
+    expect((await chamar('GET', '/api/patrimonio/relatorio.pdf?ministerioId=infantil&busca=Mesa', token: consulta)).$1, 403);
   });
 
   test('destino consulta apenas projeção dos recebidos, sem ficha completa de pessoas', () async {

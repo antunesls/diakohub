@@ -396,6 +396,28 @@ void main() {
       expect(File(p.join(pastaDados, 'fotos-membros', arquivo2)).existsSync(), isFalse);
     });
 
+    test('relatórios oficiais de membros e termo são PDFs privados', () async {
+      final m = await criar({'nome': 'Ana Relatório', 'status': 'membro', 'aniversario': '18/11/1990'});
+      for (final caminho in ['/api/membros/relatorio.pdf?status=membro', '/api/membros/${m['id']}/termo-lgpd.pdf']) {
+        expect((await chamar('GET', caminho, login: false)).$1, 401);
+        final r = await handler(Request('GET', Uri.parse('http://x$caminho'), headers: {'authorization': 'Bearer $token'}));
+        expect(r.statusCode, 200);
+        expect(r.headers['content-type'], 'application/pdf');
+        expect(r.headers['cache-control'], contains('no-store'));
+        final bytes = await r.read().expand((b) => b).toList();
+        expect(String.fromCharCodes(bytes.take(5)), '%PDF-');
+      }
+    });
+
+    test('CSV de membros neutraliza fórmulas após espaços sem mudar contrato', () async {
+      await store.salvar('membros', {'id': 'hostil', 'nome': '=2+2', 'funcao': '  @SOMA(1;2)', 'ativo': true, 'status': 'membro'});
+      final (_, bytes) = await chamar('GET', '/api/membros/exportar');
+      final csv = utf8.decode(bytes as List<int>);
+      expect(csv, contains("'=2+2"));
+      expect(csv, contains("'@SOMA(1;2)"));
+      expect(csv, contains('Nome;Aniversário;Idade;Status'));
+    });
+
     test('exportar CSV com BOM e filtros', () async {
       final mes = DateTime.now().month;
       final outroMes = mes == 12 ? 1 : mes + 1;

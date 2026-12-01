@@ -283,6 +283,8 @@ O jeito mais simples é baixar o pacote pronto em [Releases](https://github.com/
 ## Desenvolvimento
 Requisitos: Dart 3.5+ e Flutter (para o app).
 
+**Relatórios e documentos:** [padrão de cabeçalho, rodapé, conteúdo e exportações](docs/PADRAO-RELATORIOS.md) · [auditoria de conformidade e pendências](docs/AUDITORIA-RELATORIOS.md).
+
 ```
 cd packages/diako_core && dart test          # modelos e regras compartilhados
 cd server && dart analyze && dart test       # servidor e agente

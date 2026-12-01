@@ -296,7 +296,14 @@ $('bz-exportar').addEventListener('click', () => {
     (i.precoCentavos / 100).toFixed(2).replace('.', ','), i.quantidade, i.situacao, doacaoBazar(i.doacaoId)?.doador || '',
     i.etiquetaImpressa ? 'sim' : 'não']);
   // Ponto e vírgula e BOM: o Excel em português abre direto, com acentos.
-  const csv = '﻿' + linhas.map((l) => l.map((c) => `"${String(c).replace(/"/g, '""')}"`).join(';')).join('\r\n');
+  const celula = (v, coluna) => {
+    let texto = String(v ?? '');
+    // Só preço e quantidade aceitam números com sinal; códigos e demais campos são texto.
+    const numero = (coluna === 4 || coluna === 5) && /^-?\d+(?:[.,]\d+)?(?:[eE][+-]?\d+)?$/.test(texto);
+    if (!numero && /^[\s\x00-\x1f\x7f]*[=+\-@\t\r]/.test(texto)) texto = "'" + texto;
+    return `"${texto.replace(/"/g, '""')}"`;
+  };
+  const csv = '﻿' + linhas.map((l) => l.map(celula).join(';')).join('\r\n');
   const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
   const a = el('a', { href: url, download: `estoque-bazar-${diaIso(new Date())}.csv` });
   document.body.append(a); a.click(); a.remove();

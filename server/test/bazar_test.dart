@@ -258,6 +258,17 @@ void main() {
       expect(store.buscar(Bazar.colEdicoes, edicao['id'])!['promocoes'], isEmpty);
     });
 
+    test('CSV de vendas neutraliza texto hostil sem alterar valores e colunas', () async {
+      final l = await livro();
+      await bazar.editarItem(l['id'], {'nome': '=2+2'}, por: 'x');
+      await bazar.vender({'caixaId': caixa['id'], 'forma': 'pix', 'itens': [{'itemId': l['id']}]}, por: '  @SOMA(1;2)');
+      final csv = bazar.relatorioCsv(edicao['id']);
+      expect(csv, contains("'=2+2"));
+      expect(csv, contains("'  @SOMA(1;2)"));
+      expect(csv, contains('"12,50"'));
+      expect(csv, startsWith('﻿"Venda";"Data"'));
+    });
+
     test('relatório soma por forma, categoria, vendedor, dia e hora, sem as canceladas', () async {
       final l = await livro();
       final casaco = await peca();

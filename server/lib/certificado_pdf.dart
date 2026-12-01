@@ -5,7 +5,7 @@ import 'package:path/path.dart' as p;
 import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
 
-import 'escala_pdf.dart' show textoLatin1;
+import 'relatorio_pdf.dart' show textoLatin1;
 
 // Modelo "A · Clássico" aprovado: papel creme, moldura verde e dourada com cantos
 // ornamentados, "BATISMO" em serifa grande e o nome em letra caligráfica.
@@ -23,8 +23,18 @@ const _larguraNome = 540.0;
 const _tamanhoNome = 46.0;
 
 const _meses = [
-  'janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho',
-  'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro',
+  'janeiro',
+  'fevereiro',
+  'março',
+  'abril',
+  'maio',
+  'junho',
+  'julho',
+  'agosto',
+  'setembro',
+  'outubro',
+  'novembro',
+  'dezembro',
 ];
 
 /// "1990-05-12" → "12 de maio de 1990" (vazio se a data não for válida).
@@ -46,7 +56,12 @@ class FontesCertificado {
     required this.caligrafia,
   });
 
-  final pw.Font titulo, tituloForte, texto, textoItalico, textoForte, caligrafia;
+  final pw.Font titulo,
+      tituloForte,
+      texto,
+      textoItalico,
+      textoForte,
+      caligrafia;
 
   static const arquivos = [
     'CormorantGaramond-SemiBold.ttf',
@@ -109,10 +124,15 @@ Future<Uint8List> gerarCertificadoBatismoPdf({
   FontesCertificado? fontes,
 }) async {
   // Com as fontes embutidas o texto vai como está; sem elas, só Latin-1 cabe.
-  String t(String? v) => fontes != null ? (v ?? '').trim() : textoLatin1((v ?? '').trim());
+  String t(String? v) =>
+      fontes != null ? (v ?? '').trim() : textoLatin1((v ?? '').trim());
   final extenso = dataPorExtenso(dataBatismo);
   if (extenso.isEmpty) throw ArgumentError('Data de batismo inválida.');
-  final batizado = sexo == 'F' ? 'batizada' : sexo == 'M' ? 'batizado' : 'batizado(a)';
+  final batizado = sexo == 'F'
+      ? 'batizada'
+      : sexo == 'M'
+          ? 'batizado'
+          : 'batizado(a)';
   final imgLogo = logo == null ? null : pw.MemoryImage(logo);
   final imgAssinatura = assinatura == null ? null : pw.MemoryImage(assinatura);
   final imgCarimbo = carimbo == null ? null : pw.MemoryImage(carimbo);
@@ -124,44 +144,68 @@ Future<Uint8List> gerarCertificadoBatismoPdf({
   final forte = fontes?.textoForte ?? pw.Font.timesBold();
   final caligrafia = fontes?.caligrafia ?? pw.Font.timesBoldItalic();
 
-  pw.Widget linhaDourada(double largura) => pw.Container(width: largura, height: .75, color: _dourado);
+  pw.Widget linhaDourada(double largura) =>
+      pw.Container(width: largura, height: .75, color: _dourado);
 
   // Nomes compridos encolhem para caber numa linha (largura medida na própria fonte).
   final nomeTexto = t(nome);
   final doc = pw.Document(title: 'Certificado de batismo', author: t(igreja));
-  final larguraNome = caligrafia.getFont(pw.Context(document: doc.document)).stringMetrics(nomeTexto).advanceWidth *
+  final larguraNome = caligrafia
+          .getFont(pw.Context(document: doc.document))
+          .stringMetrics(nomeTexto)
+          .advanceWidth *
       _tamanhoNome;
-  final tamanhoNome =
-      larguraNome > _larguraNome ? _tamanhoNome * _larguraNome / larguraNome : _tamanhoNome;
+  final tamanhoNome = larguraNome > _larguraNome
+      ? _tamanhoNome * _larguraNome / larguraNome
+      : _tamanhoNome;
 
   final conteudo = pw.Column(
     crossAxisAlignment: pw.CrossAxisAlignment.center,
     children: [
-      if (imgLogo != null) pw.Image(imgLogo, height: 40, fit: pw.BoxFit.contain),
+      if (imgLogo != null)
+        pw.Image(imgLogo, height: 40, fit: pw.BoxFit.contain),
+      if (imgLogo == null)
+        pw.Text(t(igreja),
+            textAlign: pw.TextAlign.center,
+            style:
+                pw.TextStyle(font: tituloForte, fontSize: 16, color: _verde)),
       pw.SizedBox(height: 19),
       pw.Row(mainAxisAlignment: pw.MainAxisAlignment.center, children: [
         linhaDourada(52),
         pw.SizedBox(width: 10),
         pw.Text('CERTIFICADO DE',
-            style: pw.TextStyle(font: titulo, fontSize: 11.5, letterSpacing: 4.5, color: _douradoEscuro)),
+            style: pw.TextStyle(
+                font: titulo,
+                fontSize: 11.5,
+                letterSpacing: 4.5,
+                color: _douradoEscuro)),
         pw.SizedBox(width: 10),
         linhaDourada(52),
       ]),
       pw.SizedBox(height: 2),
-      pw.Text('BATISMO', style: pw.TextStyle(font: tituloForte, fontSize: 48, letterSpacing: 7.5, color: _verde)),
+      pw.Text('BATISMO',
+          style: pw.TextStyle(
+              font: tituloForte,
+              fontSize: 48,
+              letterSpacing: 7.5,
+              color: _verde)),
       pw.SizedBox(height: 18),
-      pw.Text('Certificamos que', style: pw.TextStyle(font: italico, fontSize: 14, color: _cinza)),
+      pw.Text('Certificamos que',
+          style: pw.TextStyle(font: italico, fontSize: 14, color: _cinza)),
       pw.SizedBox(height: 2),
       pw.SizedBox(
         height: _tamanhoNome * 1.25,
         child: pw.Center(
-          child: pw.Text(nomeTexto, style: pw.TextStyle(font: caligrafia, fontSize: tamanhoNome, color: _tinta)),
+          child: pw.Text(nomeTexto,
+              style: pw.TextStyle(
+                  font: caligrafia, fontSize: tamanhoNome, color: _tinta)),
         ),
       ),
       linhaDourada(360),
       pw.SizedBox(height: 14),
       // Quebra de linha fixa: a data fica inteira na segunda linha.
-      pw.Text('professou publicamente a sua fé em Jesus Cristo e foi $batizado em águas',
+      pw.Text(
+          'professou publicamente a sua fé em Jesus Cristo e foi $batizado em águas',
           style: pw.TextStyle(font: texto, fontSize: 14, color: _tinta)),
       pw.SizedBox(height: 5),
       pw.RichText(
@@ -179,10 +223,16 @@ Future<Uint8List> gerarCertificadoBatismoPdf({
         width: 470,
         child: pw.Text(t(_versiculo),
             textAlign: pw.TextAlign.center,
-            style: pw.TextStyle(font: italico, fontSize: 11, color: _douradoEscuro, lineSpacing: 2)),
+            style: pw.TextStyle(
+                font: italico,
+                fontSize: 11,
+                color: _douradoEscuro,
+                lineSpacing: 2)),
       ),
       pw.SizedBox(height: 2),
-      pw.Text(t(_referencia), style: pw.TextStyle(font: italico, fontSize: 10.5, color: _douradoEscuro)),
+      pw.Text(t(_referencia),
+          style: pw.TextStyle(
+              font: italico, fontSize: 10.5, color: _douradoEscuro)),
       pw.Spacer(),
       pw.Row(
         mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
@@ -191,7 +241,9 @@ Future<Uint8List> gerarCertificadoBatismoPdf({
           pw.SizedBox(
             width: 175,
             child: pw.Text(
-              [if (t(local).isNotEmpty) t(local), t(_extenso(emissao))].join(', ') + '.',
+              [if (t(local).isNotEmpty) t(local), t(_extenso(emissao))]
+                      .join(', ') +
+                  '.',
               style: pw.TextStyle(font: texto, fontSize: 11, color: _cinza),
             ),
           ),
@@ -202,21 +254,31 @@ Future<Uint8List> gerarCertificadoBatismoPdf({
                 height: 38,
                 child: imgAssinatura == null
                     ? null
-                    : pw.Center(child: pw.Image(imgAssinatura, height: 38, fit: pw.BoxFit.contain)),
+                    : pw.Center(
+                        child: pw.Image(imgAssinatura,
+                            height: 38, fit: pw.BoxFit.contain)),
               ),
               pw.Container(height: .75, color: _tinta),
               pw.SizedBox(height: 4),
-              if (t(pastor).isNotEmpty) pw.Text(t(pastor), style: pw.TextStyle(font: texto, fontSize: 12)),
+              if (t(pastor).isNotEmpty)
+                pw.Text(t(pastor),
+                    style: pw.TextStyle(font: texto, fontSize: 12)),
               if (t(cargo).isNotEmpty)
                 pw.Text(t(cargo).toUpperCase(),
-                    style: pw.TextStyle(font: texto, fontSize: 9.5, color: _cinza, letterSpacing: .8)),
+                    style: pw.TextStyle(
+                        font: texto,
+                        fontSize: 9.5,
+                        color: _cinza,
+                        letterSpacing: .8)),
             ]),
           ),
           pw.SizedBox(
             width: 175,
             child: pw.Align(
               alignment: pw.Alignment.bottomRight,
-              child: imgCarimbo == null ? pw.SizedBox() : pw.Image(imgCarimbo, height: 80, fit: pw.BoxFit.contain),
+              child: imgCarimbo == null
+                  ? pw.SizedBox()
+                  : pw.Image(imgCarimbo, height: 80, fit: pw.BoxFit.contain),
             ),
           ),
         ],
@@ -229,7 +291,10 @@ Future<Uint8List> gerarCertificadoBatismoPdf({
         right: direita ? 7 : null,
         top: baixo ? null : 7,
         bottom: baixo ? 7 : null,
-        child: pw.SvgImage(svg: _svgCanto(espelharX: direita, espelharY: baixo), width: 48, height: 48),
+        child: pw.SvgImage(
+            svg: _svgCanto(espelharX: direita, espelharY: baixo),
+            width: 48,
+            height: 48),
       );
 
   doc.addPage(pw.Page(
@@ -239,16 +304,20 @@ Future<Uint8List> gerarCertificadoBatismoPdf({
       color: _papel,
       padding: const pw.EdgeInsets.all(19.5),
       child: pw.Container(
-        decoration: pw.BoxDecoration(border: pw.Border.all(color: _verde, width: 2.25)),
+        decoration:
+            pw.BoxDecoration(border: pw.Border.all(color: _verde, width: 2.25)),
         padding: const pw.EdgeInsets.all(6),
         child: pw.Container(
-          decoration: pw.BoxDecoration(border: pw.Border.all(color: _dourado, width: .75)),
+          decoration: pw.BoxDecoration(
+              border: pw.Border.all(color: _dourado, width: .75)),
           child: pw.Stack(children: [
             canto(false, false),
             canto(true, false),
             canto(false, true),
             canto(true, true),
-            pw.Padding(padding: const pw.EdgeInsets.fromLTRB(68, 30, 68, 25), child: conteudo),
+            pw.Padding(
+                padding: const pw.EdgeInsets.fromLTRB(68, 30, 68, 25),
+                child: conteudo),
           ]),
         ),
       ),
@@ -257,4 +326,5 @@ Future<Uint8List> gerarCertificadoBatismoPdf({
   return doc.save();
 }
 
-String _extenso(DateTime d) => '${d.day} de ${_meses[d.month - 1]} de ${d.year}';
+String _extenso(DateTime d) =>
+    '${d.day} de ${_meses[d.month - 1]} de ${d.year}';

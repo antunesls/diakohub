@@ -1,3 +1,4 @@
+import 'csv.dart';
 import 'store.dart';
 
 /// Bazar da igreja: edições (cada bazar com data), estoque e doações recebidas.
@@ -894,7 +895,7 @@ class Bazar {
   String relatorioCsv(String edicaoId) {
     if (store.buscar(colEdicoes, edicaoId) == null) throw const NaoEncontrado('Edição não encontrada.');
     final caixas = {for (final c in store.listar(colCaixas)) c['id']: c['nome']};
-    String celula(Object? v) => '"${'${v ?? ''}'.replaceAll('"', '""')}"';
+    String celula(Object? v, int coluna) => celulaCsv(v, sempreAspas: true, numerico: {0, 9, 10, 11, 13}.contains(coluna));
     String dinheiro(int c) => '${c ~/ 100},${(c.abs() % 100).toString().padLeft(2, '0')}';
     final linhas = [
       ['Venda', 'Data', 'Hora', 'Caixa', 'Vendedor', 'Forma', 'Código', 'Item', 'Categoria', 'Quantidade', 'Preço', 'Preço pago',
@@ -915,7 +916,7 @@ class Bazar {
       }
     }
     // Ponto e vírgula e BOM: o Excel em português abre direto, com acentos.
-    return '﻿${linhas.map((l) => l.map(celula).join(';')).join('\r\n')}\r\n';
+    return '﻿${linhas.map((l) => l.indexed.map((c) => celula(c.$2, c.$1)).join(';')).join('\r\n')}\r\n';
   }
 
   // ---------- fotos e vitrine ----------

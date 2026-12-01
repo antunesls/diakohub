@@ -1767,7 +1767,7 @@ function blocoLgpd(m) {
   }
   const acoes = el('div', { class: 'contato-rapido' },
     botao(m.linkLgpdValidoAte ? 'Gerar novo link' : 'Enviar link', () => enviarLinkLgpd(m)),
-    botao('Imprimir termo', () => imprimirTermo(m)),
+    botao('PDF do termo', () => imprimirTermo(m)),
     botao(m.termoAssinado ? 'Trocar termo assinado' : 'Anexar termo assinado', () => anexarTermo(m)),
     m.termoAssinado ? botao('Ver termo assinado', () => verTermoAssinado(m)) : null,
     m.consentimentoEm ? botao('Registrar revogação', () => revogarLgpd(m), 'perigo pequeno') : null);
@@ -1813,34 +1813,15 @@ $('copiar-link-lgpd').addEventListener('click', async () => {
 });
 
 async function imprimirTermo(m) {
-  let termo;
   try {
-    termo = await carregarTermoLgpd();
+    await baixarArquivo(`/api/membros/${encodeURIComponent(m.id)}/termo-lgpd.pdf`, 'termo-lgpd.pdf');
   } catch (e) {
     mensagem($('resultado-membros'), e.message, false);
-    return;
   }
-  const idade = idadeDe(m);
-  const dados = [
-    'Nome: ' + m.nome,
-    'Data de nascimento: ' + (aniversarioDe(m) || 'não informada'),
-    m.cpf ? 'CPF: ' + mascaraCpf(m.cpf) : null,
-  ].filter(Boolean);
-  $('impressao-membros').replaceChildren(
-    el('h1', {}, 'Termo de autorização de uso de dados pessoais'),
-    el('p', {}, termo.igreja + ' · versão ' + termo.versao + ' do termo'),
-    ...dados.map((d) => el('p', { class: 'termo-dados' }, d)),
-    el('div', { class: 'termo-texto' }, termo.texto),
-    el('p', { class: 'termo-dados' }, 'Local e data: ______________________________, ____/____/________'),
-    el('div', { class: 'assinatura' }, 'Assinatura de ' + m.nome),
-    idade == null || idade < 18
-      ? el('div', { class: 'assinatura' }, 'Nome e assinatura do pai, mãe ou responsável (se menor de 18 anos)')
-      : null);
-  window.print();
 }
 
 function anexarTermo(m) {
-  $('termo-intro').textContent = `Foto ou PDF do termo de ${m.nome}, impresso pelo botão "Imprimir termo" e assinado. `
+  $('termo-intro').textContent = `Foto ou PDF do termo de ${m.nome}, baixado pelo botão "PDF do termo", impresso e assinado. `
     + 'Substitui o termo anexado antes, se houver.';
   $('t-arquivo').value = '';
   $('t-data').value = hojeIso();
@@ -2390,7 +2371,7 @@ $('baixar-modelo-csv').addEventListener('click', () => {
 
 // ----- Exportar CSV / Imprimir -----
 
-$('exportar-membros').addEventListener('click', () => {
+function consultaMembrosExportacao() {
   const f = filtrosMembros();
   const qs = new URLSearchParams();
   if (f.busca) qs.set('busca', f.busca);
@@ -2399,40 +2380,17 @@ $('exportar-membros').addEventListener('click', () => {
   if (f.aniversariantes) qs.set('aniversariantes', 'mes');
   if (f.semConsentimento) qs.set('semConsentimento', '1');
   if (f.novas) qs.set('novasDias', '90');
-  baixarArquivo('/api/membros/exportar' + (qs.toString() ? '?' + qs.toString() : ''), 'membros.csv')
+  return qs.toString() ? '?' + qs.toString() : '';
+}
+
+$('exportar-membros').addEventListener('click', () => {
+  baixarArquivo('/api/membros/exportar' + consultaMembrosExportacao(), 'membros.csv')
     .catch((e) => mensagem($('resultado-membros'), e.message, false));
 });
 
 $('imprimir-membros').addEventListener('click', () => {
-  const lista = membrosFiltrados();
-  if (!lista.length) return;
-  const f = filtrosMembros();
-  const filtros = [];
-  if (f.status === 'ativos') filtros.push('ativos');
-  else if (f.status) filtros.push(STATUS_MEMBRO[f.status][0].toLowerCase() + 's');
-  if (f.ministerio) filtros.push(f.ministerio);
-  if (f.aniversariantes) filtros.push('aniversariantes do mês');
-  if (f.semConsentimento) filtros.push('sem autorização LGPD');
-  if (f.novas) filtros.push('novas em 90 dias');
-  if (f.busca) filtros.push('"' + f.busca + '"');
-  const linha = (m) => el('tr', {},
-    el('td', {}, m.nome),
-    el('td', {}, aniversarioDe(m)),
-    el('td', {}, idadeDe(m) != null ? String(idadeDe(m)) : ''),
-    el('td', {}, rotuloStatus(m.status, m.sexo)),
-    el('td', {}, [m.telefone, m.whatsapp && m.whatsapp !== m.telefone ? m.whatsapp : null].filter(Boolean).join(' / ')),
-    el('td', {}, m.email || ''),
-    el('td', {}, [...(m.ministerios || []), m.funcao].filter(Boolean).join(' · ')),
-    el('td', {}, [m.cidade, m.estado].filter(Boolean).join('/')));
-  $('impressao-membros').replaceChildren(
-    el('h1', {}, 'Cadastro de membros' + (filtros.length ? ' — ' + filtros.join(', ') : '')),
-    el('p', {}, new Date().toLocaleDateString('pt-BR') + ' · ' + lista.length + ' pessoa(s)'),
-    el('table', {},
-      el('thead', {}, el('tr', {},
-        ...['Nome', 'Aniversário', 'Idade', 'Status', 'Telefone / WhatsApp', 'E-mail', 'Ministério / Função', 'Cidade']
-          .map((h) => el('th', {}, h)))),
-      el('tbody', {}, ...lista.map(linha))));
-  window.print();
+  baixarArquivo('/api/membros/relatorio.pdf' + consultaMembrosExportacao(), 'membros.pdf')
+    .catch((e) => mensagem($('resultado-membros'), e.message, false));
 });
 
 // ---------- Status ----------

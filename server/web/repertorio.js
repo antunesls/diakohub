@@ -513,9 +513,11 @@ const COLUNAS_CSV_REP = [
 ];
 
 function gerarCsvRepertorio(lista) {
-  const celula = (v) => {
+  const celula = (v, coluna) => {
     let t = String(v ?? '');
-    if (/^[=+@\t\r]/.test(t)) t = "'" + t; // a planilha não executa o texto como fórmula
+    // Ano, BPM e contagem de usos são numéricos; texto negativo nas outras colunas não é número.
+    const numero = [3, 13, 15].includes(coluna) && /^-?\d+(?:[.,]\d+)?(?:[eE][+-]?\d+)?$/.test(t);
+    if (!numero && /^[\s\x00-\x1f\x7f]*[=+\-@\t\r]/.test(t)) t = "'" + t;
     return /[",\r\n]/.test(t) || t !== t.trim() ? `"${t.replace(/"/g, '""')}"` : t;
   };
   const linhas = [COLUNAS_CSV_REP.map(([nome]) => nome), ...lista.map((m) => COLUNAS_CSV_REP.map(([, valor]) => valor(m)))];

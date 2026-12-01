@@ -288,3 +288,32 @@ test('exportar CSV: mesmas colunas que a importação lê, vírgula, aspas e pro
   assert.ok(csv.includes('"Ele vem, ""aleluia""",\'=Fórmula,'));
   assert.ok(csv.includes('"Em\n(Intro: C)"'));
 });
+
+test('CSV do repertório neutraliza prefixos perigosos em todas as colunas textuais', () => {
+  const { contexto, run } = ambiente();
+  const campos = ['titulo', 'cantor', 'compositor', 'referencia', 'solicitadoPor', 'observacoes',
+    'observacoesInternas', 'status', 'tomOriginal', 'tomDiakonia', 'biografiaCantor', 'biografiaCompositor'];
+  for (const prefixo of ['=', '+', '-', '@', '\t', '\r', '  =', ' \u0000\u001f+', '\n -', '\u00a0@', ' \ttexto', ' \rtexto']) {
+    const texto = prefixo + '1+1';
+    contexto.musicaCsv = Object.fromEntries(campos.map((campo) => [campo, texto]));
+    const csv = run('gerarCsvRepertorio([musicaCsv])');
+    const protegido = "'" + texto;
+    const celula = /[",\r\n]/.test(protegido) ? `"${protegido.replace(/"/g, '""')}"` : protegido;
+    assert.equal(csv.split(celula).length - 1, campos.length, JSON.stringify(texto));
+  }
+});
+
+test('CSV do repertório preserva negativos numéricos, protege textos negativos e não altera o contrato', () => {
+  const { contexto, run } = ambiente();
+  contexto.musicaCsv = { titulo: '-123', cantor: 'Voz, "ação"\r\nNova', ano: -2026, bpm: '-72' };
+  const csv = run('gerarCsvRepertorio([musicaCsv])');
+  assert.ok(csv.startsWith('\uFEFFLouvor,Cantor,Compositor,Ano,'));
+  assert.ok(csv.endsWith('\r\n'));
+  assert.ok(csv.includes('\r\n\'-123,"Voz, ""ação""\r\nNova",,-2026,'));
+  assert.ok(csv.includes(',-72,,0,'));
+  for (const texto of ['-1+1', ' =1+1', '\t-72']) {
+    contexto.musicaCsv = { ano: texto, bpm: texto };
+    const saida = run('gerarCsvRepertorio([musicaCsv])');
+    assert.equal(saida.split("'" + texto).length - 1, 2, JSON.stringify(texto));
+  }
+});

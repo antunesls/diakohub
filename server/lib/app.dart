@@ -17,6 +17,8 @@ import 'agenda_google_api.dart';
 import 'anexos_casa.dart';
 import 'agente_hub.dart';
 import 'ata_pdf.dart';
+import 'csv.dart';
+import 'membros_pdf.dart';
 import 'atas.dart';
 import 'auditoria.dart';
 import 'auth.dart';
@@ -156,7 +158,8 @@ class Servidor {
   late final Future<void> _patrimonioPronto = patrimonio.carregar();
   late final CasaPatrimonio casaPatrimonio = CasaPatrimonio(casa: casa, patrimonio: patrimonio);
   late final PatrimonioApi _apiPatrimonio = PatrimonioApi(patrimonio: patrimonio, pronto: _patrimonioPronto,
-    store: store, auth: auth, urlBase: () => _urlBase, igreja: () => nomeIgreja, casa: casaPatrimonio);
+    store: store, auth: auth, urlBase: () => _urlBase, igreja: () => nomeIgreja,
+    logo: () => _logoRelatorios, agora: _agora, casa: casaPatrimonio);
   late final AnexosCasa fotosBazar = AnexosCasa.bazar(store.pasta);
   late final AnexosCasa anexosCasa = AnexosCasa(store.pasta);
   late final Atas atas = Atas(store, agora: _agora);
@@ -472,6 +475,8 @@ class Servidor {
       // Membros / aniversariantes (exportar antes das rotas com <id>)
       ..get('/api/membros', (Request _) => _json([for (final m in _listaMembros()) _membroParaPainel(m.toJson())]))
       ..get('/api/membros/exportar', _exportarMembros)
+      ..get('/api/membros/relatorio.pdf', _relatorioMembrosPdf)
+      ..get('/api/membros/<id>/termo-lgpd.pdf', _termoMembroPdf)
       ..get('/api/membros/termo-lgpd', (Request _) => _json({'versao': _termo.versao, 'texto': _termo.texto, 'igreja': _termo.igreja}))
       ..post('/api/membros', _criarMembro)
       ..post('/api/membros/importar', _importarMembros)
@@ -518,6 +523,7 @@ class Servidor {
           return Response.ok(bazar.relatorioCsv(_edicaoRelatorio(req)), headers: {
             'content-type': 'text/csv; charset=utf-8',
             'content-disposition': 'attachment; filename="bazar-vendas.csv"',
+            'cache-control': 'private, no-store',
           });
         } on FormatException catch (e) {
           return _erro(409, e.message);
@@ -888,7 +894,7 @@ class Servidor {
       } else {
         final configuracao = cfg;
         if (configuracao == null || !configuracao.smtpConfigurado) return false;
-        await enviarEmailInscricao(configuracao, envio);
+        await enviarEmailInscricao(configuracao, envio, arquivoLogo: p.join(pastaWeb, 'logo.png'));
       }
       return true;
     } catch (e) {
@@ -1805,10 +1811,11 @@ class Servidor {
   Future<Response> _pdfRelatorioBazar(Request req) async {
     try {
       final dados = bazar.relatorio(_edicaoRelatorio(req));
-      final pdf = await gerarRelatorioBazarPdf(dados, igreja: nomeIgreja);
+      final pdf = await gerarRelatorioBazarPdf(dados, igreja: nomeIgreja, logo: _logoRelatorios, emissao: _agora());
       return Response.ok(pdf, headers: {
         'content-type': 'application/pdf',
         'content-disposition': 'attachment; filename="bazar-${dados['edicao']['inicio']}.pdf"',
+        'cache-control': 'private, no-store',
       });
     } on FormatException catch (e) {
       return _erro(409, e.message);
@@ -1875,10 +1882,11 @@ class Servidor {
     final pdf = await gerarEtiquetasPdf([
       for (final i in itens)
         EtiquetaBazar(codigo: i['codigo'] as String, nome: i['nome'] as String, precoCentavos: i['precoCentavos'] as int),
-    ], rodape: edicao?['nome'] as String? ?? 'Bazar');
+    ], rodape: edicao?['nome'] as String? ?? 'Bazar', igreja: nomeIgreja);
     return Response.ok(pdf, headers: {
       'content-type': 'application/pdf',
       'content-disposition': 'attachment; filename="etiquetas-bazar.pdf"',
+      'cache-control': 'private, no-store',
     });
   }
 
@@ -2078,7 +2086,7 @@ class Servidor {
 
   Future<Uint8List> _gerarPdfAta(Map<String, dynamic> ata) {
     final logo = File(p.join(pastaWeb, 'logo.png'));
-    return gerarAtaPdf(ata, igreja: nomeIgreja, logo: logo.existsSync() ? logo.readAsBytesSync() : null);
+    return gerarAtaPdf(ata, igreja: nomeIgreja, logo: logo.existsSync() ? logo.readAsBytesSync() : null, emissao: _agora());
   }
 
   String _nomePdfAta(Map<String, dynamic> a) => a['numero'] is int
@@ -2091,6 +2099,7 @@ class Servidor {
     return Response.ok(await _gerarPdfAta(a), headers: {
       'content-type': 'application/pdf',
       'content-disposition': 'attachment; filename="${_nomePdfAta(a)}"',
+      'cache-control': 'private, no-store',
     });
   }
 
@@ -2951,7 +2960,7 @@ class Servidor {
 
   /// GET /api/membros/exportar?status=&ministerio=&aniversariantes=mes&busca=&semConsentimento=1&novasDias=90 — CSV com BOM,
   /// pronto para abrir no Excel, respeitando os filtros do painel (a busca casa como na tela).
-  Future<Response> _exportarMembros(Request req) async {
+  ({List<Membro> membros, String filtros, DateTime emissao}) _membrosRelatorio(Request req) {
     final qs = req.url.queryParameters;
     final busca = semAcento((qs['busca'] ?? '').trim().toLowerCase()) ?? '';
     final soAtivos = qs['status'] == 'ativos';
@@ -2965,7 +2974,7 @@ class Servidor {
     if (ministerio.isNotEmpty) {
       lista = lista.where((m) => m.ministerios.any((x) => x.toLowerCase() == ministerio)).toList();
     }
-    if (soAniversariantes) lista = lista.where((m) => m.ativo && m.mes == agora.month).toList();
+    if (soAniversariantes) lista = lista.where((m) => m.ativo && m.dia != null && m.mes == agora.month).toList();
     if (qs['semConsentimento'] == '1') lista = lista.where((m) => m.consentimentoEm == null).toList();
     final novasDias = int.tryParse(qs['novasDias'] ?? '');
     if (novasDias != null && novasDias > 0) {
@@ -2983,13 +2992,21 @@ class Servidor {
     }
     lista.sort((a, b) => a.nome.toLowerCase().compareTo(b.nome.toLowerCase()));
 
-    String celula(Object? v) {
-      final s = v?.toString() ?? '';
-      return s.contains(';') || s.contains('"') || s.contains('\n') || s.contains('\r')
-          ? '"${s.replaceAll('"', '""')}"'
-          : s;
-    }
+    final filtros = [
+      if (soAtivos) 'Situação: ativos',
+      if (status != null) 'Situação: ${status.nome}',
+      if (ministerio.isNotEmpty) 'Ministério: ${qs['ministerio']}',
+      if (soAniversariantes) 'Aniversariantes: ${agora.month.toString().padLeft(2, '0')}/${agora.year}',
+      if (qs['semConsentimento'] == '1') 'Sem autorização LGPD',
+      if (novasDias != null && novasDias > 0) 'Novas fichas em $novasDias dias',
+      if (busca.isNotEmpty) 'Busca: ${qs['busca']}',
+    ];
+    return (membros: lista, filtros: filtros.isEmpty ? 'Todos os registros autorizados' : filtros.join(' · '), emissao: agora);
+  }
 
+  Future<Response> _exportarMembros(Request req) async {
+    final selecao = _membrosRelatorio(req);
+    final lista = selecao.membros, agora = selecao.emissao;
     final linhas = [
       for (final m in lista)
         [
@@ -3008,7 +3025,7 @@ class Servidor {
           m.cidade ?? '',
           m.estado ?? '',
           m.consentimentoEm == null ? '' : m.consentimentoEm!.split('-').reversed.join('/'),
-        ].map(celula).join(';'),
+        ].map((v) => celulaCsv(v)).join(';'),
     ];
     final csv = [
       'Nome;Aniversário;Idade;Status;Telefone;WhatsApp;E-mail;Ministérios;Função;CPF;Cidade;UF;Consentimento',
@@ -3019,7 +3036,32 @@ class Servidor {
     return Response.ok(bytes.toBytes(), headers: {
       'content-type': 'text/csv; charset=utf-8',
       'content-disposition': 'attachment; filename="membros.csv"',
+      'cache-control': 'private, no-store',
     });
+  }
+
+  Uint8List? get _logoRelatorios {
+    final arquivo = File(p.join(pastaWeb, 'logo.png'));
+    return arquivo.existsSync() ? arquivo.readAsBytesSync() : null;
+  }
+
+  Response _pdfPrivado(Uint8List bytes, String nome) => Response.ok(bytes, headers: {
+    'content-type': 'application/pdf', 'content-disposition': 'attachment; filename="$nome"',
+    'cache-control': 'private, no-store',
+  });
+
+  Future<Response> _relatorioMembrosPdf(Request req) async {
+    final selecao = _membrosRelatorio(req);
+    return _pdfPrivado(await gerarRelatorioMembrosPdf(selecao.membros,
+      igreja: nomeIgreja, filtros: selecao.filtros, emissao: selecao.emissao, logo: _logoRelatorios), 'membros.pdf');
+  }
+
+  Future<Response> _termoMembroPdf(Request req, String id) async {
+    final doc = store.buscar('membros', id);
+    if (doc == null) return _erro(404, 'Membro não encontrado.');
+    final termo = _termo;
+    return _pdfPrivado(await gerarTermoMembroPdf(Membro.fromJson(doc), texto: termo.texto,
+      versao: termo.versao, igreja: termo.igreja, emissao: _agora(), logo: _logoRelatorios), 'termo-lgpd.pdf');
   }
 
   /// Corpo: bytes da foto (JPG ou PNG até 15 MB). Substitui a anterior.
@@ -3171,6 +3213,7 @@ class Servidor {
     return Response.ok(pdf, headers: {
       'content-type': 'application/pdf',
       'content-disposition': 'attachment; filename="${_nomePdfCertificado(m.nome)}"',
+      'cache-control': 'private, no-store',
     });
   }
 
@@ -4647,10 +4690,12 @@ class Servidor {
       tituloMes: '${nomesMeses[mes.mes - 1]} de ${mes.ano}',
       igreja: nomeIgreja,
       logo: logo.existsSync() ? logo.readAsBytesSync() : null,
+      emissao: _agora(),
     );
     return Response.ok(pdf, headers: {
       'content-type': 'application/pdf',
       'content-disposition': 'attachment; filename="escala-${tipo.name}-$prefixo-$formato.pdf"',
+      'cache-control': 'private, no-store',
     });
   }
 

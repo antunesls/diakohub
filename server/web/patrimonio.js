@@ -946,7 +946,14 @@ $('pt-etiquetas').addEventListener('click', ptAcao(() => {
   if (!bens.length) throw new Error('Nenhum equipamento no filtro para imprimir.');
   return baixarArquivo('/api/patrimonio/etiquetas.pdf?ids=' + bens.slice(0, 500).map((b) => encodeURIComponent(b.id)).join(','), 'patrimonio-etiquetas.pdf');
 }));
-const ptQueryEscopo = () => $('pt-escopo').value ? '?ministerioId=' + encodeURIComponent($('pt-escopo').value) : '';
+const ptQueryEscopo = () => {
+  const qs = new URLSearchParams();
+  if ($('pt-escopo').value) qs.set('ministerioId', $('pt-escopo').value);
+  if ($('pt-busca').value.trim()) qs.set('busca', $('pt-busca').value.trim());
+  qs.set('situacao', $('pt-situacao').value || 'naoBaixados');
+  if (ptCategoria) qs.set('categoria', ptCategoria);
+  return '?' + qs.toString();
+};
 $('pt-pdf').addEventListener('click', ptAcao(() => baixarArquivo('/api/patrimonio/relatorio.pdf' + ptQueryEscopo(), 'patrimonio.pdf')));
 $('pt-csv').addEventListener('click', ptAcao(() => baixarArquivo('/api/patrimonio/relatorio.csv' + ptQueryEscopo(), 'patrimonio.csv')));
 $('pt-emp-novo').addEventListener('click', ptAcao(() => emprestarPatrimonio()));
