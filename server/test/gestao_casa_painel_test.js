@@ -35,3 +35,14 @@ test('painel e menu mostram atrasadas e próximas, e diálogo da Casa permite fo
   assert.match(html, /dialog\.dialogo-largo form\.casa-form\s*\{[^}]*overflow-y:\s*auto/);
   assert.match(html, /dialog\.dialogo-largo\.casa-dialogo \.dialogo-coluna\s*\{[^}]*overflow-y:\s*auto/);
 });
+
+test('agenda da Casa cria pelo assistente e envia repetição como rotina', () => {
+  const html = fs.readFileSync(path.join(__dirname, '../web/painel.html'), 'utf8');
+  const script = fs.readFileSync(path.join(__dirname, '../web/gestao-casa.js'), 'utf8');
+  for (const id of ['casa-rapido', 'casa-faixa', 'casa-feitas', 'casa-nova-tarefa']) assert.match(html, new RegExp(`id="${id}"`));
+  assert.doesNotMatch(html, /casa-nova-rotina/);
+  assert.match(script, /function abrirNovaCasa\(/);
+  assert.match(script, /rotina \? '\/api\/casa\/rotinas' : '\/api\/casa\/tarefas'/);
+  assert.match(script, /intervalo: v\.repete\[0\], unidade: v\.repete\[1\], regraData: v\.regraData/);
+  assert.match(script, /estado: 'emAndamento'/);
+});

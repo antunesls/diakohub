@@ -135,6 +135,85 @@
   dialog.dialogo-largo.casa-dialogo .dialogo-coluna { overflow-y:auto; }
   dialog.dialogo-largo form.casa-form { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); height:auto; overflow-y:auto; flex:1; min-height:0; align-content:start; }
   @media (max-width:760px) { .casa-linha { grid-template-columns:1fr auto; } .casa-linha > * { grid-column:1/-1; } .casa-linha .casa-acoes { justify-content:start; } }
+  /* Gestão da Casa: agenda */
+  .cg-rapido { display:flex; gap:8px; align-items:center; background:var(--campo); border:1.5px solid var(--borda); border-radius:14px; padding:6px 6px 6px 14px; }
+  .cg-rapido:focus-within { border-color:var(--primaria); }
+  .cg-rapido > span { color:var(--suave); font-weight:700; }
+  .cg-rapido input { flex:1; min-width:0; border:0 !important; background:transparent !important; padding:8px 0 !important; outline:none; box-shadow:none !important; }
+  .cg-faixa { display:grid; grid-template-columns:repeat(14,minmax(38px,1fr)); gap:4px; overflow-x:auto; margin:0 0 8px; padding-bottom:2px; }
+  .cg-dia { border:1px solid var(--linha); background:var(--superficie); border-radius:10px; padding:6px 0; text-align:center; font-size:11px; color:var(--suave); }
+  .cg-dia b { display:block; font-size:15px; color:var(--texto); font-variant-numeric:tabular-nums; }
+  .cg-dia.hoje { border-color:var(--primaria); background:var(--primaria-suave); }
+  .cg-dia i { display:flex; justify-content:center; gap:2px; height:6px; margin-top:3px; }
+  .cg-dia i span { width:5px; height:5px; border-radius:50%; }
+  .cg-dia i .pendencia { background:#b46a2a; } .cg-dia i .compra { background:#3b67b0; } .cg-dia i .preventiva { background:#6f5cb8; }
+  .cg-agenda { display:grid; grid-template-columns:minmax(0,1fr) 300px; gap:24px; align-items:start; }
+  .cg-grupo h3 { font-family:var(--fonte); font-size:13px; font-weight:700; text-transform:uppercase; letter-spacing:.08em; color:var(--suave); margin:16px 0 4px; }
+  .cg-grupo.atrasado h3 { color:var(--perigo); }
+  .cg-linha { display:grid; grid-template-columns:auto minmax(0,1fr) auto; gap:12px; align-items:center; padding:10px 4px; border-bottom:1px solid var(--linha); }
+  .cg-check { width:32px; height:32px; border-radius:50%; border:2px solid var(--borda); background:transparent; color:transparent; font-weight:700; cursor:pointer; display:grid; place-items:center; padding:0; }
+  .cg-check:hover, .cg-check:focus-visible { border-color:var(--ok); color:var(--ok); }
+  .cg-check.feito { background:var(--ok); border-color:var(--ok); color:#fff; cursor:default; }
+  .cg-check.cancelado { background:var(--neutro); color:var(--suave); cursor:default; }
+  .cg-titulo { font-weight:600; overflow-wrap:anywhere; }
+  .cg-info { display:flex; flex-wrap:wrap; gap:6px; align-items:center; margin-top:3px; font-size:13px; color:var(--suave); }
+  .cg-prazo { font-weight:700; font-variant-numeric:tabular-nums; }
+  .cg-prazo.atrasado { color:var(--perigo); }
+  .cg-prazo.hoje { color:#9a6200; }
+  .cg-tag { display:inline-flex; align-items:center; font-size:11.5px; font-weight:600; padding:2px 8px; border-radius:999px; white-space:nowrap; background:var(--neutro); color:var(--suave); }
+  .cg-tag.pendencia { background:#f6e7d6; color:#8a4b14; }
+  .cg-tag.compra { background:#e1e9f6; color:#2f5596; }
+  .cg-tag.preventiva { background:#e9e4f6; color:#5b4a99; }
+  .cg-tag.alta { background:#fae7e0; color:#8a3525; }
+  .cg-tag.andamento { background:#fbefd6; color:#7a4e00; }
+  .cg-lateral { display:flex; flex-direction:column; gap:14px; }
+  .cg-bloco { border:1px solid var(--linha); border-radius:var(--raio); padding:14px 16px; background:var(--superficie); }
+  .cg-bloco h2 { font-size:18px; margin:0 0 4px; }
+  .cg-item { display:flex; justify-content:space-between; align-items:flex-start; gap:8px; padding:8px 0; border-top:1px solid var(--linha); font-size:14px; }
+  .cg-item:first-child { border-top:0; }
+  .cg-item small { display:block; color:var(--suave); font-size:12.5px; }
+  .cg-vazio { color:var(--suave); padding:16px 4px; }
+  /* Gestão da Casa: assistente, conclusão e ficha */
+  dialog.cg-dialogo { width:min(640px, calc(100vw - 24px)); padding:0; }
+  dialog.cg-dialogo form, dialog.cg-dialogo .cg-coluna { display:flex; flex-direction:column; max-height:calc(100dvh - 48px); }
+  .cg-cab { display:flex; justify-content:space-between; align-items:flex-start; gap:12px; padding:20px 22px 0; }
+  .cg-cab h2 { margin:0; font-size:22px; overflow-wrap:anywhere; }
+  .cg-passos { display:flex; gap:6px; padding:12px 22px 0; }
+  .cg-passos span { flex:1; height:4px; border-radius:4px; background:var(--linha); }
+  .cg-passos span.on { background:var(--primaria); }
+  .cg-passo-rotulo { font-size:12.5px; color:var(--suave); font-weight:600; padding:6px 22px 0; }
+  .cg-corpo { padding:16px 22px; display:flex; flex-direction:column; gap:14px; overflow-y:auto; min-height:0; }
+  .cg-corpo label { margin:0; }
+  .cg-corpo label > input, .cg-corpo label > select, .cg-corpo label > textarea { margin-top:6px; width:100%; box-sizing:border-box; }
+  .cg-duas { display:grid; grid-template-columns:1fr 1fr; gap:12px; }
+  .cg-pe { display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap; padding:14px 22px; border-top:1px solid var(--linha); }
+  .cg-pe > div { display:flex; gap:8px; flex-wrap:wrap; }
+  .cg-erro { color:var(--perigo); margin:0; }
+  .cg-erro:empty { display:none; }
+  .cg-tipos { display:grid; grid-template-columns:repeat(3,1fr); gap:8px; }
+  .cg-tipo { border:1.5px solid var(--linha); background:var(--campo); border-radius:14px; padding:12px; text-align:left; cursor:pointer; display:flex; flex-direction:column; gap:2px; font-weight:600; }
+  .cg-tipo small { color:var(--suave); font-size:12.5px; line-height:1.35; font-weight:400; }
+  .cg-tipo[aria-pressed="true"] { border-color:var(--primaria); background:var(--primaria-suave); }
+  .cg-rotulo { font-weight:600; margin-bottom:6px; display:block; }
+  .cg-chips { display:flex; flex-wrap:wrap; gap:6px; align-items:center; }
+  .cg-chip { border:1px solid var(--borda); background:var(--campo); border-radius:999px; padding:6px 12px; font-size:13.5px; cursor:pointer; color:var(--texto); }
+  .cg-chip small { opacity:.75; margin-left:4px; font-variant-numeric:tabular-nums; }
+  .cg-chip[aria-pressed="true"] { background:var(--primaria); border-color:var(--primaria); color:var(--primaria-texto); }
+  .cg-chips input[type=date] { width:auto; padding:5px 10px; border-radius:999px; }
+  .cg-previa { background:var(--neutro); border-radius:14px; padding:12px 14px; }
+  .cg-previa .cg-linha { border:0; padding:6px 0 0; }
+  .cg-datas { display:flex; flex-wrap:wrap; gap:6px; margin-top:8px; }
+  .cg-datas span { background:var(--superficie); border:1px solid var(--linha); border-radius:8px; padding:3px 8px; font-size:12.5px; font-variant-numeric:tabular-nums; }
+  .cg-dados { display:grid; grid-template-columns:auto 1fr; gap:6px 14px; margin:0; font-size:14.5px; }
+  .cg-dados dt { color:var(--suave); }
+  .cg-dados dd { margin:0; overflow-wrap:anywhere; }
+  .cg-secao { font-size:12.5px; font-weight:700; letter-spacing:.08em; text-transform:uppercase; color:var(--suave); margin:4px 0 0; }
+  .cg-historico { list-style:none; margin:0; padding:0 0 0 14px; border-left:2px solid var(--linha); display:flex; flex-direction:column; gap:10px; }
+  .cg-historico li { position:relative; font-size:14px; }
+  .cg-historico li::before { content:""; position:absolute; left:-20px; top:5px; width:10px; height:10px; border-radius:50%; background:var(--primaria); border:2px solid var(--superficie); }
+  .cg-historico small { display:block; color:var(--suave); }
+  @media (max-width:860px) { .cg-agenda { grid-template-columns:minmax(0,1fr); } }
+  @media (max-width:520px) { .cg-tipos, .cg-duas { grid-template-columns:1fr; } .cg-linha { grid-template-columns:auto minmax(0,1fr); } .cg-linha > :last-child { grid-column:2; justify-self:start; } }
   @media (max-width:520px) { dialog.dialogo-largo form.casa-form { grid-template-columns:1fr; } .casa-form .largo { grid-column:1; } }
   /* Atas de reunião */
   .ata-linha { grid-template-columns:110px minmax(180px,1fr) minmax(150px,210px) auto; }
@@ -981,23 +1060,31 @@
 
     <section data-painel="gestaoCasa" hidden>
       <div class="casa-topo">
-        <div><h1>Gestão da Casa</h1><p class="dica">O que precisa ser resolvido no prédio, comprado ou revisado.</p></div>
+        <div><h1>Gestão da Casa</h1><p class="dica">Uma agenda do prédio: o que vence, quando e com quem.</p></div>
         <div class="acoes-lista">
-          <button type="button" class="botao secundario pequeno" id="casa-nova-rotina">+ Rotina recorrente</button>
           <button type="button" class="botao pequeno" id="casa-nova-tarefa">+ Nova tarefa</button>
         </div>
       </div>
+      <form class="cg-rapido" id="casa-rapido">
+        <span aria-hidden="true">+</span>
+        <input id="casa-rapido-texto" type="text" maxlength="160" autocomplete="off" aria-label="Anotar tarefa" placeholder="Anote algo e tecle Enter. Ex.: comprar lâmpadas LED para o salão">
+        <button type="submit" class="botao pequeno">Anotar</button>
+      </form>
       <div class="casa-resumo" id="casa-resumo" role="status"></div>
+      <div class="cg-faixa" id="casa-faixa" aria-label="Próximos 14 dias"></div>
       <div class="casa-filtros">
-        <label>Buscar<input id="casa-busca" type="search" placeholder="Serviço, local ou responsável"></label>
-        <label>Tipo<select id="casa-tipo"><option value="">Todos</option><option value="pendencia">Pendências</option><option value="compra">Compras planejadas</option><option value="preventiva">Manutenção preventiva</option></select></label>
-        <label>Situação<select id="casa-estado"><option value="abertas">A fazer</option><option value="concluida">Concluídas</option><option value="cancelada">Canceladas</option><option value="">Todas</option></select></label>
+        <label>Buscar<input id="casa-busca" type="search" placeholder="Serviço, local, responsável ou bem"></label>
+        <label>Tipo<select id="casa-tipo"><option value="">Todos</option><option value="pendencia">Pendências</option><option value="compra">Compras</option><option value="preventiva">Preventivas</option></select></label>
+        <label>Mostrar<select id="casa-estado"><option value="abertas">Agenda (a fazer)</option><option value="concluida">Concluídas</option><option value="cancelada">Canceladas</option><option value="">Todas</option></select></label>
       </div>
       <p id="casa-resultado" role="status"></p>
-      <div class="casa-lista" id="casa-lista"></div>
-      <h2>Rotinas programadas</h2>
-      <p class="dica">A próxima tarefa aparece quando a anterior é concluída. Alterações na rotina não mudam o histórico.</p>
-      <div id="casa-rotinas" class="lista"></div>
+      <div class="cg-agenda">
+        <div id="casa-lista"></div>
+        <aside class="cg-lateral">
+          <section class="cg-bloco"><h2>Rotinas</h2><p class="dica">Ao concluir, a próxima já entra na agenda.</p><div id="casa-rotinas"></div></section>
+          <section class="cg-bloco"><h2>Feitas há pouco</h2><div id="casa-feitas"></div></section>
+        </aside>
+      </div>
     </section>
 
     <section data-painel="bazarResumo" hidden>
@@ -1888,7 +1975,7 @@
 <script src="/primeiro-acesso.js?v=1"></script>
 <script src="/form-visitante.js?v=2"></script>
 <script src="/menu-lateral.js?v=18"></script>
-<script src="/gestao-casa.js?v=2"></script>
+<script src="/gestao-casa.js?v=3"></script>
 <script src="/atas.js?v=2"></script>
 <script src="/encontros.js?v=7"></script>
 <script src="/materiais.js?v=1"></script>
