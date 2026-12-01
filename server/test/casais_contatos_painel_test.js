@@ -21,7 +21,7 @@ function ambiente(gerenciar = true) {
     mensagem: (n, t) => n.textContent = t, confirm: () => true,
     navigator: { clipboard: { writeText: async t => copias.push(t) } }, window: { addEventListener() {}, open() {} },
     api: async (m, u, b) => { chamadas.push({ m, u, b }); if (m === 'GET') return { casais: lista };
-      if (u.endsWith('/previa')) return { previaId: 'p', texto: b.texto, html: '<html><body>Cartão de aniversário</body></html>', assunto: 'Parabéns', destinatario: 'ana@example.test' };
+      if (u.endsWith('/previa')) return { previaId: 'p', texto: b.texto, html: '<html><body><img src="cid:logo@diakohub">Cartão de aniversário</body></html>', assunto: 'Parabéns', destinatario: 'ana@example.test' };
       return { estado: 'aceito_smtp' }; } });
   vm.runInContext(codigo, contexto);
   const todos = n => [n, ...(n.children || []).flatMap(x => typeof x === 'object' ? todos(x) : [])];
@@ -62,6 +62,8 @@ test('mensagens por canal têm emojis, personalização e edições independente
   const previa = a.todos(a.nos.get('casais-lista')).find(n => n.tag === 'iframe');
   assert.equal(previa.props.sandbox, '');
   assert.match(previa.props.srcdoc, /Cartão de aniversário/);
+  assert.match(previa.props.srcdoc, /src="\/logo.png"/);
+  assert.doesNotMatch(previa.props.srcdoc, /cid:logo/);
   email.value = 'Nova edição'; email.events.input();
   assert.equal(a.botao('Confirmar envio de e-mail'), undefined);
   await a.botao('Copiar mensagem').props.onclick();

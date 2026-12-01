@@ -144,7 +144,7 @@ class Servidor {
         if (configuracao == null || !configuracao.smtpConfigurado) {
           throw StateError('Configure o SMTP antes de enviar parabéns.');
         }
-        await enviarEmailCasais(configuracao, email);
+        await enviarEmailCasais(configuracao, email, arquivoLogo: p.join(pastaWeb, 'logo.png'));
       });
   late final Encontros encontros = Encontros(store, agora: _agora,
       responsavelValido: (id) => _responsaveisEncontros().any((u) => u['id'] == id));

@@ -135,6 +135,7 @@ void main() {
       'ocorrencia': '2026-11-18', 'destinatarioMembroId': 'a', 'texto': 'Parabéns pela união!'};
     final previa = await chamar('POST', '/api/casais/parabens/previa', token: lider, corpo: corpo);
     expect(previa.$1, 200, reason: '${previa.$2}');
+    expect(previa.$2['html'], contains('src="cid:logo@diakohub"'));
     expect(enviados, isEmpty);
     expect(store.listar('casaisContatos'), isEmpty);
     final pedido = {...corpo, 'previaId': previa.$2['previaId'], 'confirmar': true};
@@ -142,6 +143,8 @@ void main() {
     expect(resposta.$1, 200, reason: '${resposta.$2}');
     expect(resposta.$2['estado'], 'aceito_smtp');
     expect(enviados, hasLength(1));
+    expect(enviados.single.html, previa.$2['html']);
+    expect(enviados.single.htmlSemLogo, isNot(contains('cid:')));
     expect(store.listar('casaisContatos'), isEmpty);
     expect((await chamar('POST', '/api/casais/parabens/email', token: lider, corpo: pedido)).$1, isNot(200));
     expect(enviados, hasLength(1));

@@ -44,4 +44,44 @@ void main() {
     expect(email.html, contains('<p style='));
     expect(email.html, isNot(contains('<Ana>')));
   });
+  test('usa a identidade dos outros e-mails e logo incorporado', () {
+    final email = montarEmailCasais({
+      'nome': 'Ana',
+      'conjugeNome': 'Bruno',
+      'anos': 10,
+      'dataAniversario': '2026-11-18'
+    }, destinatario: 'ana@example.test', igreja: 'Igreja & Família');
+    for (final marca in [
+      '#f7f5f0',
+      '#1f5f5b',
+      '#dceae7',
+      'Fraunces',
+      'Inter',
+      'border-radius:20px',
+      'Enviado pelo DiakoHub · Igreja &amp; Família'
+    ]) {
+      expect(email.html, contains(marca));
+    }
+    expect(email.html, contains('src="cid:logo@diakohub"'));
+    expect(email.html, contains('alt="Igreja &amp; Família"'));
+    expect(email.html, isNot(contains('#ae8b42')));
+    expect(email.html, isNot(contains('Cancelar assinatura')));
+    expect(email.htmlSemLogo, isNot(contains('cid:')));
+    expect(email.htmlSemLogo, contains('Igreja &amp; Família'));
+    expect(email.htmlSemLogo, contains('10 anos de casamento'));
+    expect(email.htmlSemLogo, contains('Ministério de Casais e Família'));
+    expect(email.htmlSemLogo, contains('Enviado pelo DiakoHub'));
+  });
+  test('texto editado permanece seguro nas versões com e sem logo', () {
+    final email = montarEmailCasais({},
+        destinatario: 'ana@example.test',
+        igreja: '<Igreja "Família">',
+        texto: '<img src=x onerror=alert(1)>\n\nSegundo parágrafo.');
+    for (final html in [email.html, email.htmlSemLogo]) {
+      expect(html, contains('&lt;img src=x onerror=alert(1)&gt;'));
+      expect(html, isNot(contains('<img src=x')));
+      expect(html, contains('Segundo parágrafo.'));
+      expect(html, isNot(contains('<Igreja')));
+    }
+  });
 }

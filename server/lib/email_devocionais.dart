@@ -107,8 +107,8 @@ EmailDevocional montarEmailDevocional(Map<String, dynamic> devocional,
       destinatario: destinatario,
       assunto: 'Devocional: $titulo'.replaceAll(RegExp(r'[\r\n]'), ' '),
       texto: texto,
-      html: _moldura(igreja: igreja, titulo: titulo, previa: previa, comLogo: true, corpo: corpo),
-      htmlSemLogo: _moldura(igreja: igreja, titulo: titulo, previa: previa, comLogo: false, corpo: corpo));
+      html: montarMolduraEmailIgreja(igreja: igreja, titulo: titulo, previa: previa, comLogo: true, corpo: corpo),
+      htmlSemLogo: montarMolduraEmailIgreja(igreja: igreja, titulo: titulo, previa: previa, comLogo: false, corpo: corpo));
 }
 
 EmailDevocional montarEmailConfirmacao({required String destinatario, required String igreja, required String urlConfirmar}) {
@@ -137,8 +137,8 @@ EmailDevocional montarEmailConfirmacao({required String destinatario, required S
       destinatario: destinatario,
       assunto: 'Confirme sua assinatura de devocionais',
       texto: texto,
-      html: _moldura(igreja: igreja, titulo: titulo, previa: previa, comLogo: true, corpo: corpo),
-      htmlSemLogo: _moldura(igreja: igreja, titulo: titulo, previa: previa, comLogo: false, corpo: corpo));
+      html: montarMolduraEmailIgreja(igreja: igreja, titulo: titulo, previa: previa, comLogo: true, corpo: corpo),
+      htmlSemLogo: montarMolduraEmailIgreja(igreja: igreja, titulo: titulo, previa: previa, comLogo: false, corpo: corpo));
 }
 
 // Identidade do DiakoHub (mesmas cores e fontes do site e dos outros e-mails, em email_mensagens.dart).
@@ -175,7 +175,9 @@ String _botao(String rotulo, String url, String Function(String) e) => '''
       </td></tr></table>
     </td></tr>''';
 
-String _moldura(
+/// Moldura institucional compartilhada: logo inline, cores, fontes e rodapé.
+/// [corpo] recebe a função de escape para interpolar somente conteúdo seguro.
+String montarMolduraEmailIgreja(
     {required String igreja,
     required String titulo,
     required String previa,

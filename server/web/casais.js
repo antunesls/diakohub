@@ -150,7 +150,7 @@ function abrirMensagemCasal(casal, editor, resultado) {
         if (JSON.stringify(corpo) !== JSON.stringify(pedido())) throw new Error('A mensagem mudou. Prepare nova prévia.');
         revisada = { corpo, previaId: r.previaId };
         previa.replaceChildren(el('p', {}, `Para: ${r.destinatario} · ${r.assunto}`),
-          r.html ? el('iframe', { class: 'casais-email-cartao', title: 'Prévia do cartão de aniversário de casamento', sandbox: '', srcdoc: r.html }) : el('pre', {}, r.texto),
+          r.html ? el('iframe', { class: 'casais-email-cartao', title: 'Prévia do cartão de aniversário de casamento', sandbox: '', srcdoc: r.html.replaceAll('cid:logo@diakohub', '/logo.png') }) : el('pre', {}, r.texto),
           acaoCasal('Confirmar envio de e-mail', async () => {
             if (!revisada || JSON.stringify(revisada.corpo) !== JSON.stringify(pedido())) throw new Error('Revise uma nova prévia.');
             if (!confirm('Enviar exatamente esta mensagem ao destinatário exibido?')) return;

@@ -108,7 +108,8 @@ class MinisterioCasais {
         email.destinatario,
         email.assunto,
         email.texto,
-        email.html
+        email.html,
+        email.htmlSemLogo
       ]);
 
   Map<String, dynamic> previaParabens(Map<String, dynamic> corpo,
