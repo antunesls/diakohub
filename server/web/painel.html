@@ -9,7 +9,7 @@
 <link rel="stylesheet" href="/casais.css?v=9">
 <link rel="stylesheet" href="/repertorio.css?v=3">
 <link rel="stylesheet" href="/musicas-culto.css?v=3">
-<link rel="stylesheet" href="/bazar.css?v=5">
+<link rel="stylesheet" href="/bazar.css?v=6">
 <link rel="stylesheet" href="/patrimonio.css?v=4">
 <style>
   .topo {
@@ -1147,6 +1147,7 @@
         <div><h1>Caixa do Bazar</h1><p class="dica"><span id="bz-caixa-sub"></span> <a href="/ajuda/bazar#caixa" target="_blank" rel="noopener">Como funciona</a></p></div>
         <div class="acoes-lista">
           <a class="botao secundario pequeno" href="/bazar/pdv" target="_blank" rel="noopener">Abrir o PDV</a>
+          <button type="button" class="botao secundario pequeno" id="bz-prestacao" hidden>Prestação de contas (PDF)</button>
           <button type="button" class="botao pequeno" id="bz-abrir-caixa">+ Abrir caixa</button>
         </div>
       </div>
@@ -1157,6 +1158,21 @@
         <thead><tr><th>Caixa</th><th>Aberto</th><th>Fechado</th><th class="dir">Vendido</th><th class="dir">Dinheiro contado</th><th>Conferência</th><th></th></tr></thead>
         <tbody id="bz-caixas-fechados"></tbody>
       </table></div>
+      <section id="bz-fundo" class="bz-fundo" hidden>
+        <div class="bz-topo">
+          <div><h2>Caixa próprio do Bazar</h2><p class="dica">A parte de cada edição (definida em Edições) mais as entradas, menos os gastos do Bazar.</p></div>
+          <div class="acoes-lista">
+            <button type="button" class="botao secundario pequeno" id="bz-fundo-entrada">+ Entrada</button>
+            <button type="button" class="botao pequeno" id="bz-fundo-gasto">+ Gasto</button>
+          </div>
+        </div>
+        <p class="bz-fundo-saldo">Saldo <strong id="bz-fundo-saldo">–</strong></p>
+        <p id="bz-fundo-resultado" role="status"></p>
+        <div class="bz-rolagem"><table class="bz-tabela">
+          <thead><tr><th>Data</th><th>Movimento</th><th class="dir">Valor</th><th></th></tr></thead>
+          <tbody id="bz-fundo-lista"></tbody>
+        </table></div>
+      </section>
     </section>
 
     <section data-painel="bazarRelatorios" hidden>
@@ -1165,6 +1181,7 @@
         <div class="acoes-lista">
           <label class="bz-rel-escolha">Edição <select id="bz-rel-edicao"></select></label>
           <button type="button" class="botao secundario pequeno" id="bz-rel-csv">Planilha (CSV)</button>
+          <button type="button" class="botao secundario pequeno" id="bz-rel-prestacao">Prestação de contas</button>
           <button type="button" class="botao pequeno" id="bz-rel-pdf">PDF</button>
         </div>
       </div>
@@ -1999,7 +2016,7 @@
 <script src="/horarios-escalas.js?v=2"></script>
 <script src="/aviso-whatsapp.js?v=5"></script>
 <script src="/escalas.js?v=26"></script>
-<script src="/bazar.js?v=6"></script>
+<script src="/bazar.js?v=7"></script>
 <script src="/patrimonio.js?v=6"></script>
 </body>
 </html>

@@ -75,7 +75,7 @@ class Store {
     'indisponibilidades', 'linksEscala', 'repertorio', 'palavras', 'roteiros', 'escolhasPalavra', 'gestaoCasa', 'atas',
     'ministerios', 'devocionais', 'assinaturasDevocionais', 'enviosDevocionais', 'trilhasDevocionais', 'configDevocionais',
     'casaisContatos', 'casaisEnvios', 'encontros', 'inscricoes', 'tarefasEncontros', 'materiais', 'tiposMaterial', 'convidados', 'semanasEscala',
-    'bazarEdicoes', 'bazarItens', 'bazarDoacoes', 'bazarCaixas', 'bazarVendas',
+    'bazarEdicoes', 'bazarItens', 'bazarDoacoes', 'bazarCaixas', 'bazarVendas', 'bazarFundo',
     'patrimonioBens', 'patrimonioConferencias'];
 
   Stream<String> get mudancas => _mudancas.stream;

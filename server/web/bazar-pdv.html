@@ -7,7 +7,7 @@
 <meta name="theme-color" content="#1f5f5b">
 <title>Bazar · Caixa — DiakoHub</title>
 <link rel="stylesheet" href="/estilo.css?v=5">
-<link rel="stylesheet" href="/bazar-pdv.css?v=2">
+<link rel="stylesheet" href="/bazar-pdv.css?v=3">
 </head>
 <body class="publico pdv">
 <main>
@@ -39,7 +39,14 @@
 
     <div id="pdv-aviso" class="pdv-aviso" role="status" hidden></div>
 
+    <div class="pdv-modos" id="pdv-modos" role="group" aria-label="Tipo de lançamento" hidden>
+      <button type="button" data-modo="item" aria-pressed="true">Por item</button>
+      <button type="button" data-modo="valor" aria-pressed="false">Só valor</button>
+      <button type="button" data-modo="vale" aria-pressed="false" class="vale" hidden>Vale</button>
+    </div>
+
     <div id="pdv-venda">
+      <div id="pdv-por-item">
       <form id="pdv-busca-form" class="pdv-busca" autocomplete="off">
         <input id="pdv-busca" type="search" enterkeyhint="go" inputmode="search" placeholder="Código (42 ou BZ-0042) ou nome" aria-label="Código ou nome do item">
         <button type="button" id="pdv-ler" aria-label="Ler o QR da etiqueta" hidden>
@@ -50,6 +57,15 @@
       <div id="pdv-promocoes" class="pdv-promocoes" aria-label="Promoções valendo agora" hidden></div>
       <div id="pdv-atalhos" class="pdv-atalhos" aria-label="Produtos sem etiqueta"></div>
       <div id="pdv-carrinho" class="pdv-carrinho"></div>
+      </div>
+      <div id="pdv-so-valor" class="pdv-so-valor" hidden>
+        <label for="pdv-valor-avulso">Valor da venda</label>
+        <input id="pdv-valor-avulso" inputmode="decimal" autocomplete="off" placeholder="0,00">
+        <div class="pdv-notas" id="pdv-valor-atalhos"></div>
+        <label for="pdv-desc-avulso">O que foi vendido? <span class="dica">(opcional)</span></label>
+        <input id="pdv-desc-avulso" maxlength="120" autocomplete="off" placeholder="Ex.: sacola de roupas, cabide R$ 5">
+        <p class="dica">Para peças sem etiqueta. Não mexe no estoque; entra no caixa como venda sem etiqueta.</p>
+      </div>
       <p id="pdv-erro" class="erro" role="alert" hidden></p>
       <div id="pdv-feito" class="pdv-feito" role="status" hidden></div>
 
@@ -80,6 +96,25 @@
       <h2 class="pdv-sub">Últimas vendas deste caixa</h2>
       <div id="pdv-ultimas" class="pdv-ultimas"></div>
     </div>
+
+    <form id="pdv-vale" class="pdv-vale" novalidate hidden>
+      <p class="pdv-gaveta" id="pdv-gaveta"></p>
+      <label for="vale-valor">Valor do vale (sai da gaveta)</label>
+      <input id="vale-valor" inputmode="decimal" autocomplete="off" placeholder="0,00">
+      <span class="pdv-rotulo">Categoria</span>
+      <div class="pdv-chips" id="vale-categorias"></div>
+      <label for="vale-descricao">Para quê?</label>
+      <input id="vale-descricao" maxlength="160" autocomplete="off" placeholder="Ex.: botijão de gás P13 da cozinha">
+      <label for="vale-quem">Quem pegou o dinheiro?</label>
+      <input id="vale-quem" maxlength="80" autocomplete="off" placeholder="Nome">
+      <label for="vale-foto">Foto do comprovante <span class="dica">(pode mandar depois, pelo painel)</span></label>
+      <input id="vale-foto" type="file" accept="image/jpeg,image/png" capture="environment">
+      <p id="vale-erro" class="erro" role="alert" hidden></p>
+      <div id="vale-feito" class="pdv-feito vale" role="status" hidden></div>
+      <button type="submit" class="botao pdv-confirmar pdv-confirmar-vale" id="vale-registrar">Registrar vale</button>
+      <h2 class="pdv-sub">Vales desta edição neste caixa</h2>
+      <div id="vale-lista" class="pdv-ultimas"></div>
+    </form>
   </section>
 </main>
 
@@ -91,6 +126,6 @@
 </div>
 
 <script src="/primeiro-acesso.js?v=1"></script>
-<script src="/bazar-pdv.js?v=2"></script>
+<script src="/bazar-pdv.js?v=3"></script>
 </body>
 </html>

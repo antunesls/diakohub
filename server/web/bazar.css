@@ -98,3 +98,13 @@ input[type=datetime-local] { width: 100%; padding: 12px 14px; border: 1px solid 
 section[data-painel="bazarResumo"] .bz-duas { margin-bottom: 18px; }
 button.bz-pill { border: 0; font-family: inherit; cursor: pointer; }
 button.bz-pill:hover { filter: brightness(.95); }
+
+/* Vales e caixa próprio do Bazar */
+.bz-tabela tr.bz-anulado td { color: var(--suave); text-decoration: line-through; }
+.bz-tabela tr.bz-anulado td:last-child, .bz-tabela tr.bz-anulado td small { text-decoration: none; }
+.bz-fundo { margin-top: 28px; padding-top: 20px; border-top: 1px solid var(--linha); }
+.bz-fundo h2 { margin: 0 0 4px; }
+.bz-fundo-saldo { font-size: 15px; color: var(--suave); margin: 4px 0 10px; }
+.bz-fundo-saldo strong { display: block; font-family: var(--fonte-titulo); font-size: 30px; color: var(--texto); font-variant-numeric: tabular-nums; }
+/* Janela do caixa: a coluna rola inteira, sem espremer cada tabela numa caixinha. */
+.bz-detalhe-caixa .dialogo-coluna > * { flex-shrink: 0; }

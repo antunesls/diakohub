@@ -68,3 +68,21 @@
 .pdv-promo { display: inline-block; margin-left: 6px; background: #e1f0e6; color: #1f5c38; border-radius: 10px; padding: 0 8px; font-size: 12px; font-weight: 600; }
 .pdv-item s { color: var(--suave); }
 .pdv-atalhos button.promo { border-color: #8cc4a2; }
+.pdv-modos { display: grid; grid-template-columns: repeat(auto-fit, minmax(0, 1fr)); gap: 4px; background: var(--neutro); padding: 4px; border-radius: 14px; margin-bottom: 12px; }
+.pdv-modos[hidden] { display: none; }
+.pdv-modos button { min-height: 40px; border: 0; background: transparent; border-radius: 10px; font-weight: 600; color: var(--suave); cursor: pointer; }
+.pdv-modos button[aria-pressed="true"] { background: var(--superficie); color: var(--texto); box-shadow: 0 1px 3px rgba(0,0,0,.12); }
+.pdv-modos button.vale[aria-pressed="true"] { color: #8a5a00; }
+.pdv-so-valor, .pdv-vale { display: flex; flex-direction: column; gap: 6px; }
+.pdv-so-valor[hidden], .pdv-vale[hidden] { display: none; }
+.pdv-so-valor label, .pdv-vale label, .pdv-rotulo { margin: 8px 0 0; font-weight: 600; }
+#pdv-valor-avulso, #vale-valor { font-family: var(--fonte-titulo); font-size: 30px; text-align: right; padding: 10px 14px; font-variant-numeric: tabular-nums; }
+.pdv-gaveta { margin: 0; background: #fbefd6; color: #6d4510; border-radius: 12px; padding: 10px 12px; font-weight: 500; }
+.pdv-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.pdv-chips button { min-height: 36px; border-radius: 18px; border: 1px solid var(--borda); background: var(--superficie); padding: 0 14px; font-weight: 500; cursor: pointer; }
+.pdv-chips button[aria-pressed="true"] { background: #8a5a00; border-color: #8a5a00; color: #fff; }
+.pdv-confirmar-vale { background: #8a5a00; margin-top: 10px; }
+.pdv-confirmar-vale:hover { background: #6d4510; }
+.pdv-feito.vale { background: #fbefd6; color: #6d4510; }
+.pdv-ultimas .anulado { color: var(--suave); text-decoration: line-through; }
+.pdv-ultimas .vale b { color: #8a5a00; }

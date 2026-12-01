@@ -341,6 +341,8 @@ Permissao permissaoDaRota(String metodo, String caminho) {
   if (comeca('api/patrimonio')) return Permissao.sessao;
   if (comeca('api/bazar')) {
     if (caminho.startsWith('api/bazar/relatorio')) return Permissao.bazarRelatorios;
+    // Caixa próprio do Bazar (saldo e gastos): só quem cuida do caixa, inclusive para ver.
+    if (comeca('api/bazar/fundo')) return Permissao.bazarCaixa;
     // Vender é do voluntário; caixa (abrir, sangria, fechar) e cancelar venda, de quem cuida do caixa.
     if (leitura || caminho == 'api/bazar/vendas') return Permissao.bazar;
     if (comeca('api/bazar/caixas') || (comeca('api/bazar/vendas') && caminho.endsWith('/cancelar'))) return Permissao.bazarCaixa;

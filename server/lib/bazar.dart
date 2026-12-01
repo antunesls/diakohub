@@ -15,11 +15,21 @@ class Bazar {
   static const colDoacoes = 'bazarDoacoes';
   static const colCaixas = 'bazarCaixas';
   static const colVendas = 'bazarVendas';
+  /// Caixa próprio do Bazar: entradas e gastos lançados à mão. A parte de cada
+  /// edição (percentual do faturamento ou do lucro) é calculada, não gravada aqui.
+  static const colFundo = 'bazarFundo';
 
   static const formas = {'dinheiro': 'Dinheiro', 'pix': 'PIX', 'cartao': 'Cartão'};
 
   /// Cédulas e moedas do real, em centavos (contagem do fechamento).
   static const cedulas = [20000, 10000, 5000, 2000, 1000, 500, 200, 100, 50, 25, 10, 5];
+
+  static const categoriasVale = {
+    'gas': 'Gás', 'alimentacao': 'Alimentação', 'limpeza': 'Limpeza', 'material': 'Material',
+    'transporte': 'Transporte', 'outro': 'Outro',
+  };
+  static const basesParte = {'faturamento': 'do faturamento (total vendido)', 'lucro': 'do lucro líquido (vendido menos despesas)'};
+  static const papeisAssinatura = ['pastor1', 'pastor2', 'lider1', 'lider2'];
 
   static const tipos = {'unico', 'quantidade'};
   static const tiposPromocao = {'percentual', 'precoFixo'};
@@ -149,6 +159,17 @@ class Bazar {
       'horario': _texto(corpo['horario'], 'Horário', maximo: 120),
       'mostrarNoSite': _bool(corpo['mostrarNoSite'], 'Mostrar no site', padrao: true),
       'mostrarNaTv': _bool(corpo['mostrarNaTv'], 'Mostrar na TV', padrao: true),
+      'partePercentual': _inteiro(corpo['partePercentual'] ?? 10, 'Parte do Bazar (%)', maximo: 100),
+      'parteBase': () {
+        final base = corpo['parteBase'] ?? 'faturamento';
+        if (!basesParte.containsKey(base)) throw const FormatException('Escolha se a parte do Bazar sai do faturamento ou do lucro.');
+        return base;
+      }(),
+      'assinaturas': () {
+        final a = corpo['assinaturas'] ?? const {};
+        if (a is! Map) throw const FormatException('Assinaturas inválidas.');
+        return {for (final k in papeisAssinatura) k: _texto(a[k], 'Nome para assinatura', maximo: 80)};
+      }(),
     };
   }
 
@@ -387,10 +408,14 @@ class Bazar {
       vendas++;
       porForma[v['forma'] as String] = porForma[v['forma']]! + (v['totalCentavos'] as int);
     }
-    var sangrias = 0, suprimentos = 0;
+    var sangrias = 0, suprimentos = 0, vales = 0, avulsas = 0;
+    for (final v in store.listar(colVendas)) {
+      if (v['caixaId'] == caixa['id'] && v['cancelada'] != true && v['avulsa'] == true) avulsas += v['totalCentavos'] as int;
+    }
     for (final m in caixa['movimentos'] as List? ?? const []) {
       if (m['tipo'] == 'sangria') sangrias += m['valorCentavos'] as int;
       if (m['tipo'] == 'suprimento') suprimentos += m['valorCentavos'] as int;
+      if (m['tipo'] == 'vale' && m['anulado'] != true) vales += m['valorCentavos'] as int;
     }
     return {
       'vendas': vendas,
@@ -399,7 +424,9 @@ class Bazar {
       'totalCentavos': porForma.values.fold<int>(0, (s, v) => s + v),
       'sangriasCentavos': sangrias,
       'suprimentosCentavos': suprimentos,
-      'dinheiroEsperadoCentavos': (caixa['trocoCentavos'] as int) + porForma['dinheiro']! + suprimentos - sangrias,
+      'valesCentavos': vales,
+      'semEtiquetaCentavos': avulsas,
+      'dinheiroEsperadoCentavos': (caixa['trocoCentavos'] as int) + porForma['dinheiro']! + suprimentos - sangrias - vales,
     };
   }
 
@@ -443,6 +470,59 @@ class Bazar {
         return doc;
       });
 
+  // ---------- vales (despesas pagas com o dinheiro da gaveta) ----------
+
+  Map<String, dynamic> _vale(Map<String, dynamic> c, String valeId) =>
+      (c['movimentos'] as List).cast<Map<String, dynamic>>().where((m) => m['tipo'] == 'vale' && m['id'] == valeId).firstOrNull ??
+      (throw const NaoEncontrado('Vale não encontrado.'));
+
+  /// Vale: dinheiro que sai da gaveta para uma despesa na hora (gás, gelo...).
+  /// Entra na prestação de contas como despesa, com quem pegou o dinheiro.
+  Future<Map<String, dynamic>> registrarVale(String id, Map<String, dynamic> corpo, {required String por}) => _serial(() async {
+        final c = _caixaAberto(id);
+        final valor = _inteiro(corpo['valorCentavos'], 'Valor', minimo: 1, maximo: precoMaximo);
+        final categoria = corpo['categoria'] ?? 'outro';
+        if (!categoriasVale.containsKey(categoria)) throw const FormatException('Escolha a categoria da despesa.');
+        final descricao = _texto(corpo['descricao'], 'Para quê', maximo: 160, obrigatorio: true);
+        final recebidoPor = _texto(corpo['recebidoPor'], 'Quem pegou o dinheiro', maximo: 80, obrigatorio: true);
+        final naGaveta = resumoCaixa(c)['dinheiroEsperadoCentavos'] as int;
+        if (valor > naGaveta) throw StateError('A gaveta deveria ter só ${_reais(naGaveta)} em dinheiro.');
+        final numero = store.listar(colCaixas).where((x) => x['edicaoId'] == c['edicaoId'])
+            .expand((x) => (x['movimentos'] as List).cast<Map<String, dynamic>>())
+            .where((m) => m['tipo'] == 'vale').length + 1;
+        final vale = {
+          'id': novoId(), 'tipo': 'vale', 'numero': numero, 'valorCentavos': valor, 'categoria': categoria,
+          'descricao': descricao, 'recebidoPor': recebidoPor,
+          'comprovante': null, 'anulado': false, 'em': _agoraIso(), 'por': por,
+        };
+        await store.salvar(colCaixas, {...c, 'movimentos': [...c['movimentos'] as List, vale]});
+        return vale;
+      });
+
+  /// Vale lançado errado: fica no histórico como anulado, e o dinheiro volta para a conta da gaveta.
+  Future<Map<String, dynamic>> anularVale(String id, String valeId, Map<String, dynamic> corpo, {required String por}) => _serial(() async {
+        final c = _caixaAberto(id);
+        final vale = _vale(c, valeId);
+        if (vale['anulado'] == true) throw StateError('Este vale já foi anulado.');
+        final motivo = _texto(corpo['motivo'], 'Motivo', maximo: 200, obrigatorio: true);
+        final novo = {...vale, 'anulado': true, 'anuladoEm': _agoraIso(), 'anuladoPor': por, 'motivoAnulacao': motivo};
+        await store.salvar(colCaixas, {...c, 'movimentos': [
+          for (final m in (c['movimentos'] as List).cast<Map<String, dynamic>>()) m['tipo'] == 'vale' && m['id'] == valeId ? novo : m,
+        ]});
+        return novo;
+      });
+
+  /// Foto do comprovante; pode chegar depois, mesmo com o caixa fechado. Devolve a anterior.
+  Future<String?> definirComprovante(String id, String valeId, String? nome) => _serial(() async {
+        final c = caixa(id);
+        final vale = _vale(c, valeId);
+        await store.salvar(colCaixas, {...c, 'movimentos': [
+          for (final m in (c['movimentos'] as List).cast<Map<String, dynamic>>())
+            m['tipo'] == 'vale' && m['id'] == valeId ? {...m, 'comprovante': nome} : m,
+        ]});
+        return vale['comprovante'] as String?;
+      });
+
   /// Fecha com a contagem da gaveta ({"5000": 2, "200": 7, ...}); a diferença fica registrada.
   Future<Map<String, dynamic>> fecharCaixa(String id, Map<String, dynamic> corpo, {required String por}) => _serial(() async {
         final c = _caixaAberto(id);
@@ -478,6 +558,7 @@ class Bazar {
         final edicao = store.buscar(colEdicoes, c['edicaoId'] as String);
         final forma = corpo['forma'];
         if (!formas.containsKey(forma)) throw const FormatException('Escolha a forma de pagamento.');
+        if (corpo['avulsa'] == true) return _venderAvulsa(c, forma as String, corpo, por: por);
         final pedidos = corpo['itens'];
         if (pedidos is! List || pedidos.isEmpty || pedidos.length > 200) throw const FormatException('O carrinho está vazio.');
         final quantidades = <String, int>{};
@@ -518,7 +599,7 @@ class Bazar {
           if (recebido < total) throw const FormatException('O valor recebido é menor que o total.');
           troco = recebido - total;
         }
-        final numero = store.listar(colVendas).fold<int>(0, (m, v) => (v['numero'] as int) > m ? v['numero'] as int : m) + 1;
+        final numero = _proximoNumeroVenda();
         final venda = {
           'id': vendaId, 'numero': numero, 'edicaoId': c['edicaoId'], 'caixaId': c['id'],
           'itens': linhas, 'totalCentavos': total, 'forma': forma,
@@ -535,6 +616,30 @@ class Bazar {
         }
         return venda;
       });
+
+  int _proximoNumeroVenda() =>
+      store.listar(colVendas).fold<int>(0, (m, v) => (v['numero'] as int) > m ? v['numero'] as int : m) + 1;
+
+  /// Venda só com valor (peça sem etiqueta, sacola de roupas): não mexe no estoque.
+  Future<Map<String, dynamic>> _venderAvulsa(Map<String, dynamic> c, String forma, Map<String, dynamic> corpo,
+      {required String por}) async {
+    final total = _inteiro(corpo['valorCentavos'], 'Valor da venda', minimo: 1, maximo: precoMaximo);
+    int? recebido, troco;
+    if (forma == 'dinheiro' && corpo['recebidoCentavos'] != null) {
+      recebido = _inteiro(corpo['recebidoCentavos'], 'Valor recebido', maximo: precoMaximo);
+      if (recebido < total) throw const FormatException('O valor recebido é menor que o total.');
+      troco = recebido - total;
+    }
+    final venda = {
+      'id': novoId(), 'numero': _proximoNumeroVenda(), 'edicaoId': c['edicaoId'], 'caixaId': c['id'],
+      'avulsa': true, 'descricao': _texto(corpo['descricao'], 'O que foi vendido', maximo: 120),
+      'itens': <Map<String, dynamic>>[], 'totalCentavos': total, 'forma': forma,
+      if (recebido != null) 'recebidoCentavos': recebido, if (troco != null) 'trocoCentavos': troco,
+      'vendedor': por, 'em': _agoraIso(), 'cancelada': false,
+    };
+    await store.salvar(colVendas, venda);
+    return venda;
+  }
 
   /// Desfaz uma venda (erro de digitação, cliente desistiu): os itens voltam ao estoque.
   Future<Map<String, dynamic>> cancelarVenda(String id, Map<String, dynamic> corpo, {required String por}) => _serial(() async {
@@ -671,6 +776,8 @@ class Bazar {
     return g;
   }
 
+  static const semEtiqueta = 'Sem etiqueta (só valor)';
+
   Map<String, dynamic> relatorio(String edicaoId) {
     final e = store.buscar(colEdicoes, edicaoId) ?? (throw const NaoEncontrado('Edição não encontrada.'));
     final vendas = [for (final v in store.listar(colVendas)) if (v['edicaoId'] == edicaoId) v];
@@ -691,6 +798,7 @@ class Bazar {
       _somar(vendedores, v['vendedor'] as String, {'vendedor': v['vendedor']}, t, 1);
       _somar(dias, em.substring(0, 10), {'dia': em.substring(0, 10)}, t, 1);
       _somar(horas, em.substring(11, 13), {'hora': int.parse(em.substring(11, 13))}, t, 1);
+      if (v['avulsa'] == true) _somar(categorias, semEtiqueta, {'categoria': semEtiqueta}, t, 1);
       for (final l in (v['itens'] as List).cast<Map<String, dynamic>>()) {
         final qtd = l['quantidade'] as int;
         final unit = (l['precoFinalCentavos'] ?? l['precoCentavos']) as int;
@@ -905,6 +1013,15 @@ class Bazar {
       ..sort((a, b) => (a['numero'] as int).compareTo(b['numero'] as int));
     for (final v in vendas) {
       final em = v['em'] as String;
+      if (v['avulsa'] == true) {
+        final t = v['totalCentavos'] as int;
+        linhas.add([
+          '${v['numero']}', '${em.substring(8, 10)}/${em.substring(5, 7)}/${em.substring(0, 4)}', em.substring(11, 16),
+          '${caixas[v['caixaId']] ?? ''}', '${v['vendedor']}', formas[v['forma']] ?? '', '',
+          '${(v['descricao'] as String? ?? '').isEmpty ? 'Venda sem etiqueta' : v['descricao']}', semEtiqueta, '1',
+          dinheiro(t), dinheiro(t), '', dinheiro(t), v['cancelada'] == true ? 'cancelada' : 'ok',
+        ]);
+      }
       for (final l in (v['itens'] as List).cast<Map<String, dynamic>>()) {
         final unit = (l['precoFinalCentavos'] ?? l['precoCentavos']) as int;
         linhas.add([
@@ -918,6 +1035,168 @@ class Bazar {
     // Ponto e vírgula e BOM: o Excel em português abre direto, com acentos.
     return '﻿${linhas.map((l) => l.indexed.map((c) => celula(c.$2, c.$1)).join(';')).join('\r\n')}\r\n';
   }
+
+  // ---------- prestação de contas e caixa do Bazar ----------
+
+  /// Contas de uma edição: vendas somadas por forma, vales, dinheiro em espécie e a
+  /// parte que fica para o caixa do Bazar. Caixa ainda aberto entra pelo que deveria ter.
+  Map<String, dynamic> _contasEdicao(Map<String, dynamic> e) {
+    final id = e['id'];
+    final caixas = [for (final c in store.listar(colCaixas)) if (c['edicaoId'] == id) c]
+      ..sort((a, b) => (a['abertoEm'] as String).compareTo(b['abertoEm'] as String));
+    final porForma = {for (final f in formas.keys) f: {'vendas': 0, 'totalCentavos': 0}};
+    var vendido = 0, qtd = 0, canceladas = 0, avulsasQtd = 0, avulsasTotal = 0;
+    for (final v in store.listar(colVendas)) {
+      if (v['edicaoId'] != id) continue;
+      if (v['cancelada'] == true) {
+        canceladas++;
+        continue;
+      }
+      final t = v['totalCentavos'] as int;
+      final f = porForma[v['forma']]!;
+      f['vendas'] = f['vendas']! + 1;
+      f['totalCentavos'] = f['totalCentavos']! + t;
+      vendido += t;
+      qtd++;
+      if (v['avulsa'] == true) {
+        avulsasQtd++;
+        avulsasTotal += t;
+      }
+    }
+    final vales = <Map<String, dynamic>>[];
+    var anulados = 0, troco = 0, sangrias = 0, suprimentos = 0, contado = 0, diferenca = 0;
+    final abertos = <String>[];
+    for (final c in caixas) {
+      troco += c['trocoCentavos'] as int;
+      for (final m in (c['movimentos'] as List).cast<Map<String, dynamic>>()) {
+        switch (m['tipo']) {
+          case 'sangria':
+            sangrias += m['valorCentavos'] as int;
+          case 'suprimento':
+            suprimentos += m['valorCentavos'] as int;
+          case 'vale' when m['anulado'] == true:
+            anulados++;
+          case 'vale':
+            vales.add({...m, 'caixa': c['nome'], 'categoriaNome': categoriasVale[m['categoria']] ?? 'Outro'});
+        }
+      }
+      final fechamento = c['fechamento'] as Map<String, dynamic>?;
+      if (fechamento == null) {
+        abertos.add(c['nome'] as String);
+        contado += resumoCaixa(c)['dinheiroEsperadoCentavos'] as int;
+      } else {
+        contado += fechamento['contadoCentavos'] as int;
+        diferenca += fechamento['diferencaCentavos'] as int;
+      }
+    }
+    vales.sort((a, b) => (a['em'] as String).compareTo(b['em'] as String));
+    final totalVales = vales.fold<int>(0, (s, v) => s + (v['valorCentavos'] as int));
+    final dinheiro = porForma['dinheiro']!['totalCentavos']!;
+    final liquido = vendido - totalVales;
+    final percentual = e['partePercentual'] as int? ?? 10;
+    final base = e['parteBase'] as String? ?? 'faturamento';
+    final baseValor = base == 'lucro' ? (liquido < 0 ? 0 : liquido) : vendido;
+    final parte = (baseValor * percentual + 50) ~/ 100;
+    // Todo o dinheiro em espécie que sai do Bazar (sangrias + gaveta no fim). Primeiro
+    // repõe o troco do cofre; o resto é o apurado, de onde sai a parte do Bazar.
+    final emEspecie = sangrias + contado;
+    final trocoDevolvido = emEspecie < troco ? (emEspecie < 0 ? 0 : emEspecie) : troco;
+    final apurado = emEspecie - trocoDevolvido;
+    final parteEmDinheiro = parte < apurado ? parte : apurado;
+    return {
+      'caixas': [
+        for (final c in caixas)
+          {'nome': c['nome'], 'estado': c['estado'], 'abertoPor': c['abertoPor'], 'abertoEm': c['abertoEm'],
+            'fechadoEm': c['fechamento']?['em'], 'fechadoPor': c['fechamento']?['por']},
+      ],
+      'caixasAbertos': abertos,
+      'porForma': porForma,
+      'vendas': qtd,
+      'canceladas': canceladas,
+      'vendidoCentavos': vendido,
+      'semEtiqueta': {'vendas': avulsasQtd, 'totalCentavos': avulsasTotal},
+      'vales': vales,
+      'valesAnulados': anulados,
+      'valesCentavos': totalVales,
+      'liquidoCentavos': liquido,
+      'parte': {'percentual': percentual, 'base': base, 'baseTexto': basesParte[base], 'baseCentavos': baseValor, 'valorCentavos': parte},
+      'repasseIgrejaCentavos': liquido - parte,
+      'dinheiro': {
+        'trocoCentavos': troco, 'vendasCentavos': dinheiro, 'suprimentosCentavos': suprimentos, 'valesCentavos': totalVales,
+        'sangriasCentavos': sangrias, 'esperadoCentavos': troco + dinheiro + suprimentos - totalVales - sangrias,
+        'contadoCentavos': contado, 'diferencaCentavos': diferenca,
+      },
+      'destino': {
+        'apuradoCentavos': apurado,
+        'parteBazarCentavos': parteEmDinheiro,
+        'tesoureiroCentavos': apurado - parteEmDinheiro,
+        'trocoCentavos': trocoDevolvido,
+        'trocoFaltaCentavos': troco - trocoDevolvido,
+        'pixCentavos': porForma['pix']!['totalCentavos'],
+        'cartaoCentavos': porForma['cartao']!['totalCentavos'],
+        'parteFaltaCentavos': parte - parteEmDinheiro,
+      },
+    };
+  }
+
+  /// Prestação de contas de uma edição, para pastores e líderes assinarem.
+  Map<String, dynamic> prestacaoContas(String edicaoId) {
+    final e = store.buscar(colEdicoes, edicaoId) ?? (throw const NaoEncontrado('Edição não encontrada.'));
+    final assinaturas = e['assinaturas'] as Map? ?? const {};
+    return {
+      'edicao': {for (final k in ['id', 'nome', 'inicio', 'fim', 'local', 'estado']) k: e[k]},
+      ..._contasEdicao(e),
+      'assinaturas': {for (final k in papeisAssinatura) k: assinaturas[k] as String? ?? ''},
+      'saldoFundoCentavos': fundo()['saldoCentavos'],
+    };
+  }
+
+  /// Caixa próprio do Bazar: a parte de cada edição mais as entradas, menos os gastos.
+  Map<String, dynamic> fundo() {
+    final edicoes = [...store.listar(colEdicoes)]..sort((a, b) => (a['inicio'] as String).compareTo(b['inicio'] as String));
+    final partes = <Map<String, dynamic>>[];
+    for (final e in edicoes) {
+      final contas = _contasEdicao(e);
+      final parte = contas['parte'] as Map<String, dynamic>;
+      if (parte['valorCentavos'] == 0) continue;
+      partes.add({'edicaoId': e['id'], 'nome': e['nome'], 'inicio': e['inicio'], 'percentual': parte['percentual'],
+        'base': parte['base'], 'valorCentavos': parte['valorCentavos'], 'parcial': (contas['caixasAbertos'] as List).isNotEmpty});
+    }
+    final lancamentos = [...store.listar(colFundo)]..sort((a, b) => (b['data'] as String).compareTo(a['data'] as String));
+    var saldo = partes.fold<int>(0, (s, p) => s + (p['valorCentavos'] as int));
+    for (final l in lancamentos) {
+      if (l['anulado'] == true) continue;
+      saldo += (l['tipo'] == 'gasto' ? -1 : 1) * (l['valorCentavos'] as int);
+    }
+    return {'saldoCentavos': saldo, 'partes': partes.reversed.toList(), 'lancamentos': lancamentos};
+  }
+
+  /// Gasto do caixa do Bazar (araras, cabides...) ou entrada avulsa (saldo inicial, doação em dinheiro).
+  Future<Map<String, dynamic>> lancarFundo(Map<String, dynamic> corpo, {required String por}) => _serial(() async {
+        final tipo = corpo['tipo'];
+        if (tipo != 'entrada' && tipo != 'gasto') throw const FormatException('Escolha entrada ou gasto.');
+        final valor = _inteiro(corpo['valorCentavos'], 'Valor', minimo: 1, maximo: precoMaximo);
+        final descricao = _texto(corpo['descricao'], 'Descrição', maximo: 160, obrigatorio: true);
+        final data = _data(corpo['data'] ?? _agora().toIso8601String().substring(0, 10), 'Data');
+        if (tipo == 'gasto') {
+          final saldo = fundo()['saldoCentavos'] as int;
+          if (valor > saldo) throw StateError('O caixa do Bazar tem só ${_reais(saldo < 0 ? 0 : saldo)}.');
+        }
+        final doc = {'id': novoId(), 'tipo': tipo, 'valorCentavos': valor, 'descricao': descricao, 'data': data,
+          'anulado': false, 'em': _agoraIso(), 'por': por};
+        await store.salvar(colFundo, doc);
+        return doc;
+      });
+
+  Future<Map<String, dynamic>> anularLancamentoFundo(String id, Map<String, dynamic> corpo, {required String por}) => _serial(() async {
+        final atual = store.buscar(colFundo, id) ?? (throw const NaoEncontrado('Lançamento não encontrado.'));
+        if (atual['anulado'] == true) throw StateError('Este lançamento já foi anulado.');
+        final doc = {...atual, 'anulado': true, 'anuladoEm': _agoraIso(), 'anuladoPor': por,
+          'motivoAnulacao': _texto(corpo['motivo'], 'Motivo', maximo: 200, obrigatorio: true)};
+        await store.salvar(colFundo, doc);
+        return doc;
+      });
+
 
   // ---------- fotos e vitrine ----------
 
@@ -1032,6 +1311,7 @@ class Bazar {
           doc['movimentos'] is List,
       colVendas => doc['numero'] is int && doc['caixaId'] is String && doc['totalCentavos'] is int &&
           formas.containsKey(doc['forma']) && doc['itens'] is List,
+      colFundo => {'entrada', 'gasto'}.contains(doc['tipo']) && doc['valorCentavos'] is int && doc['data'] is String,
       _ => false,
     };
     if (!ok) throw const FormatException('Registro do Bazar inválido.');

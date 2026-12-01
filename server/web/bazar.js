@@ -410,10 +410,24 @@ function formEdicaoBazar(e) {
     ['Descrição (aparece na divulgação)', 'descricao', { tipo: 'textarea', valor: e?.descricao, largo: true }],
     ['Página pública /bazar', 'mostrarNoSite', { valor: String(e?.mostrarNoSite ?? true), opcoes: [['true', 'Mostrar'], ['false', 'Não mostrar']] }],
     ['Mural da TV', 'mostrarNaTv', { valor: String(e?.mostrarNaTv ?? true), opcoes: [['true', 'Mostrar (21 dias antes)'], ['false', 'Não mostrar']] }],
+    ['Parte do Bazar (%)', 'partePercentual', { tipo: 'number', valor: String(e?.partePercentual ?? 10),
+      ajuda: 'Fica no caixa próprio do Bazar. Aparece na prestação de contas.' }],
+    ['Calculada sobre', 'parteBase', { valor: e?.parteBase ?? 'faturamento',
+      opcoes: [['faturamento', 'Faturamento (total vendido)'], ['lucro', 'Lucro líquido (vendido menos despesas)']] }],
+    ['Pastor (assinatura)', 'pastor1', { valor: e?.assinaturas?.pastor1, maximo: 80 }],
+    ['Pastor (assinatura)', 'pastor2', { valor: e?.assinaturas?.pastor2, maximo: 80 }],
+    ['Liderança do Bazar (assinatura)', 'lider1', { valor: e?.assinaturas?.lider1, maximo: 80 }],
+    ['Liderança do Bazar (assinatura)', 'lider2', { valor: e?.assinaturas?.lider2, maximo: 80,
+      ajuda: 'Nomes impressos sob as linhas de assinatura da prestação de contas.' }],
   ], (v) => {
     if (!v.fim) v.fim = v.inicio;
     v.mostrarNoSite = v.mostrarNoSite === 'true';
     v.mostrarNaTv = v.mostrarNaTv === 'true';
+    const pct = Number(v.partePercentual || 0);
+    if (!Number.isInteger(pct) || pct < 0 || pct > 100) throw new Error('Parte do Bazar: um número inteiro de 0 a 100.');
+    v.partePercentual = pct;
+    v.assinaturas = { pastor1: v.pastor1, pastor2: v.pastor2, lider1: v.lider1, lider2: v.lider2 };
+    for (const k of ['pastor1', 'pastor2', 'lider1', 'lider2']) delete v[k];
     return e ? api('PUT', `/api/bazar/edicoes/${e.id}`, v) : api('POST', '/api/bazar/edicoes', v);
   }, e ? 'Salvar' : 'Criar edição');
 }
@@ -495,6 +509,8 @@ function linhasResumoCaixa(r) {
     el('dt', {}, el('b', {}, 'Total vendido')), el('dd', {}, el('b', {}, reaisBazar(r.totalCentavos))),
     r.sangriasCentavos ? [el('dt', {}, 'Sangrias'), el('dd', {}, '−' + reaisBazar(r.sangriasCentavos))] : null,
     r.suprimentosCentavos ? [el('dt', {}, 'Suprimentos'), el('dd', {}, reaisBazar(r.suprimentosCentavos))] : null,
+    r.semEtiquetaCentavos ? [el('dt', {}, 'Sem etiqueta (só valor)'), el('dd', {}, reaisBazar(r.semEtiquetaCentavos))] : null,
+    r.valesCentavos ? [el('dt', {}, 'Vales (despesas)'), el('dd', {}, '−' + reaisBazar(r.valesCentavos))] : null,
     el('dt', {}, 'Dinheiro na gaveta'), el('dd', {}, reaisBazar(r.dinheiroEsperadoCentavos)));
 }
 
@@ -511,7 +527,8 @@ function renderCaixaBazar() {
     el('p', { class: 'dica' }, `Aberto ${dataHoraBazar(c.abertoEm)} por ${c.abertoPor} · troco ${reaisBazar(c.trocoCentavos)}`),
     linhasResumoCaixa(c.resumo),
     el('div', { class: 'bz-acoes' },
-      botao('Vendas', () => detalheCaixaBazar(c)),
+      botao('Vendas e vales', () => detalheCaixaBazar(c)),
+      gerir ? botao('+ Vale', () => valeCaixaBazar(c)) : null,
       gerir ? botao('Sangria', () => movimentoCaixaBazar(c, 'sangria')) : null,
       gerir ? botao('Suprimento', () => movimentoCaixaBazar(c, 'suprimento')) : null,
       gerir ? botao('Fechar caixa', () => fecharCaixaBazar(c), 'pequeno') : null)))
@@ -527,7 +544,96 @@ function renderCaixaBazar() {
     el('td', {}, pillDiferenca(c.fechamento.diferencaCentavos)),
     el('td', {}, el('div', { class: 'bz-acoes' }, botao('Ver', () => detalheCaixaBazar(c))))))
     : [el('tr', {}, el('td', { colspan: '7', class: 'bz-vazio' }, 'Nenhum caixa fechado ainda.'))]));
+  $('bz-prestacao').hidden = !pode('bazarRelatorios');
+  $('bz-fundo').hidden = !gerir;
+  if (gerir) carregarFundoBazar();
 }
+
+// ---------- Vales (despesas pagas com o dinheiro da gaveta) ----------
+
+const CATEGORIAS_VALE_BAZAR = { gas: 'Gás', alimentacao: 'Alimentação', limpeza: 'Limpeza', material: 'Material', transporte: 'Transporte', outro: 'Outro' };
+
+function valeCaixaBazar(c) {
+  formularioBazar(`Vale · ${c.nome}`, [
+    ['Valor (R$)', 'valor', { inputmode: 'decimal', obrigatorio: true,
+      ajuda: `Dinheiro que sai da gaveta para uma despesa. Na gaveta agora: ${reaisBazar(c.resumo.dinheiroEsperadoCentavos)}.` }],
+    ['Categoria', 'categoria', { valor: 'gas', opcoes: Object.entries(CATEGORIAS_VALE_BAZAR) }],
+    ['Para quê?', 'descricao', { largo: true, obrigatorio: true, maximo: 160, ajuda: 'Ex.: botijão de gás P13 da cozinha' }],
+    ['Quem pegou o dinheiro?', 'recebidoPor', { largo: true, obrigatorio: true, maximo: 80 }],
+  ], async (v) => {
+    const valor = centavosBazar(v.valor);
+    if (!valor) throw new Error('Valor inválido. Exemplo: 125,00');
+    await api('POST', `/api/bazar/caixas/${c.id}/vales`, { valorCentavos: valor, categoria: v.categoria, descricao: v.descricao, recebidoPor: v.recebidoPor });
+    mensagem($('bz-caixa-resultado'), 'Vale registrado. A foto do comprovante pode ser enviada em "Vendas e vales".');
+  }, 'Registrar vale');
+}
+
+function enviarComprovanteBazar(c, vale, aoTerminar, erro) {
+  const arquivo = el('input', { type: 'file', accept: 'image/jpeg,image/png', capture: 'environment' });
+  arquivo.addEventListener('change', async () => {
+    const f = arquivo.files[0];
+    if (!f) return;
+    if (f.size > 15 * 1024 * 1024) { erro.textContent = 'Foto maior que 15 MB.'; return; }
+    try {
+      await api('POST', `/api/bazar/caixas/${c.id}/vales/${vale.id}/comprovante`, f, { bruto: true, tipo: f.type });
+      aoTerminar();
+    } catch (e) { erro.textContent = e.message; }
+  });
+  arquivo.click();
+}
+
+async function verComprovanteBazar(nome, erro) {
+  try { window.open(await urlAutenticada(`/api/bazar/fotos/${nome}`), '_blank', 'noopener'); }
+  catch (e) { erro.textContent = e.message; }
+}
+
+// ---------- Caixa próprio do Bazar (parte das edições, entradas e gastos) ----------
+
+async function carregarFundoBazar() {
+  let f;
+  try { f = await api('GET', '/api/bazar/fundo'); }
+  catch (e) { mensagem($('bz-fundo-resultado'), e.message, false); return; }
+  $('bz-fundo-saldo').textContent = reaisBazar(f.saldoCentavos);
+  const linhas = [
+    ...f.partes.map((x) => ({ data: x.inicio, texto: `Parte de ${x.nome}`, sub: `${x.percentual}% ${x.base === 'lucro' ? 'do lucro líquido' : 'do faturamento'}${x.parcial ? ' · caixa ainda aberto' : ''}`, valor: x.valorCentavos })),
+    ...f.lancamentos.map((l) => ({ data: l.data, texto: l.descricao, sub: `${l.tipo === 'gasto' ? 'Gasto' : 'Entrada'} · ${l.por}${l.anulado ? ` · anulado por ${l.anuladoPor}: ${l.motivoAnulacao}` : ''}`,
+      valor: l.tipo === 'gasto' ? -l.valorCentavos : l.valorCentavos, lanc: l })),
+  ].sort((a, b) => b.data.localeCompare(a.data));
+  $('bz-fundo-lista').replaceChildren(...(linhas.length ? linhas.map((x) => {
+    const acoes = el('div', { class: 'bz-acoes' });
+    if (x.lanc && !x.lanc.anulado) acoes.append(botao('Anular', () => {
+      const motivo = el('input', { maxlength: 200, placeholder: 'Motivo', 'aria-label': 'Motivo da anulação' });
+      acoes.replaceChildren(motivo, botao('Confirmar', async () => {
+        try { await api('POST', `/api/bazar/fundo/${x.lanc.id}/anular`, { motivo: motivo.value.trim() }); carregarFundoBazar(); }
+        catch (e) { mensagem($('bz-fundo-resultado'), e.message, false); }
+      }, 'pequeno'));
+      motivo.focus();
+    }));
+    return el('tr', { class: x.lanc?.anulado ? 'bz-anulado' : '' },
+      el('td', {}, dataBazar(x.data)), el('td', {}, x.texto, el('small', {}, x.sub)),
+      el('td', { class: 'dir' }, (x.valor < 0 ? '−' : '+') + reaisBazar(Math.abs(x.valor))), el('td', {}, acoes));
+  }) : [el('tr', {}, el('td', { colspan: '4', class: 'bz-vazio' }, 'Ainda não há movimento. A parte de cada edição entra sozinha conforme as vendas.'))]));
+}
+
+function lancarFundoBazar(tipo) {
+  const gasto = tipo === 'gasto';
+  formularioBazar(gasto ? 'Gasto do caixa do Bazar' : 'Entrada no caixa do Bazar', [
+    ['Valor (R$)', 'valor', { inputmode: 'decimal', obrigatorio: true }],
+    ['Data', 'data', { tipo: 'date', valor: new Date().toISOString().slice(0, 10), obrigatorio: true }],
+    ['Descrição', 'descricao', { largo: true, obrigatorio: true, maximo: 160,
+      ajuda: gasto ? 'Ex.: araras e cabides novos' : 'Ex.: saldo que já existia antes do sistema' }],
+  ], async (v) => {
+    const valor = centavosBazar(v.valor);
+    if (!valor) throw new Error('Valor inválido. Exemplo: 250,00');
+    await api('POST', '/api/bazar/fundo', { tipo, valorCentavos: valor, data: v.data, descricao: v.descricao });
+  }, gasto ? 'Registrar gasto' : 'Registrar entrada');
+}
+$('bz-fundo-gasto').addEventListener('click', () => lancarFundoBazar('gasto'));
+$('bz-fundo-entrada').addEventListener('click', () => lancarFundoBazar('entrada'));
+$('bz-prestacao').addEventListener('click', async () => {
+  try { await baixarArquivo('/api/bazar/relatorio/prestacao.pdf', 'prestacao-bazar.pdf'); }
+  catch (e) { mensagem($('bz-caixa-resultado'), e.message, false); }
+});
 
 function abrirCaixaFormBazar() {
   const abertos = (dadosBazar.caixas || []).filter((c) => c.estado === 'aberto').length;
@@ -558,6 +664,7 @@ function movimentoCaixaBazar(c, tipo) {
 
 async function detalheCaixaBazar(c) {
   const { dlg, corpo } = janelaBazar(`${c.nome}${c.estado === 'fechado' ? ' (fechado)' : ''}`);
+  dlg.classList.add('bz-detalhe-caixa');
   const erro = el('p', { class: 'erro', role: 'alert' });
   corpo.append(el('p', { class: 'dica' }, 'Carregando…'));
   let d;
@@ -571,10 +678,40 @@ async function detalheCaixaBazar(c) {
       f.observacao ? el('p', {}, f.observacao) : '');
   }
   corpo.append(el('h3', {}, 'Resumo'), linhasResumoCaixa(d.resumo));
-  if ((d.movimentos || []).length) {
-    corpo.append(el('h3', {}, 'Sangrias e suprimentos'), el('div', { class: 'bz-historico' }, ...d.movimentos.map((m) => el('div', {},
+  const movimentos = (d.movimentos || []).filter((m) => m.tipo !== 'vale');
+  if (movimentos.length) {
+    corpo.append(el('h3', {}, 'Sangrias e suprimentos'), el('div', { class: 'bz-historico' }, ...movimentos.map((m) => el('div', {},
       el('time', {}, dataHoraBazar(m.em)), el('span', {}, `${m.tipo === 'sangria' ? 'Sangria' : 'Suprimento'} · ${m.por}${m.observacao ? ' · ' + m.observacao : ''}`),
       el('b', {}, (m.tipo === 'sangria' ? '−' : '+') + reaisBazar(m.valorCentavos))))));
+  }
+  const vales = (d.movimentos || []).filter((m) => m.tipo === 'vale');
+  if (vales.length) {
+    const gerirVale = pode('bazarCaixa');
+    const reabrir = async () => { dlg.close(); await carregarBazar(); detalheCaixaBazar(c); };
+    corpo.append(el('h3', {}, `Vales (${vales.length})`), el('div', { class: 'bz-rolagem' }, el('table', { class: 'bz-tabela' },
+      el('thead', {}, el('tr', {}, el('th', {}, 'Nº'), el('th', {}, 'Hora'), el('th', {}, 'Para quê'), el('th', {}, 'Comprovante'), el('th', { class: 'dir' }, 'Valor'), el('th', {}))),
+      el('tbody', {}, ...vales.map((v) => {
+        const acoes = el('div', { class: 'bz-acoes' });
+        if (v.anulado) acoes.append(el('span', { class: 'bz-pill' }, 'anulado'));
+        else if (gerirVale && d.estado === 'aberto') acoes.append(botao('Anular', () => {
+          const motivo = el('input', { maxlength: 200, placeholder: 'Motivo (ex.: valor errado)', 'aria-label': 'Motivo da anulação' });
+          acoes.replaceChildren(motivo, botao('Confirmar', async () => {
+            try { await api('POST', `/api/bazar/caixas/${c.id}/vales/${v.id}/anular`, { motivo: motivo.value.trim() }); await reabrir(); }
+            catch (e) { erro.textContent = e.message; }
+          }, 'pequeno'));
+          motivo.focus();
+        }));
+        return el('tr', { class: v.anulado ? 'bz-anulado' : '' },
+          el('td', {}, String(v.numero)),
+          el('td', {}, horaBazar(v.em), el('small', {}, v.por)),
+          el('td', {}, `${CATEGORIAS_VALE_BAZAR[v.categoria] || 'Outro'} · ${v.descricao}`, el('small', {}, `Pegou: ${v.recebidoPor}`),
+            v.anulado ? el('small', {}, `Anulado por ${v.anuladoPor}: ${v.motivoAnulacao}`) : null),
+          el('td', {}, el('div', { class: 'bz-acoes' },
+            v.comprovante ? botao('Ver foto', () => verComprovanteBazar(v.comprovante, erro)) : el('span', { class: 'bz-pill aviso' }, 'falta'),
+            gerirVale && !v.anulado ? botao(v.comprovante ? 'Trocar' : 'Enviar foto', () => enviarComprovanteBazar(c, v, reabrir, erro)) : null)),
+          el('td', { class: 'dir' }, '−' + reaisBazar(v.valorCentavos)),
+          el('td', {}, acoes));
+      })))));
   }
   const podeCancelar = pode('bazarCaixa') && d.estado === 'aberto';
   corpo.append(el('h3', {}, `Vendas (${d.vendas.length})`), d.vendas.length ? el('div', { class: 'bz-rolagem' }, el('table', { class: 'bz-tabela' },
@@ -595,7 +732,7 @@ async function detalheCaixaBazar(c) {
       return el('tr', {},
         el('td', {}, String(v.numero)),
         el('td', {}, horaBazar(v.em), el('small', {}, v.vendedor)),
-        el('td', {}, v.itens.map((i) => `${i.quantidade > 1 ? i.quantidade + '× ' : ''}${i.nome}`).join(', '),
+        el('td', {}, v.avulsa ? `Sem etiqueta${v.descricao ? `: ${v.descricao}` : ''}` : v.itens.map((i) => `${i.quantidade > 1 ? i.quantidade + '× ' : ''}${i.nome}`).join(', '),
           v.cancelada ? el('small', {}, `Cancelada por ${v.canceladaPor}: ${v.motivoCancelamento}`) : null),
         el('td', {}, FORMAS_BAZAR[v.forma], v.trocoCentavos ? el('small', {}, `troco ${reaisBazar(v.trocoCentavos)}`) : null),
         el('td', { class: 'dir' }, reaisBazar(v.totalCentavos)),
@@ -793,6 +930,10 @@ function renderRelatorioBazar() {
 
 $('bz-rel-pdf').addEventListener('click', async () => {
   try { await baixarArquivo(`/api/bazar/relatorio.pdf?edicao=${encodeURIComponent($('bz-rel-edicao').value)}`, 'relatorio-bazar.pdf'); }
+  catch (e) { mensagem($('bz-rel-resultado'), e.message, false); }
+});
+$('bz-rel-prestacao').addEventListener('click', async () => {
+  try { await baixarArquivo(`/api/bazar/relatorio/prestacao.pdf?edicao=${encodeURIComponent($('bz-rel-edicao').value)}`, 'prestacao-bazar.pdf'); }
   catch (e) { mensagem($('bz-rel-resultado'), e.message, false); }
 });
 $('bz-rel-csv').addEventListener('click', async () => {

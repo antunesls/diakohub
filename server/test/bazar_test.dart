@@ -437,4 +437,112 @@ void main() {
     expect(String.fromCharCodes(pdf.take(5)), '%PDF-');
     expect(RegExp(r'/Type\s*/Page[^s]').allMatches(String.fromCharCodes(pdf)).length, 2);
   });
+
+  group('venda só com valor, vales e prestação de contas', () {
+    late Map<String, dynamic> edicao;
+    late Map<String, dynamic> caixa;
+    setUp(() async {
+      edicao = await bazar.criarEdicao({'nome': 'Natal', 'inicio': '2026-12-05', 'estado': 'aberta',
+        'assinaturas': {'pastor1': 'Pr. Paulo', 'lider1': 'Marta'}}, por: 'x');
+      caixa = await bazar.abrirCaixa({'nome': 'Caixa 1', 'trocoCentavos': 10000}, por: 'Marta');
+    });
+
+    test('edição guarda 10% do faturamento como padrão e valida a base', () async {
+      expect(edicao['partePercentual'], 10);
+      expect(edicao['parteBase'], 'faturamento');
+      expect(edicao['assinaturas'], {'pastor1': 'Pr. Paulo', 'pastor2': '', 'lider1': 'Marta', 'lider2': ''});
+      expect(() => bazar.editarEdicao(edicao['id'], {'parteBase': 'bruto'}, por: 'x'), throwsFormatException);
+      expect(() => bazar.editarEdicao(edicao['id'], {'partePercentual': 101}, por: 'x'), throwsFormatException);
+    });
+
+    test('venda só com valor não mexe no estoque e entra no caixa', () async {
+      final bolo = await produto(quantidade: 5);
+      final v = await bazar.vender({'caixaId': caixa['id'], 'forma': 'dinheiro', 'avulsa': true, 'valorCentavos': 1500,
+        'descricao': 'Sacola de roupas', 'recebidoCentavos': 2000}, por: 'Rute');
+      expect(v['avulsa'], true);
+      expect(v['itens'], isEmpty);
+      expect(v['trocoCentavos'], 500);
+      expect(bazar.item(bolo['id'])['quantidade'], 5);
+      final r = bazar.resumoCaixa(bazar.caixa(caixa['id']));
+      expect(r['semEtiquetaCentavos'], 1500);
+      expect(r['dinheiroEsperadoCentavos'], 11500);
+      expect(() => bazar.vender({'caixaId': caixa['id'], 'forma': 'pix', 'avulsa': true, 'valorCentavos': 0}, por: 'Rute'),
+          throwsFormatException);
+      await bazar.cancelarVenda(v['id'], {'motivo': 'digitou errado'}, por: 'Marta');
+      expect(bazar.resumoCaixa(bazar.caixa(caixa['id']))['semEtiquetaCentavos'], 0);
+      expect(bazar.relatorioCsv(edicao['id']), contains('Sacola de roupas'));
+    });
+
+    test('vale sai da gaveta, não passa do que há e pode ser anulado com motivo', () async {
+      final vale = await bazar.registrarVale(caixa['id'], {'valorCentavos': 4500, 'categoria': 'gas',
+        'descricao': 'Botijão da cozinha', 'recebidoPor': 'Marcos'}, por: 'Marta');
+      expect(vale['numero'], 1);
+      expect(bazar.resumoCaixa(bazar.caixa(caixa['id']))['dinheiroEsperadoCentavos'], 5500);
+      expect(() => bazar.registrarVale(caixa['id'], {'valorCentavos': 6000, 'categoria': 'gas', 'descricao': 'x', 'recebidoPor': 'y'},
+          por: 'Marta'), throwsStateError);
+      expect(() => bazar.registrarVale(caixa['id'], {'valorCentavos': 100, 'categoria': 'gas', 'descricao': 'x'}, por: 'Marta'),
+          throwsFormatException);
+      await bazar.anularVale(caixa['id'], vale['id'], {'motivo': 'valor errado'}, por: 'Marta');
+      expect(bazar.resumoCaixa(bazar.caixa(caixa['id']))['dinheiroEsperadoCentavos'], 10000);
+      expect(() => bazar.anularVale(caixa['id'], vale['id'], {'motivo': 'de novo'}, por: 'Marta'), throwsStateError);
+      expect(await bazar.definirComprovante(caixa['id'], vale['id'], 'a.jpg'), isNull);
+      expect(await bazar.definirComprovante(caixa['id'], vale['id'], 'b.jpg'), 'a.jpg');
+    });
+
+    test('prestação soma vendas por forma, desconta vales e separa a parte do Bazar', () async {
+      final casaco = await peca(preco: 8000);
+      await bazar.vender({'caixaId': caixa['id'], 'forma': 'dinheiro', 'itens': [{'itemId': casaco['id']}]}, por: 'Rute');
+      await bazar.vender({'caixaId': caixa['id'], 'forma': 'pix', 'avulsa': true, 'valorCentavos': 2000}, por: 'Rute');
+      await bazar.registrarVale(caixa['id'], {'valorCentavos': 3000, 'categoria': 'gas', 'descricao': 'Gás', 'recebidoPor': 'Marcos'},
+          por: 'Marta');
+      await bazar.movimentarCaixa(caixa['id'], {'tipo': 'sangria', 'valorCentavos': 4000}, por: 'Marta');
+      // Gaveta: 100 + 80 - 30 - 40 = 110; contam 109.
+      await bazar.fecharCaixa(caixa['id'], {'contagem': {'10000': 1, '500': 1, '200': 2}}, por: 'Marta');
+      final p = bazar.prestacaoContas(edicao['id']);
+      expect(p['vendidoCentavos'], 10000);
+      expect(p['semEtiqueta'], {'vendas': 1, 'totalCentavos': 2000});
+      expect(p['valesCentavos'], 3000);
+      expect(p['liquidoCentavos'], 7000);
+      expect(p['parte']['valorCentavos'], 1000);
+      expect(p['repasseIgrejaCentavos'], 6000);
+      expect(p['dinheiro']['esperadoCentavos'], 11000);
+      expect(p['dinheiro']['contadoCentavos'], 10900);
+      expect(p['dinheiro']['diferencaCentavos'], -100);
+      expect(p['destino']['apuradoCentavos'], 4000 + 10900 - 10000);
+      expect(p['destino']['parteBazarCentavos'], 1000);
+      expect(p['destino']['tesoureiroCentavos'], 3900);
+      expect(p['destino']['trocoCentavos'], 10000);
+      expect(p['destino']['trocoFaltaCentavos'], 0);
+      expect(p['caixasAbertos'], isEmpty);
+      expect(p['assinaturas']['pastor1'], 'Pr. Paulo');
+
+      await bazar.editarEdicao(edicao['id'], {'parteBase': 'lucro', 'partePercentual': 20}, por: 'x');
+      expect(bazar.prestacaoContas(edicao['id'])['parte']['valorCentavos'], 1400);
+      final pdf = await gerarPrestacaoBazarPdf(bazar.prestacaoContas(edicao['id']), igreja: 'Igreja Teste');
+      expect(String.fromCharCodes(pdf.take(4)), '%PDF');
+    });
+
+    test('vales maiores que as vendas em dinheiro: o troco que faltou aparece e a parte vai por transferência', () async {
+      await bazar.vender({'caixaId': caixa['id'], 'forma': 'dinheiro', 'avulsa': true, 'valorCentavos': 1000}, por: 'Rute');
+      await bazar.registrarVale(caixa['id'], {'valorCentavos': 5000, 'categoria': 'gas', 'descricao': 'Gás', 'recebidoPor': 'M'}, por: 'Marta');
+      await bazar.fecharCaixa(caixa['id'], {'contagem': {'5000': 1, '1000': 1}}, por: 'Marta');
+      final d = bazar.prestacaoContas(edicao['id'])['destino'];
+      expect(d['trocoCentavos'], 6000);
+      expect(d['trocoFaltaCentavos'], 4000);
+      expect(d['apuradoCentavos'], 0);
+      expect(d['parteFaltaCentavos'], 100);
+    });
+
+    test('caixa do Bazar acumula a parte das edições e aceita gastos até o saldo', () async {
+      await bazar.vender({'caixaId': caixa['id'], 'forma': 'pix', 'avulsa': true, 'valorCentavos': 50000}, por: 'Rute');
+      expect(bazar.fundo()['saldoCentavos'], 5000);
+      await bazar.lancarFundo({'tipo': 'entrada', 'valorCentavos': 1000, 'descricao': 'Saldo anterior', 'data': '2026-11-01'}, por: 'Marta');
+      final gasto = await bazar.lancarFundo({'tipo': 'gasto', 'valorCentavos': 4000, 'descricao': 'Araras'}, por: 'Marta');
+      expect(bazar.fundo()['saldoCentavos'], 2000);
+      expect(() => bazar.lancarFundo({'tipo': 'gasto', 'valorCentavos': 2500, 'descricao': 'Cabides'}, por: 'Marta'), throwsStateError);
+      await bazar.anularLancamentoFundo(gasto['id'], {'motivo': 'lançado duas vezes'}, por: 'Marta');
+      expect(bazar.fundo()['saldoCentavos'], 6000);
+      expect((bazar.fundo()['partes'] as List).single['parcial'], true);
+    });
+  });
 }

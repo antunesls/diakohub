@@ -232,4 +232,36 @@ void main() {
     expect(st, 409);
     expect(r['erro'], contains('Bazar de Natal'));
   });
+
+  test('venda só com valor é do voluntário; vale, caixa do Bazar e prestação são da coordenação', () async {
+    await chamar('POST', '/api/bazar/edicoes', token: coordenacao, json: {'nome': 'Natal', 'inicio': '2026-12-05', 'estado': 'aberta'});
+    final (_, caixa) = await chamar('POST', '/api/bazar/caixas', token: coordenacao, json: {'nome': 'Caixa 1', 'trocoCentavos': 5000});
+    final (stVenda, venda) = await chamar('POST', '/api/bazar/vendas', token: voluntario,
+        json: {'caixaId': caixa['id'], 'forma': 'dinheiro', 'avulsa': true, 'valorCentavos': 1200, 'descricao': 'Cabide'});
+    expect(stVenda, 201);
+    expect(venda['avulsa'], true);
+
+    final valeCorpo = {'valorCentavos': 2000, 'categoria': 'gas', 'descricao': 'Gás', 'recebidoPor': 'Marcos'};
+    expect((await chamar('POST', '/api/bazar/caixas/${caixa['id']}/vales', token: voluntario, json: valeCorpo)).$1, 403);
+    final (stVale, vale) = await chamar('POST', '/api/bazar/caixas/${caixa['id']}/vales', token: coordenacao, json: valeCorpo);
+    expect(stVale, 201);
+
+    final foto = img.encodeJpg(img.Image(width: 4, height: 4));
+    final (stFoto, comp) = await chamar('POST', '/api/bazar/caixas/${caixa['id']}/vales/${vale['id']}/comprovante',
+        token: coordenacao, bytes: foto);
+    expect(stFoto, 200);
+    expect(comp['comprovante'], isA<String>());
+    expect((await chamar('POST', '/api/bazar/caixas/${caixa['id']}/vales/nada/comprovante', token: coordenacao, bytes: foto)).$1, 410);
+
+    expect((await chamar('GET', '/api/bazar/fundo', token: voluntario)).$1, 403);
+    expect((await chamar('GET', '/api/bazar/fundo', token: coordenacao)).$1, 200);
+    expect((await chamar('GET', '/api/bazar/relatorio/prestacao', token: voluntario)).$1, 403);
+    final (stP, p) = await chamar('GET', '/api/bazar/relatorio/prestacao', token: coordenacao);
+    expect(stP, 200);
+    expect(p['valesCentavos'], 2000);
+    expect(p['caixasAbertos'], ['Caixa 1']);
+    final (stPdf, pdf) = await chamar('GET', '/api/bazar/relatorio/prestacao.pdf', token: coordenacao);
+    expect(stPdf, 200);
+    expect(String.fromCharCodes((pdf as List<int>).take(4)), '%PDF');
+  });
 }

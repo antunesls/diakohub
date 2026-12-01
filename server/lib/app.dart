@@ -530,6 +530,18 @@ class Servidor {
         }
       })
       ..get('/api/bazar/relatorio.pdf', _pdfRelatorioBazar)
+      ..get('/api/bazar/relatorio/prestacao', (Request req) => _operacaoCasais(() => bazar.prestacaoContas(_edicaoRelatorio(req))))
+      ..get('/api/bazar/relatorio/prestacao.pdf', _pdfPrestacaoBazar)
+      ..get('/api/bazar/fundo', (Request _) => _json(bazar.fundo()))
+      ..post('/api/bazar/fundo', (Request req) => _operacaoCasais(() async =>
+          bazar.lancarFundo(await _corpo(req), por: _autorCasa(req)), status: 201))
+      ..post('/api/bazar/fundo/<id>/anular', (Request req, String id) => _operacaoCasais(() async =>
+          bazar.anularLancamentoFundo(id, await _corpo(req), por: _autorCasa(req))))
+      ..post('/api/bazar/caixas/<id>/vales', (Request req, String id) => _operacaoCasais(() async =>
+          bazar.registrarVale(id, await _corpo(req), por: _autorCasa(req)), status: 201))
+      ..post('/api/bazar/caixas/<id>/vales/<vale>/anular', (Request req, String id, String vale) => _operacaoCasais(() async =>
+          bazar.anularVale(id, vale, await _corpo(req), por: _autorCasa(req))))
+      ..post('/api/bazar/caixas/<id>/vales/<vale>/comprovante', _enviarComprovanteVale)
       ..post('/api/bazar/edicoes/<id>/promocoes', (Request req, String id) => _operacaoCasais(() async =>
           bazar.criarPromocao(id, await _corpo(req), por: _autorCasa(req)), status: 201))
       ..delete('/api/bazar/edicoes/<id>/promocoes/<promocao>', (Request _, String id, String promocao) => _operacaoCasais(() async {
@@ -1819,6 +1831,41 @@ class Servidor {
       });
     } on FormatException catch (e) {
       return _erro(409, e.message);
+    }
+  }
+
+  Future<Response> _pdfPrestacaoBazar(Request req) async {
+    try {
+      final dados = bazar.prestacaoContas(_edicaoRelatorio(req));
+      final pdf = await gerarPrestacaoBazarPdf(dados, igreja: nomeIgreja, logo: _logoRelatorios, emissao: _agora());
+      return Response.ok(pdf, headers: {
+        'content-type': 'application/pdf',
+        'content-disposition': 'attachment; filename="bazar-prestacao-${dados['edicao']['inicio']}.pdf"',
+        'cache-control': 'private, no-store',
+      });
+    } on NaoEncontrado catch (e) {
+      return _erro(410, e.message);
+    } on FormatException catch (e) {
+      return _erro(409, e.message);
+    }
+  }
+
+  /// Foto do comprovante de um vale (JPG/PNG), guardada com as fotos do Bazar.
+  Future<Response> _enviarComprovanteVale(Request req, String id, String vale) async {
+    final bytes = await _lerBytes(req, AnexosCasa.tamanhoMaximo);
+    if (bytes == null) return _erro(413, 'Foto maior que 15 MB.');
+    if (Cartazes.tipoImagem(bytes) == null) return _erro(400, 'Envie uma foto JPG ou PNG.');
+    try {
+      final c = bazar.caixa(id);
+      if (!(c['movimentos'] as List).any((m) => m['tipo'] == 'vale' && m['id'] == vale)) {
+        return _erro(410, 'Vale não encontrado.');
+      }
+      final nome = await fotosBazar.salvar(bytes);
+      final anterior = await bazar.definirComprovante(id, vale, nome);
+      if (anterior != null) await fotosBazar.excluir(anterior);
+      return _json({'comprovante': nome});
+    } on NaoEncontrado catch (e) {
+      return _erro(410, e.message);
     }
   }
 

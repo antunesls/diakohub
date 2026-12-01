@@ -63,6 +63,7 @@
   <h2 id="edicoes">Edições</h2>
   <p>Cada bazar é uma edição (por exemplo, "Bazar de Natal 2026"). Só uma fica <strong>aberta</strong> por vez, e só com ela aberta dá para abrir o caixa e vender. O estoque não pertence à edição: o que sobra continua no estoque para a próxima.</p>
   <p>Na edição você também escolhe se ela aparece na <a href="#divulgacao">vitrine pública e na TV</a>.</p>
+  <p>Ainda na edição ficam a <strong>parte do Bazar</strong> (veja <a href="#caixa-bazar">Caixa próprio do Bazar</a>) e os <strong>nomes para assinatura</strong> da <a href="#prestacao">prestação de contas</a>: dois pastores e duas pessoas da liderança do Bazar.</p>
 
   <h2 id="estoque">Estoque e doações</h2>
   <p>Há dois tipos de item:</p>
@@ -84,9 +85,10 @@
   <ul>
     <li><strong>Sangria</strong>: dinheiro que sai da gaveta (para o cofre ou o tesoureiro).</li>
     <li><strong>Suprimento</strong>: dinheiro que entra para troco.</li>
+    <li><strong>Vale</strong>: dinheiro que sai da gaveta para uma despesa na hora, como o gás da cozinha ou gelo para o café. Informe o valor, a categoria, para quê e quem pegou o dinheiro. A foto do comprovante é opcional e pode ser enviada depois, em <em>Vendas e vales</em>; a prestação de contas mostra quais vales estão sem comprovante. Vale lançado errado é <strong>anulado</strong> com motivo, e o registro continua no histórico.</li>
     <li><strong>Cancelar venda</strong>: as peças voltam ao estoque e o motivo fica registrado.</li>
   </ul>
-  <p>Para <strong>fechar o caixa</strong>, conte a gaveta e digite quantas notas e moedas há de cada valor. O sistema compara com o esperado (troco + vendas em dinheiro + suprimentos − sangrias) e registra a diferença. PIX e cartão aparecem para conferir no extrato e na maquininha. Depois de fechado, o caixa não recebe mais vendas.</p>
+  <p>Para <strong>fechar o caixa</strong>, conte a gaveta e digite quantas notas e moedas há de cada valor. O sistema compara com o esperado (troco + vendas em dinheiro + suprimentos − sangrias − vales) e registra a diferença. PIX e cartão aparecem para conferir no extrato e na maquininha. Depois de fechado, o caixa não recebe mais vendas.</p>
 
   <h2 id="pdv">Vender pelo celular</h2>
   <p>O voluntário com o perfil <strong>Bazar</strong> entra em <code>/bazar/pdv</code> e cai direto na tela de venda.</p>
@@ -101,6 +103,8 @@
     </li>
     <li>Toque em <strong>Confirmar venda</strong>. O estoque baixa na hora.</li>
   </ol>
+  <p><strong>Só valor</strong>: para peças sem etiqueta (a sacola de roupas, o cabide de R$ 5), toque na aba <em>Só valor</em>, digite o valor, escolha a forma de pagamento e confirme. A descrição é opcional. Essa venda não mexe no estoque e aparece nos relatórios como <em>sem etiqueta</em>.</p>
+  <p><strong>Vale</strong>: quem cuida do caixa também vê a aba <em>Vale</em> no celular, com o dinheiro que deveria haver na gaveta e a câmera para fotografar o comprovante. O voluntário que só vende não vê essa aba.</p>
   <div class="nota"><p>A leitura do QR pela câmera funciona no Chrome do Android. No iPhone, digite o número da etiqueta. O PIX usa a chave configurada em Administração › Site.</p></div>
 
   <h2 id="promocoes">Promoções</h2>
@@ -124,6 +128,23 @@
   </ul>
   <p>Há duas saídas: o <strong>PDF</strong>, para a tesouraria, e a <strong>planilha (CSV)</strong>, com uma linha por peça vendida, que abre direto no Excel.</p>
   <p>As baixas contam do início da edição até o início da próxima, então as sobras doadas depois do bazar entram na edição certa.</p>
+
+  <h2 id="prestacao">Prestação de contas</h2>
+  <p>Em Bazar › Caixa (ou Relatórios), o botão <strong>Prestação de contas</strong> gera o PDF da edição inteira para os pastores e a liderança do Bazar assinarem. As vendas aparecem <strong>somadas por forma de pagamento</strong>, sem a lista de peças. A folha traz:</p>
+  <ol>
+    <li><strong>Resultado</strong>: total vendido, despesas (vales), resultado líquido, a parte do Bazar e o repasse à igreja;</li>
+    <li>vendas por forma de pagamento, com quanto foi vendido sem etiqueta;</li>
+    <li>o dinheiro em espécie: troco, vendas em dinheiro, suprimentos, vales, sangrias, o que deveria haver, o que foi contado e a diferença;</li>
+    <li>a lista dos vales, com quem pegou o dinheiro e se há comprovante;</li>
+    <li>o destino do dinheiro: quanto fica no caixa do Bazar, quanto vai ao tesoureiro, o troco que volta ao cofre, o PIX na conta e o cartão a receber;</li>
+    <li>o saldo do caixa próprio do Bazar.</li>
+  </ol>
+  <div class="nota"><p>Gere a prestação depois de <strong>fechar todos os caixas</strong>. Com caixa aberto, a folha sai marcada como <em>parcial</em> e usa o valor esperado da gaveta no lugar da contagem.</p></div>
+
+  <h2 id="caixa-bazar">Caixa próprio do Bazar</h2>
+  <p>O Bazar fica com uma parte de cada edição, configurada na própria edição: por padrão <strong>10% do faturamento</strong> (total vendido), ou um percentual do <strong>lucro líquido</strong> (vendido menos as despesas). O saldo acumula de uma edição para outra e aparece no fim da página Bazar › Caixa, para quem cuida do caixa.</p>
+  <p>Ali também se registram os <strong>gastos</strong> do Bazar (araras, cabides, sacolas) e <strong>entradas</strong> avulsas, como um saldo que já existia antes do sistema. Um gasto não pode passar do saldo. Lançamento errado é anulado com motivo.</p>
+  <p>Na prestação de contas, a parte do Bazar sai primeiro do dinheiro em espécie. Se o dinheiro não for suficiente (por exemplo, quando quase tudo foi pago por PIX), a folha mostra quanto falta transferir da conta para o Bazar.</p>
 
   <h2 id="acesso">Quem acessa</h2>
   <div class="tabela"><table>

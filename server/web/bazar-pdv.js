@@ -9,7 +9,9 @@ const $ = (id) => document.getElementById(id);
 let token = null;
 try { token = localStorage.getItem(CHAVE); } catch (e) { /* sem armazenamento: pede login a cada vez */ }
 
-const estado = { eu: null, dados: { itens: [], caixas: [], edicao: null, vendas: [] }, carrinho: [], forma: 'dinheiro', enviando: false };
+const estado = { eu: null, dados: { itens: [], caixas: [], edicao: null, vendas: [] }, carrinho: [], forma: 'dinheiro', enviando: false,
+  modo: 'item', categoriaVale: 'gas', caixa: null };
+const CATEGORIAS_VALE = { gas: 'Gás', alimentacao: 'Alimentação', limpeza: 'Limpeza', material: 'Material', transporte: 'Transporte', outro: 'Outro' };
 
 const reais = (c) => 'R$ ' + (c / 100).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 function centavos(texto) {
@@ -52,7 +54,7 @@ function sair() {
   $('entrar').hidden = false;
 }
 $('sair').addEventListener('click', () => {
-  if (estado.carrinho.length && !confirm('Há itens no carrinho. Sair mesmo assim?')) return;
+  if ((estado.carrinho.length || $('pdv-valor-avulso').value.trim()) && !confirm('Há uma venda em andamento. Sair mesmo assim?')) return;
   sair();
 });
 
@@ -98,6 +100,8 @@ async function iniciar() {
   $('entrar').hidden = true;
   $('app').hidden = false;
   $('pdv-ler').hidden = !('BarcodeDetector' in window && navigator.mediaDevices?.getUserMedia);
+  // Vale (dinheiro que sai da gaveta para uma despesa) é só de quem cuida do caixa.
+  document.querySelector('[data-modo="vale"]').hidden = !permissoes.includes('bazarCaixa');
   await carregar();
 }
 
@@ -126,7 +130,9 @@ async function carregar() {
       : 'Nenhum caixa aberto. Peça à coordenação do Bazar para abrir o caixa.') : '';
   $('pdv-aviso').replaceChildren(aviso, aviso && pode('bazarCaixa') ? el('span', {}, ' ', el('a', { href: '/painel?aba=bazarCaixa' }, 'Abrir caixa')) : '');
   $('pdv-aviso').hidden = !aviso;
-  $('pdv-venda').hidden = !!aviso;
+  $('pdv-modos').hidden = !!aviso;
+  if (aviso) { $('pdv-venda').hidden = true; $('pdv-vale').hidden = true; }
+  else mostrarModo();
   // Itens do carrinho que sumiram do estoque (vendidos em outro celular) saem com aviso.
   const sumiram = estado.carrinho.filter((c) => !itemPorId(c.id));
   if (sumiram.length) {
@@ -199,8 +205,87 @@ $('pdv-busca-form').addEventListener('submit', (e) => {
 });
 
 function total() {
+  if (estado.modo === 'valor') return centavos($('pdv-valor-avulso').value) || 0;
   return estado.carrinho.reduce((s, c) => s + itemPorId(c.id).precoCentavos * c.quantidade, 0);
 }
+
+// ---------- modos: por item, só valor e vale ----------
+function mostrarModo() {
+  document.querySelectorAll('[data-modo]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.modo === estado.modo)));
+  $('pdv-venda').hidden = estado.modo === 'vale';
+  $('pdv-vale').hidden = estado.modo !== 'vale';
+  $('pdv-por-item').hidden = estado.modo !== 'item';
+  $('pdv-so-valor').hidden = estado.modo !== 'valor';
+  if (estado.modo === 'vale') carregarVales();
+  else render();
+}
+document.querySelectorAll('[data-modo]').forEach((b) => b.addEventListener('click', () => {
+  estado.modo = b.dataset.modo;
+  mostrarErro('');
+  $('pdv-feito').hidden = true;
+  mostrarModo();
+  if (estado.modo === 'valor') $('pdv-valor-avulso').focus();
+}));
+$('pdv-valor-avulso').addEventListener('input', () => render());
+$('pdv-valor-atalhos').replaceChildren(...[200, 500, 1000, 2000, 5000].map((c) => el('button', { type: 'button', onclick: () => {
+  $('pdv-valor-avulso').value = (c / 100).toFixed(2).replace('.', ','); render();
+} }, reais(c).replace(',00', ''))));
+
+async function carregarVales() {
+  if (!caixaAtual()) return;
+  try {
+    estado.caixa = await api('GET', '/api/bazar/caixas/' + encodeURIComponent(caixaAtual()));
+  } catch (e) { mostrarErroVale(e.message); return; }
+  const c = estado.caixa;
+  $('pdv-gaveta').textContent = `${c.nome}: na gaveta agora ${reais(c.resumo.dinheiroEsperadoCentavos)} em dinheiro.`;
+  const vales = c.movimentos.filter((m) => m.tipo === 'vale').reverse();
+  $('vale-lista').replaceChildren(...(vales.length ? vales.map((v) => el('div', { class: 'vale' + (v.anulado ? ' anulado' : '') },
+    el('time', {}, new Date(v.em).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })),
+    el('span', {}, `Vale ${v.numero} · ${v.descricao} · ${v.recebidoPor}${v.comprovante ? ' · com foto' : ''}${v.anulado ? ' · anulado' : ''}`),
+    el('b', {}, '−' + reais(v.valorCentavos)))) : [el('p', { class: 'dica' }, 'Nenhum vale neste caixa.')]));
+  desenharCategorias();
+}
+function desenharCategorias() {
+  $('vale-categorias').replaceChildren(...Object.entries(CATEGORIAS_VALE).map(([k, nome]) => el('button', {
+    type: 'button', 'aria-pressed': String(estado.categoriaVale === k), onclick: () => { estado.categoriaVale = k; desenharCategorias(); },
+  }, nome)));
+}
+function mostrarErroVale(texto) { $('vale-erro').textContent = texto; $('vale-erro').hidden = !texto; }
+
+$('pdv-vale').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  if (estado.enviando) return;
+  mostrarErroVale('');
+  $('vale-feito').hidden = true;
+  const valor = centavos($('vale-valor').value);
+  const descricao = $('vale-descricao').value.trim();
+  const quem = $('vale-quem').value.trim();
+  if (!valor) { mostrarErroVale('Informe o valor do vale.'); return; }
+  if (!descricao || !quem) { mostrarErroVale('Diga para quê é o dinheiro e quem pegou.'); return; }
+  const foto = $('vale-foto').files[0];
+  if (foto && foto.size > 15 * 1024 * 1024) { mostrarErroVale('Foto maior que 15 MB.'); return; }
+  estado.enviando = true;
+  $('vale-registrar').disabled = true;
+  try {
+    const vale = await api('POST', `/api/bazar/caixas/${encodeURIComponent(caixaAtual())}/vales`,
+      { valorCentavos: valor, categoria: estado.categoriaVale, descricao, recebidoPor: quem });
+    let aviso = '';
+    if (foto) {
+      const r = await fetch(`/api/bazar/caixas/${encodeURIComponent(caixaAtual())}/vales/${vale.id}/comprovante`, {
+        method: 'POST', headers: { Authorization: 'Bearer ' + token, 'Content-Type': foto.type }, body: foto });
+      if (!r.ok) aviso = ' A foto não foi enviada: mande pelo painel, em Bazar › Caixa.';
+    }
+    $('vale-feito').textContent = `Vale nº ${vale.numero} registrado: ${reais(vale.valorCentavos)} saiu da gaveta.${aviso}`;
+    $('vale-feito').hidden = false;
+    for (const id of ['vale-valor', 'vale-descricao', 'vale-quem', 'vale-foto']) $(id).value = '';
+  } catch (err) {
+    mostrarErroVale(err.message);
+  } finally {
+    estado.enviando = false;
+    $('vale-registrar').disabled = false;
+    await carregarVales();
+  }
+});
 
 function render() {
   const { itens, vendas = [] } = estado.dados;
@@ -229,7 +314,7 @@ function render() {
 
   const t = total();
   const qtd = estado.carrinho.reduce((s, c) => s + c.quantidade, 0);
-  $('pdv-qtd').textContent = `${qtd} ${qtd === 1 ? 'item' : 'itens'}`;
+  $('pdv-qtd').textContent = estado.modo === 'valor' ? 'Venda sem etiqueta' : `${qtd} ${qtd === 1 ? 'item' : 'itens'}`;
   $('pdv-valor').textContent = reais(t);
   document.querySelectorAll('[data-forma]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.forma === estado.forma)));
   $('pdv-dinheiro').hidden = estado.forma !== 'dinheiro' || !t;
@@ -242,7 +327,7 @@ function render() {
 
   $('pdv-ultimas').replaceChildren(...(vendas.length ? vendas.map((v) => el('div', { class: v.cancelada ? 'cancelada' : '' },
     el('time', {}, new Date(v.em).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })),
-    el('span', {}, `Nº ${v.numero} · ${v.itens.reduce((s, i) => s + i.quantidade, 0)} item(ns) · ${{ dinheiro: 'Dinheiro', pix: 'PIX', cartao: 'Cartão' }[v.forma]}${v.cancelada ? ' · cancelada' : ''}`),
+    el('span', {}, `Nº ${v.numero} · ${v.avulsa ? `sem etiqueta${v.descricao ? ` (${v.descricao})` : ''}` : `${v.itens.reduce((s, i) => s + i.quantidade, 0)} item(ns)`} · ${{ dinheiro: 'Dinheiro', pix: 'PIX', cartao: 'Cartão' }[v.forma]}${v.cancelada ? ' · cancelada' : ''}`),
     el('b', {}, reais(v.totalCentavos)))) : [el('p', { class: 'dica' }, 'Nenhuma venda neste caixa ainda.')]));
 }
 
@@ -296,12 +381,14 @@ $('pdv-confirmar').addEventListener('click', async () => {
   if (recebido != null && recebido < t) { mostrarErro(`Faltam ${reais(t - recebido)} para fechar o total.`); return; }
   estado.enviando = true; mostrarErro(''); render();
   try {
-    const venda = await api('POST', '/api/bazar/vendas', {
-      caixaId: caixaAtual(), forma: estado.forma, totalEsperado: t,
-      itens: estado.carrinho.map((c) => ({ itemId: c.id, quantidade: c.quantidade })),
-      ...(recebido != null ? { recebidoCentavos: recebido } : {}),
-    });
-    estado.carrinho = [];
+    const venda = await api('POST', '/api/bazar/vendas', estado.modo === 'valor'
+      ? { caixaId: caixaAtual(), forma: estado.forma, avulsa: true, valorCentavos: t, descricao: $('pdv-desc-avulso').value.trim(),
+        ...(recebido != null ? { recebidoCentavos: recebido } : {}) }
+      : { caixaId: caixaAtual(), forma: estado.forma, totalEsperado: t,
+        itens: estado.carrinho.map((c) => ({ itemId: c.id, quantidade: c.quantidade })),
+        ...(recebido != null ? { recebidoCentavos: recebido } : {}) });
+    if (estado.modo === 'valor') { $('pdv-valor-avulso').value = ''; $('pdv-desc-avulso').value = ''; }
+    else estado.carrinho = [];
     $('pdv-recebido').value = '';
     $('pdv-feito').replaceChildren(`Venda nº ${venda.numero} registrada: ${reais(venda.totalCentavos)}`,
       venda.trocoCentavos != null ? el('strong', {}, `Troco ${reais(venda.trocoCentavos)}`) : '');
@@ -356,6 +443,8 @@ $('pdv-ler').addEventListener('click', abrirCamera);
 $('pdv-camera-fechar').addEventListener('click', fecharCamera);
 
 // Outros celulares vendem ao mesmo tempo: atualiza o estoque quando o carrinho está vazio.
-setInterval(() => { if (token && !$('app').hidden && !estado.carrinho.length && !estado.enviando && !camera) carregar(); }, 30000);
+setInterval(() => {
+  if (token && !$('app').hidden && !estado.carrinho.length && !estado.enviando && !camera && estado.modo !== 'vale') carregar();
+}, 30000);
 
 if (token) iniciar(); else $('entrar').hidden = false;
