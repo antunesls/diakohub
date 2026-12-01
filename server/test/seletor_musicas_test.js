@@ -45,12 +45,12 @@ test('painel e Minha Escala usam a mesma janela de músicas', () => {
   const escalas = ler('escalas.js');
   const minha = ler('minha-escala.html');
   for (const html of [painel, minha]) {
-    assert.match(html, /<link rel="stylesheet" href="\/musicas-culto\.css\?v=1">/);
-    assert.ok(html.indexOf('/repertorio-busca.js?v=2') < html.indexOf('/musicas-culto.js?v=1'), 'busca e transposição antes da janela');
-    assert.ok(html.indexOf('/musica-youtube.js?v=1') < html.indexOf('/musicas-culto.js?v=1'), 'miniatura antes da janela');
+    assert.match(html, /<link rel="stylesheet" href="\/musicas-culto\.css\?v=2">/);
+    assert.ok(html.indexOf('/repertorio-busca.js?v=2') < html.indexOf('/musicas-culto.js?v=2'), 'busca e transposição antes da janela');
+    assert.ok(html.indexOf('/musica-youtube.js?v=1') < html.indexOf('/musicas-culto.js?v=2'), 'miniatura antes da janela');
     assert.doesNotMatch(html, /<dialog id="dlg-(musicas|selecionar-musica|adicionar)"/, 'a janela antiga saiu');
   }
-  assert.ok(painel.indexOf('/musicas-culto.js?v=1') < painel.indexOf('/escalas.js?v=23'));
+  assert.ok(painel.indexOf('/musicas-culto.js?v=2') < painel.indexOf('/escalas.js?v=24'));
   assert.match(escalas, /MusicasCulto\.abrir\(/);
   assert.match(escalas, /\/api\/repertorio\/uso/);
   assert.match(escalas, /tom: tomDaMusica\(r\)/);
@@ -85,4 +85,17 @@ test('tom padrão vem de uma função que ainda existe nos scripts', () => {
   assert.doesNotMatch(ler('escalas.js'), /tomPadraoRepertorio/);
   assert.doesNotMatch(ler('musicas-culto.js'), /tomPadraoRepertorio/);
   assert.match(busca, /function tomDaMusica\(/);
+});
+
+test('histórico de tons na janela: coluna do ministro, aba Histórico e endpoints de cada tela', () => {
+  const js = ler('musicas-culto.js');
+  for (const trecho of ["'tomMinistro'", "'Histórico de tons'", 'musicas-historico-ministro', 'usarTom(', "'(este culto)'".slice(1, -1)]) {
+    assert.ok(js.includes(trecho), trecho);
+  }
+  const escalas = ler('escalas.js');
+  assert.match(escalas, /\/api\/repertorio\/tons\?ministro=/);
+  assert.match(escalas, /historico: \(id\) => api\('GET', '\/api\/repertorio\/'/);
+  const minha = ler('minha-escala.html');
+  assert.match(minha, /\/api\/minha-escala\/repertorio\/\$\{encodeURIComponent\(id\)\}\/historico/);
+  assert.match(minha, /coluna: 'Seu tom'/);
 });

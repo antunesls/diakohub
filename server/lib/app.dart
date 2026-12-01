@@ -665,6 +665,7 @@ class Servidor {
       ..get('/api/repertorio', _listarRepertorio)
       ..get('/api/repertorio/uso', _listarUsoRepertorio)
       ..get('/api/repertorio/youtube', _infoYoutubeRepertorio)
+      ..get('/api/repertorio/tons', _tonsDoMinistroRepertorio)
       ..get('/api/repertorio/<id>/historico', _historicoTonsRepertorio)
       ..post('/api/repertorio/importar/previa', _previaRepertorio)
       ..post('/api/repertorio/importar', _importarRepertorio)
@@ -688,6 +689,7 @@ class Servidor {
       ..put('/api/escalas/<id>', _atualizarCulto)
       ..delete('/api/escalas/<id>', _excluirCulto)
       ..get('/api/minha-escala', _minhaEscala)
+      ..get('/api/minha-escala/repertorio/<id>/historico', _historicoTonsMinistro)
       ..post('/api/convidados', _criarConvidado)
       ..post('/api/convidados/<id>/link', _linkConvidado)
       ..put('/api/minha-escala/cultos/<id>/musicas', _musicasDoMinistro)
@@ -4167,18 +4169,51 @@ class Servidor {
         for (final e in _usoDoRepertorio().entries) e.key: {'ultima': e.value.ultima, 'vezes': e.value.vezes},
       });
 
-  /// Tons das ocorrências vinculadas à música nas escalas até hoje.
-  Response _historicoTonsRepertorio(Request _, String id) {
-    if (store.buscar('repertorio', id) == null) return _erro(404, 'Música não encontrada.');
+  /// Cultos com escala do louvor até hoje, do mais recente para o mais antigo.
+  List<CultoEscala> _cultosLouvorAteHoje() {
     final hoje = diaEscala(_agora());
-    final nomes = _nomesEscala();
-    final cultos = _cultosVisiveis()
+    return _cultosVisiveis()
         .where((c) => c.escalaLouvor && c.data.compareTo(hoje) <= 0)
         .toList()
       ..sort((a, b) {
         final ordem = '${b.data} ${b.hora}'.compareTo('${a.data} ${a.hora}');
         return ordem != 0 ? ordem : a.id.compareTo(b.id);
       });
+  }
+
+  /// Último tom (não vazio) em que cada música foi cantada com [ministroId] como ministro.
+  Map<String, ({String tom, String data})> _tonsDoMinistro(String ministroId) {
+    final tons = <String, ({String tom, String data})>{};
+    for (final c in _cultosLouvorAteHoje()) {
+      if (!(c.da(TipoEscala.louvor)['Ministro'] ?? const <String>[]).contains(ministroId)) continue;
+      for (final m in c.musicas) {
+        if (m.repertorioId.isEmpty || m.tom.trim().isEmpty) continue;
+        tons.putIfAbsent(m.repertorioId, () => (tom: m.tom.trim(), data: c.data));
+      }
+    }
+    return tons;
+  }
+
+  /// GET /api/repertorio/tons?ministro=<id> — {repertorioId: {tom, data}} do ministro do culto.
+  Response _tonsDoMinistroRepertorio(Request req) {
+    final ministro = req.url.queryParameters['ministro'] ?? '';
+    if (ministro.isEmpty) return _json(<String, dynamic>{});
+    return _json({
+      for (final e in _tonsDoMinistro(ministro).entries) e.key: {'tom': e.value.tom, 'data': e.value.data},
+    });
+  }
+
+  /// GET /api/minha-escala/repertorio/<id>/historico — o mesmo histórico, para o ministro escolher as músicas.
+  Response _historicoTonsMinistro(Request req, String id) {
+    if (!_podeNaConta(req, Permissao.musicasMinistro)) return _erro(403, 'Somente o ministro pode consultar o histórico aqui.');
+    return _historicoTonsRepertorio(req, id);
+  }
+
+  /// Tons das ocorrências vinculadas à música nas escalas até hoje.
+  Response _historicoTonsRepertorio(Request _, String id) {
+    if (store.buscar('repertorio', id) == null) return _erro(404, 'Música não encontrada.');
+    final nomes = _nomesEscala();
+    final cultos = _cultosLouvorAteHoje();
     return _json([
       for (final c in cultos)
         for (final m in c.musicas.where((m) => m.repertorioId == id))
@@ -5127,9 +5162,11 @@ class Servidor {
     final nomesEquipe = _nomesEscala();
     final uso = ministro ? _usoDoRepertorio() : const <String, ({String ultima, int vezes})>{};
     final meuUso = ministro ? _usoDoRepertorio(ministroId: id) : const <String, ({String ultima, int vezes})>{};
+    final meusTons = ministro ? _tonsDoMinistro(id) : const <String, ({String tom, String data})>{};
     return _json({
       'igreja': _termo.igreja,
       'nome': membro.nome.split(' ').first,
+      if (ministro) 'membroId': id,
       'podeAvisarIndisponibilidade': _podeNaConta(req, Permissao.indisponibilidade),
       // Para o seletor de músicas do ministro: tom e primeira nota padrão, andamento e histórico.
       if (ministro)
@@ -5142,6 +5179,8 @@ class Servidor {
                 if (uso[m.id] case final u?) 'ultima': u.ultima,
                 'vezes': uso[m.id]?.vezes ?? 0,
                 if (meuUso[m.id] case final u?) 'minhaUltima': u.ultima,
+                // Último tom em que a própria pessoa ministrou a música (coluna "Seu tom").
+                if (meusTons[m.id] case final t?) ...{'tomMinistro': t.tom, 'dataTomMinistro': t.data},
                 if (youtube(m.id) case final link?) 'youtube': link,
               },
         ],

@@ -179,6 +179,49 @@ void main() {
       expect(resultado.last['tom'], 'E');
     });
 
+    test('tom do ministro e histórico chegam a quem monta a escala e ao ministro na Minha Escala', () async {
+      final id = await musica('Canção', tom: 'G');
+      final outra = await musica('Outra', tom: 'C');
+      final ana = await membro('Ana', ministerios: ['Louvor']);
+      final bia = await membro('Bia', ministerios: ['Louvor']);
+      Future<void> salvar(String cultoId, String data, String tom, List<String> ministros, {String? vinculo}) =>
+          store.salvar('escalas', {
+            'id': cultoId, 'data': data, 'hora': '19:00', 'nome': 'Culto', 'escalaLouvor': true,
+            'louvor': {'Ministro': ministros},
+            'musicas': [{'titulo': 'Canção', 'repertorioId': vinculo ?? id, 'tom': tom}],
+          });
+      await salvar('antigo', '2026-01-04', 'D', [ana]);
+      await salvar('recente', '2026-10-25', 'A', [ana, bia]);
+      await salvar('sem-tom', '2026-10-27', '', [ana]);
+      await salvar('futuro', '2026-11-01', 'F', [ana]);
+      await salvar('da-bia', '2026-10-26', 'E', [bia], vinculo: outra);
+      // O último tom preenchido, só até hoje; vale para quem tinha a pessoa entre os ministros.
+      expect((await chamar('GET', '/api/repertorio/tons?ministro=$ana', token: admin)).$2, {id: {'tom': 'A', 'data': '2026-10-25'}});
+      expect((await chamar('GET', '/api/repertorio/tons?ministro=$bia', token: admin)).$2,
+          {id: {'tom': 'A', 'data': '2026-10-25'}, outra: {'tom': 'E', 'data': '2026-10-26'}});
+      expect((await chamar('GET', '/api/repertorio/tons', token: admin)).$2, isEmpty);
+      expect((await chamar('GET', '/api/repertorio/tons?ministro=$ana')).$1, 401);
+
+      final ministro = await criarUsuario('ana.tons', Perfil.ministro);
+      final usuarios = (await chamar('GET', '/api/acessos-escala', token: admin)).$2['usuarios'] as List;
+      expect((await chamar('POST', '/api/acessos-escala/vincular', token: admin,
+          json: {'usuarioId': usuarios.firstWhere((u) => u['login'] == 'ana.tons')['id'], 'membroId': ana})).$1, 200);
+      final minha = (await chamar('GET', '/api/minha-escala', token: ministro)).$2 as Map;
+      expect(minha['membroId'], ana);
+      final cancao = (minha['repertorio'] as List).firstWhere((m) => m['id'] == id) as Map;
+      expect(cancao['tomMinistro'], 'A');
+      expect(cancao['dataTomMinistro'], '2026-10-25');
+      expect((minha['repertorio'] as List).firstWhere((m) => m['id'] == outra).containsKey('tomMinistro'), false);
+      final (st, historico) = await chamar('GET', '/api/minha-escala/repertorio/$id/historico', token: ministro);
+      expect(st, 200);
+      expect((historico as List).map((r) => r['cultoId']), ['sem-tom', 'recente', 'antigo']);
+      expect((await chamar('GET', '/api/minha-escala/repertorio/inexistente/historico', token: ministro)).$1, 404);
+      // Sem a permissão de escolher músicas, nem o histórico nem o membroId.
+      final integrante = await criarUsuario('integrante.tons', Perfil.integrante);
+      expect((await chamar('GET', '/api/minha-escala/repertorio/$id/historico', token: integrante)).$1, 403);
+      expect((await chamar('GET', '/api/minha-escala/repertorio/$id/historico')).$1, 401);
+    });
+
     test('ficha da música sugere título e cantor pelo link do YouTube, só para quem edita o louvor', () async {
       final (st, info) = await chamar('GET', '/api/repertorio/youtube?link=${Uri.encodeQueryComponent('https://youtu.be/AbCdEfGhIjK')}', token: admin);
       expect(st, 200);

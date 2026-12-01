@@ -462,8 +462,17 @@ $('escalar-todos').addEventListener('change', () => escalarAtual && desenharEsca
 let usoRepertorio = {}; // GET /api/repertorio/uso → {id: {ultima, vezes}}
 
 async function abrirMusicas(c, editavel) {
+  // Com mais de um ministro no culto, a coluna e o filtro do histórico ficam com o primeiro escalado.
+  const pessoa = ((c.louvor || {}).Ministro || [])[0];
+  const ministro = pessoa
+    ? { id: pessoa.id, nome: pessoa.nome, coluna: `Tom de ${(escala.nomesGrade || {})[pessoa.id] || primeiroNomeEscala(pessoa.nome)}` }
+    : null;
+  let tonsMinistro = {};
   try {
-    [repertorioMusicas, usoRepertorio] = await Promise.all([api('GET', '/api/repertorio'), api('GET', '/api/repertorio/uso')]);
+    [repertorioMusicas, usoRepertorio, tonsMinistro] = await Promise.all([
+      api('GET', '/api/repertorio'), api('GET', '/api/repertorio/uso'),
+      ministro ? api('GET', '/api/repertorio/tons?ministro=' + encodeURIComponent(ministro.id)) : {},
+    ]);
   } catch (err) {
     mensagem($('resultado-escala'), err.message, false);
     return;
@@ -477,7 +486,10 @@ async function abrirMusicas(c, editavel) {
       id: r.id, titulo: r.titulo, cantor: r.cantor, compositor: r.compositor || '', tom: tomDaMusica(r),
       primeiraNota: r.primeiraNota || '', bpm: r.bpm, ativo: !!r.ativo,
       ultima: usoRepertorio[r.id]?.ultima || '', vezes: usoRepertorio[r.id]?.vezes || 0, youtube: linkYoutube(r.referencia) || '',
+      tomMinistro: tonsMinistro[r.id]?.tom || '', dataTomMinistro: tonsMinistro[r.id]?.data || '',
     })),
+    ministro,
+    historico: (id) => api('GET', '/api/repertorio/' + encodeURIComponent(id) + '/historico'),
     editavel,
     playerUrl: player && (c.musicas || []).length ? `${player}/#culto=${encodeURIComponent(c.id)}` : '',
     salvar: async (musicas) => {

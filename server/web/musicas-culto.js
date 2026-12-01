@@ -11,7 +11,10 @@
  * MusicasCulto.abrir({
  *   titulo: 'Dom 29/11 · 19h · Culto',
  *   musicas: [{ repertorioId, titulo, tom }],       // antigas sem vínculo vêm sem repertorioId
- *   repertorio: [{ id, titulo, cantor, compositor, tom, primeiraNota, bpm, ativo, ultima, vezes, minhaUltima, youtube }],
+ *   repertorio: [{ id, titulo, cantor, compositor, tom, primeiraNota, bpm, ativo, ultima, vezes, minhaUltima, youtube,
+ *                  tomMinistro, dataTomMinistro }],  // último tom do ministro do culto (opcional)
+ *   ministro: { id, nome, coluna: 'Tom da Ana' },     // ministro do culto: coluna da tabela e filtro do histórico (opcional)
+ *   historico: async (repertorioId) => [{ data, hora, nome, tom, ministros: [{ id, nome }] }], // aba Histórico (opcional)
  *   editavel: true,
  *   playerUrl: '',                                  // link "Abrir no DiakoPlayer" (opcional)
  *   salvar: async (musicas) => {},                  // [{ repertorioId, titulo, tom }]; erro lançado aparece na janela
@@ -33,6 +36,10 @@
   const COLUNAS = [
     ['titulo', 'Música'], ['tom', 'Tom'], ['bpm', 'BPM', 'num'], ['ultima', 'Última vez', 'col-uso'], ['vezes', '12 meses', 'num col-uso'],
   ];
+  /** Com o ministro do culto, a coluna do último tom dele entra logo depois do tom padrão. */
+  const colunas = () => (est.cfg.ministro
+    ? [COLUNAS[0], COLUNAS[1], ['tomMinistro', est.cfg.ministro.coluna || 'Tom do ministro', 'col-ministro'], ...COLUNAS.slice(2)]
+    : COLUNAS);
   const ddmmaa = (iso) => (iso ? `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(2, 4)}` : 'Nunca');
 
   /** Posição (1, 2…) da música do repertório na ordem; 0 se não está. */
@@ -54,7 +61,10 @@
     return m;
   }
 
-  const est = { cfg: null, musicas: [], mudou: false, movida: null, foco: null, chave: null, crescente: true, tom: '', andamento: '', recolhida: false };
+  const est = {
+    cfg: null, musicas: [], mudou: false, movida: null, foco: null, chave: null, crescente: true, tom: '', andamento: '', recolhida: false,
+    aba: 'detalhes', filtroHist: '', historicos: new Map(), // repertorioId → { estado: 'carregando' | 'pronto' | 'erro', linhas, erro }
+  };
   let ui = null;
 
   function montar() {
@@ -69,7 +79,9 @@
       contagem: h('p', { class: 'dica', role: 'status' }),
       cabecalho: h('thead'),
       lista: h('tbody'),
-      previa: h('div', { class: 'previa', 'aria-live': 'polite' }),
+      previa: h('div', { class: 'previa', id: 'musicas-previa', role: 'tabpanel', 'aria-live': 'polite' }),
+      historico: h('div', { class: 'historico-tons', id: 'musicas-historico', role: 'tabpanel', hidden: true }),
+      abas: h('div', { class: 'abas-previa', role: 'tablist', 'aria-label': 'Sobre a música', hidden: true }),
       quantas: h('span', {}, '0'),
       ordem: h('ol', { class: 'ordem-lista', id: 'musicas-lista' }),
       recolher: h('button', { type: 'button', class: 'recolher' }, 'Recolher ▴'),
@@ -95,7 +107,7 @@
           h('div', { class: 'filtros' },
             h('div', {}, h('span', { class: 'rotulo' }, 'Tom'), ui.tons),
             h('div', {}, h('span', { class: 'rotulo' }, 'Andamento'), ui.andamento)),
-          ui.contagem, ui.tabela, ui.previa),
+          ui.contagem, ui.tabela, h('div', { class: 'previa-caixa' }, ui.abas, ui.previa, ui.historico)),
         ui.painelOrdem),
       ui.erro,
       h('div', { class: 'acoes' },
@@ -159,7 +171,7 @@
   function filtradas() {
     const valor = {
       titulo: (r) => r.titulo, tom: (r) => r.tom || '', bpm: (r) => numeroBpm(r.bpm) ?? -1,
-      ultima: (r) => r.ultima || '', vezes: (r) => r.vezes || 0,
+      ultima: (r) => r.ultima || '', vezes: (r) => r.vezes || 0, tomMinistro: (r) => r.tomMinistro || '',
     };
     const lista = buscarRepertorio(ativas().map((r) => ({ compositor: '', ...r })), { busca: ui.busca.value })
       .filter((r) => (!est.tom || r.tom === est.tom) && (!est.andamento || andamentoBpm(r.bpm) === est.andamento));
@@ -188,7 +200,7 @@
     chips(ui.tons, 'musicas-tom', [['', 'Todos'], ...tons.map((t) => [t, t])], est.tom, (v) => { est.tom = v; desenharRepertorio(); });
     chips(ui.andamento, 'musicas-andamento', [['', 'Todos'], ['Lenta', 'Lenta'], ['Média', 'Média'], ['Rápida', 'Rápida']], est.andamento,
       (v) => { est.andamento = v; desenharRepertorio(); });
-    ui.cabecalho.replaceChildren(h('tr', {}, ...COLUNAS.map(([chave, nome, classe]) => {
+    ui.cabecalho.replaceChildren(h('tr', {}, ...colunas().map(([chave, nome, classe]) => {
       const ativa = est.chave === chave;
       return h('th', { class: classe || null, 'aria-sort': ativa ? (est.crescente ? 'ascending' : 'descending') : 'none' },
         h('button', { type: 'button', onclick: () => {
@@ -208,6 +220,9 @@
       const linha = h('tr', { 'aria-selected': String(r.id === est.foco), 'data-id': r.id },
         h('td', {}, h('strong', {}, r.titulo, pos ? h('span', { class: 'no-culto' }, `${pos}ª no culto`) : null), h('small', {}, r.cantor)),
         h('td', {}, r.tom ? h('span', { class: 'tom-musica' }, r.tom) : '—'),
+        est.cfg.ministro ? h('td', { class: 'col-ministro' }, r.tomMinistro
+          ? h('span', { class: 'tom-musica do-ministro', title: `${est.cfg.ministro.nome} cantou em ${r.tomMinistro} em ${ddmmaa(r.dataTomMinistro)}` }, r.tomMinistro)
+          : h('span', { class: 'sem-tom', title: `${est.cfg.ministro.nome} ainda não cantou esta música` }, '—')) : null,
         h('td', { class: 'num' }, numeroBpm(r.bpm) ?? '—'),
         h('td', { class: 'col-uso' }, ddmmaa(r.ultima)),
         h('td', { class: 'num col-uso' }, r.vezes || 0),
@@ -217,7 +232,7 @@
       linha.addEventListener('click', () => { est.foco = r.id; desenharRepertorio(); });
       linha.addEventListener('dblclick', () => adicionarMusica(r));
       return linha;
-    }) : [h('tr', {}, h('td', { colspan: '6', class: 'dica' }, 'Nenhuma música com essa busca ou filtro. Se faltar alguma, peça para incluir no Repertório.'))]));
+    }) : [h('tr', {}, h('td', { colspan: String(colunas().length + 1), class: 'dica' }, 'Nenhuma música com essa busca ou filtro. Se faltar alguma, peça para incluir no Repertório.'))]));
     // Mantém a rolagem e rola só a tabela até a música em foco (scrollIntoView rolaria a janela junto).
     ui.tabela.scrollTop = rolagem;
     const sel = ui.lista.querySelector('[aria-selected="true"]');
@@ -226,7 +241,102 @@
       if (sel.offsetTop - topo < ui.tabela.scrollTop) ui.tabela.scrollTop = sel.offsetTop - topo;
       else if (sel.offsetTop + sel.offsetHeight > ui.tabela.scrollTop + ui.tabela.clientHeight) ui.tabela.scrollTop = sel.offsetTop + sel.offsetHeight - ui.tabela.clientHeight;
     }
-    desenharPrevia(lista.find((r) => r.id === est.foco));
+    const focada = lista.find((r) => r.id === est.foco);
+    desenharPrevia(focada);
+    desenharHistorico(focada);
+  }
+
+  // ---------- Aba "Histórico de tons" da música em foco ----------
+
+  function desenharAbas(r) {
+    const comHistorico = typeof est.cfg.historico === 'function' && !!r;
+    ui.abas.hidden = !comHistorico;
+    if (!comHistorico) est.aba = 'detalhes';
+    ui.previa.hidden = est.aba !== 'detalhes';
+    ui.historico.hidden = est.aba !== 'historico';
+    if (!comHistorico) return;
+    const carregado = est.historicos.get(r.id);
+    const total = carregado?.estado === 'pronto' ? ` (${carregado.linhas.length})` : '';
+    ui.abas.replaceChildren(...[['detalhes', 'Detalhes', 'musicas-previa'], ['historico', 'Histórico de tons' + total, 'musicas-historico']]
+      .map(([aba, texto, painel]) => h('button', {
+        type: 'button', role: 'tab', 'aria-selected': String(est.aba === aba), 'aria-controls': painel,
+        onclick: () => { est.aba = aba; desenharHistorico(r); },
+      }, texto)));
+  }
+
+  /** Busca uma vez por janela aberta; a resposta só redesenha se a música ainda estiver em foco. */
+  function carregarHistorico(r) {
+    const cfg = est.cfg;
+    const item = { estado: 'carregando', linhas: [], erro: '' };
+    est.historicos.set(r.id, item);
+    Promise.resolve().then(() => cfg.historico(r.id)).then((linhas) => {
+      item.estado = 'pronto';
+      item.linhas = Array.isArray(linhas) ? linhas : [];
+    }, (err) => {
+      item.estado = 'erro';
+      item.erro = err?.message || 'Não foi possível carregar o histórico.';
+    }).then(() => {
+      if (est.cfg !== cfg || est.foco !== r.id || !ui.dlg.open) return;
+      desenharHistorico(r);
+    });
+  }
+
+  /** Põe a música no culto nesse tom; se já está na ordem, só troca o tom dela. */
+  function usarTom(r, tom) {
+    if (!est.cfg.editavel) return;
+    const naOrdem = est.musicas.find((m) => m.repertorioId === r.id);
+    if (naOrdem) {
+      if (naOrdem.tom === tom) return;
+      naOrdem.tom = tom;
+      mudou(naOrdem);
+    } else {
+      const m = adicionar(est.musicas, { ...r, tom });
+      if (m) mudou(m);
+    }
+  }
+
+  function desenharHistorico(r) {
+    desenharAbas(r);
+    if (!r || est.aba !== 'historico') return;
+    let item = est.historicos.get(r.id);
+    if (!item) { carregarHistorico(r); item = est.historicos.get(r.id); }
+    if (item.estado === 'carregando') { ui.historico.replaceChildren(h('p', { class: 'dica', role: 'status' }, 'Carregando histórico…')); return; }
+    if (item.estado === 'erro') {
+      ui.historico.replaceChildren(h('p', { class: 'erro', role: 'alert' }, item.erro),
+        h('button', { type: 'button', class: 'botao secundario pequeno', onclick: () => { est.historicos.delete(r.id); desenharHistorico(r); } }, 'Tentar novamente'));
+      return;
+    }
+    const ministro = est.cfg.ministro;
+    const pessoas = new Map();
+    for (const linha of item.linhas) for (const p of linha.ministros || []) pessoas.set(p.id, p.nome);
+    if (ministro?.id && !pessoas.has(ministro.id)) pessoas.set(ministro.id, ministro.nome);
+    const nomes = [...pessoas].sort((a, b) => (b[0] === ministro?.id) - (a[0] === ministro?.id) || a[1].localeCompare(b[1], 'pt-BR'));
+    const filtro = h('select', { id: 'musicas-historico-ministro' }, h('option', { value: '' }, 'Todos'),
+      ...nomes.map(([id, nome]) => h('option', { value: id }, id === ministro?.id ? `${nome} (este culto)` : nome)));
+    if (!pessoas.has(est.filtroHist)) est.filtroHist = '';
+    filtro.value = est.filtroHist;
+    filtro.addEventListener('change', () => { est.filtroHist = filtro.value; desenharHistorico(r); });
+    const linhas = item.linhas.filter((l) => !est.filtroHist || (l.ministros || []).some((p) => p.id === est.filtroHist));
+    const doMinistro = (l) => !!ministro?.id && (l.ministros || []).some((p) => p.id === ministro.id);
+    const podeUsar = est.cfg.editavel && r.ativo !== false;
+    const tomNaOrdem = est.musicas.find((m) => m.repertorioId === r.id)?.tom;
+    const vazio = est.filtroHist ? `${pessoas.get(est.filtroHist)} ainda não cantou esta música nas escalas.` : 'Ainda não foi cantada em nenhuma escala.';
+    ui.historico.replaceChildren(
+      h('div', { class: 'historico-topo' },
+        h('strong', {}, r.titulo),
+        h('span', { class: 'filtro-ministro' }, h('label', { for: 'musicas-historico-ministro' }, 'Ministro'), filtro)),
+      linhas.length ? h('div', { class: 'historico-rolagem' }, h('table', {},
+        h('thead', {}, h('tr', {}, h('th', {}, 'Data'), h('th', {}, 'Culto'), h('th', {}, 'Ministro(s)'), h('th', {}, 'Tom'),
+          podeUsar ? h('th', { class: 'acao' }, h('span', { class: 'invisivel' }, 'Usar o tom')) : null)),
+        h('tbody', {}, ...linhas.map((l) => h('tr', { class: doMinistro(l) ? 'do-ministro' : null },
+          h('td', {}, ddmmaa(l.data)),
+          h('td', {}, l.nome || 'Culto'),
+          h('td', {}, (l.ministros || []).map((p) => p.nome).join(', ') || 'Não informado'),
+          h('td', {}, l.tom ? h('span', { class: 'tom-musica' + (doMinistro(l) ? ' do-ministro' : '') }, l.tom) : '—'),
+          podeUsar ? h('td', { class: 'acao' }, !l.tom ? null : tomNaOrdem === l.tom ? h('span', { class: 'ja', title: 'Tom atual no culto' }, '✓')
+            : h('button', { type: 'button', class: 'usar-tom', 'aria-label': `Usar o tom ${l.tom} em ${r.titulo}`, onclick: () => usarTom(r, l.tom) }, 'Usar')) : null)))))
+        : h('p', { class: 'dica', role: 'status' }, vazio),
+      h('p', { class: 'dica historico-nota' }, 'Tons registrados nas escalas dos cultos até hoje.'));
   }
 
   function desenharPrevia(r) {
@@ -342,6 +452,7 @@
     if (!ui) montar();
     Object.assign(est, {
       cfg: { editavel: true, repertorio: [], ...cfg }, mudou: false, movida: null, foco: null, tom: '', andamento: '', recolhida: false,
+      aba: 'detalhes', filtroHist: cfg.ministro?.id || '', historicos: new Map(),
       musicas: (cfg.musicas || []).map((m) => (m.repertorioId
         ? { repertorioId: m.repertorioId, titulo: m.titulo || '', tom: m.tom || '' }
         : { titulo: m.titulo, tom: m.tom || '' })),
