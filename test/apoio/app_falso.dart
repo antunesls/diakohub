@@ -124,7 +124,9 @@ class ServidorFalso {
   late final culto = {
     'id': 'c1',
     'data': hoje,
-    'hora': _hhmm(agora.add(const Duration(minutes: 30))),
+    // Daqui a 30 min, mas sem passar da meia-noite: "00:10 de hoje" já ficou no passado
+    // (o CI roda em UTC e falhava à noite). Perto da virada, o culto começa agora.
+    'hora': _hhmm(agora.add(const Duration(minutes: 30)).day == agora.day ? agora.add(const Duration(minutes: 30)) : agora),
     'rotulo': 'Dom 02/11',
     'horaTexto': '19h',
     'nome': 'Culto da família',
