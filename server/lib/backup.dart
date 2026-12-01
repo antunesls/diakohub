@@ -876,6 +876,17 @@ class Restauracao {
         data(b['baixadoEm']); texto(b['motivoBaixa'], 2000);
       } else { exigir(b['baixadoEm'] == null && b['motivoBaixa'] == null); }
     }
+    // Bens e tarefas são restaurados como um snapshot: não aceitar referências
+    // quebradas, mesmo quando o ZIP contém só uma das duas coleções.
+    for (final tarefa in documentos('gestaoCasa')) {
+      if (tarefa['bemId'] != null) {
+        exigir(bens.containsKey(id(tarefa['bemId'])));
+        texto(tarefa['bemCodigo'], 40);
+        texto(tarefa['bemNome'], 160);
+      } else {
+        exigir(tarefa['bemCodigo'] == null && tarefa['bemNome'] == null);
+      }
+    }
     final conferencias = <String>{};
     for (final c in documentos('patrimonioConferencias')) {
       exigir(conferencias.add(id(c['id']))); ministerio(c['ministerioId']);

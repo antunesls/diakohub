@@ -8,6 +8,8 @@ import 'package:shelf_router/shelf_router.dart';
 import 'anexos_casa.dart';
 import 'auth.dart';
 import 'cartazes.dart';
+import 'casa_patrimonio.dart';
+import 'gestao_casa.dart';
 import 'patrimonio.dart';
 import 'patrimonio_pdf.dart';
 import 'store.dart';
@@ -15,8 +17,9 @@ import 'store.dart';
 /// API privada: a sessão identifica o usuário e o domínio autoriza cada recurso.
 class PatrimonioApi {
   PatrimonioApi({required this.patrimonio, required this.pronto, required this.store,
-    required this.auth, required this.urlBase, required this.igreja})
-      : fotos = AnexosCasa(store.pasta, subpasta: 'patrimonio-fotos');
+    required this.auth, required this.urlBase, required this.igreja, CasaPatrimonio? casa})
+      : casa = casa ?? CasaPatrimonio(casa: GestaoCasa(store), patrimonio: patrimonio),
+        fotos = AnexosCasa(store.pasta, subpasta: 'patrimonio-fotos');
 
   final Patrimonio patrimonio;
   final Future<void> pronto;
@@ -25,6 +28,7 @@ class PatrimonioApi {
   final String Function() urlBase;
   final String Function() igreja;
   final AnexosCasa fotos;
+  final CasaPatrimonio casa;
 
   Handler get handler => (Router()
     ..get('/', (Request r) => _executar(r, (c) => patrimonio.listar(c, ministerioId: r.url.queryParameters['ministerioId'])))
@@ -64,6 +68,9 @@ class PatrimonioApi {
     ..get('/relatorio.pdf', (Request r) => _executar(r, (c) async => _arquivo(
       await gerarRelatorioPatrimonio(_bensRelatorio(c, r), igreja: igreja()), 'application/pdf', 'patrimonio.pdf')))
     ..get('/bens/<id>', (Request r, String id) => _executar(r, (c) => patrimonio.obter(c, id)))
+    ..get('/bens/<id>/tarefas-casa', (Request r, String id) => _executar(r, (c) => casa.tarefas(c, id)))
+    ..post('/bens/<id>/tarefas-casa', (Request r, String id) =>
+      _executar(r, (c) async => casa.solicitar(c, id, await _corpo(r)), status: 201))
     ..post('/bens/lote', (Request r) => _executar(r, (c) async => patrimonio.criarVarios(c, await _corpo(r)), status: 201))
     ..post('/bens', (Request r) => _executar(r, (c) async => patrimonio.criarBem(c, await _corpo(r)), status: 201))
     ..put('/bens/<id>', (Request r, String id) => _executar(r, (c) async => patrimonio.editarBem(c, id, await _corpo(r))))

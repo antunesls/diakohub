@@ -17,6 +17,40 @@ void main() {
   });
   tearDown(() async { await store.fechar(); await tmp.delete(recursive: true); });
 
+  test('vínculo opcional valida bem, guarda identificação e permite desvincular', () async {
+    await store.salvar('patrimonioBens', {'id': 'ar', 'codigo': 'PAT-0001', 'nome': 'Ar-condicionado'});
+    final t = await casa.criarTarefa({'tipo': 'pendencia', 'titulo': 'Reparar',
+      'prazo': '2026-12-10', 'bemId': 'ar', 'bemNome': 'Adulterado'}, por: 'Ana');
+    expect(t['bemId'], 'ar');
+    expect(t['bemCodigo'], 'PAT-0001');
+    expect(t['bemNome'], 'Ar-condicionado');
+    final editada = await casa.editarTarefa(t['id'] as String, {'titulo': 'Limpar'}, por: 'Ana');
+    expect(editada['bemId'], 'ar');
+    final semBem = await casa.editarTarefa(t['id'] as String, {'bemId': null}, por: 'Ana');
+    expect(semBem['bemId'], isNull);
+    expect(semBem['bemNome'], isNull);
+    expect(semBem['bemCodigo'], isNull);
+    for (final valor in ['inexistente', 123]) {
+      await expectLater(casa.criarTarefa({'tipo': 'pendencia', 'titulo': 'Reparar',
+        'prazo': '2026-12-10', 'bemId': valor}, por: 'Ana'), throwsFormatException);
+    }
+  });
+
+  test('preventiva recorrente transmite o bem sem alterar conservação ou situação', () async {
+    await store.salvar('patrimonioBens', {'id': 'ar', 'codigo': 'PAT-0001', 'nome': 'Ar-condicionado',
+      'conservacao': 'reparo', 'estado': 'disponivel'});
+    await casa.criarRotina({'tipo': 'preventiva', 'titulo': 'Limpar filtro', 'bemId': 'ar',
+      'prazo': '2026-11-20', 'intervalo': 1, 'unidade': 'mes', 'regraData': 'execucao'}, por: 'Ana');
+    final primeira = (casa.listar()['tarefas'] as List).single as Map;
+    expect(primeira['bemId'], 'ar');
+    final feita = await casa.concluir(primeira['id'] as String,
+      {'data': '2026-11-20', 'executor': 'José', 'valor': 150.50}, por: 'Ana');
+    expect(feita['bemId'], 'ar');
+    expect((casa.listar()['tarefas'] as List).last['bemId'], 'ar');
+    expect(store.buscar('patrimonioBens', 'ar')!['conservacao'], 'reparo');
+    expect(store.buscar('patrimonioBens', 'ar')!['estado'], 'disponivel');
+  });
+
   test('pendência tem local, prazo e responsável; conclusão exige data e executor', () async {
     final tarefa = await casa.criarTarefa({'tipo': 'pendencia', 'titulo': 'Trocar lâmpada',
       'local': 'Salão', 'prazo': '2026-11-19', 'prioridade': 'alta', 'responsavel': 'João'}, por: 'Secretaria');

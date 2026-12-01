@@ -193,7 +193,7 @@ test('upload não reabre ficha se a sessão mudar durante a recarga', async () =
   const elemento = () => ({ append() {}, replaceChildren() {}, addEventListener() {}, close() {}, isConnected: true });
   const ctx = vm.createContext({
     carregar: {}, console, token: 'sessao-A',
-    api: async (metodo, caminho) => caminho.endsWith('/pessoas') ? [{ id: 'm1', nome: 'Maria' }] : {
+    api: async (metodo, caminho) => caminho.endsWith('/tarefas-casa') ? [] : caminho.endsWith('/pessoas') ? [{ id: 'm1', nome: 'Maria' }] : {
       id: 'bem1', codigo: 'PAT-0001', nome: 'Microfone', ministerioId: 'louvor', estado: 'disponivel', historico: [],
     },
     el: (tag, props = {}) => {

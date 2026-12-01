@@ -79,6 +79,77 @@ void main() {
   });
   tearDown(() async { await store.fechar(); await tmp.delete(recursive: true); });
 
+  test('gestor solicita e acompanha só o próprio bem sem entrar na Gestão da Casa', () async {
+    await conceder(gestorId, 'louvor', 'gestao');
+    await conceder(consultaId, 'louvor', 'consulta');
+    final bem = await criar('louvor');
+    final privado = await criar('infantil');
+    final caminho = '/api/patrimonio/bens/${bem['id']}/tarefas-casa';
+    final corpo = {'titulo': 'Reparar mesa', 'prazo': '2026-12-15', 'detalhes': 'Pé solto',
+      'bemId': privado['id'], 'estado': 'concluida', 'responsavel': 'Não atribuir'};
+    expect((await chamar('POST', caminho, token: consulta, json: corpo)).$1, 403);
+    expect((await chamar('POST', '/api/patrimonio/bens/${privado['id']}/tarefas-casa', token: gestor, json: corpo)).$1, 403);
+    final r = await chamar('POST', caminho, token: gestor, json: corpo);
+    expect(r.$1, 201, reason: '${r.$2}');
+    expect(r.$2['bemId'], bem['id']);
+    expect(r.$2['estado'], 'aberta');
+    expect(store.buscar('gestaoCasa', r.$2['id'])!['responsavel'], '');
+    expect((await chamar('GET', '/api/casa', token: gestor)).$1, 403);
+    expect((await chamar('POST', '/api/casa/tarefas/${r.$2['id']}/concluir', token: gestor,
+      json: {'data': '2026-12-01', 'executor': 'Ana'})).$1, 403);
+    await chamar('POST', '/api/casa/tarefas', token: admin,
+      json: {'tipo': 'pendencia', 'titulo': 'Privada', 'prazo': '2026-12-10', 'bemId': privado['id']});
+    await chamar('POST', '/api/casa/tarefas/${r.$2['id']}/concluir', token: admin,
+      json: {'data': '2026-12-01', 'executor': 'João', 'valor': 150.50, 'observacao': 'Reparado'});
+    final lista = await chamar('GET', caminho, token: gestor);
+    expect(lista.$1, 200);
+    expect(lista.$2, hasLength(1));
+    expect(lista.$2[0]['estado'], 'concluida');
+    expect(lista.$2[0]['valor'], 150.50);
+    expect(lista.$2[0], isNot(contains('anexos')));
+    expect((await chamar('GET', caminho, token: consulta)).$1, 200);
+    expect((await chamar('GET', '/api/patrimonio/bens/${privado['id']}/tarefas-casa', token: gestor)).$1, 403);
+    await chamar('DELETE', '/api/patrimonio/acessos/$gestorId/louvor', token: admin);
+    expect((await chamar('GET', caminho, token: gestor)).$1, 403);
+    expect((await chamar('POST', caminho, token: gestor, json: corpo)).$1, 403);
+  });
+
+  test('seleção da Casa respeita escopos e não expõe a ficha patrimonial', () async {
+    await conceder(gestorId, 'louvor', 'gestao');
+    final bem = await criar('louvor');
+    final privado = await criar('infantil');
+    final lista = await chamar('GET', '/api/casa/bens', token: admin);
+    expect(lista.$1, 200);
+    expect(lista.$2, hasLength(2));
+    expect(lista.$2[0], isNot(contains('valorCentavos')));
+    expect(lista.$2[0], isNot(contains('historico')));
+    expect((await chamar('GET', '/api/casa/bens', token: gestor)).$1, 403);
+    final t = await chamar('POST', '/api/casa/tarefas', token: admin, json: {
+      'tipo': 'pendencia', 'titulo': 'Reparar', 'prazo': '2026-12-10', 'bemId': bem['id']});
+    expect(t.$1, 201);
+    expect(t.$2['bemId'], bem['id']);
+    final alterada = await chamar('PUT', '/api/casa/tarefas/${t.$2['id']}', token: admin, json: {'bemId': privado['id']});
+    expect(alterada.$1, 200);
+    expect(alterada.$2['bemId'], privado['id']);
+    expect((await chamar('POST', '/api/casa/tarefas', token: admin,
+      json: {'tipo': 'pendencia', 'titulo': 'Erro', 'prazo': '2026-12-10', 'bemId': 'inexistente'})).$1, 410);
+  });
+
+  test('baixa mantém histórico vinculado mas impede novas solicitações e vínculos', () async {
+    final bem = await criar('igreja');
+    final caminho = '/api/patrimonio/bens/${bem['id']}';
+    final tarefa = await chamar('POST', '$caminho/tarefas-casa', token: admin,
+      json: {'titulo': 'Reparar', 'prazo': '2026-12-10'});
+    expect(tarefa.$1, 201);
+    expect((await chamar('POST', '$caminho/baixa', token: admin, json: {'motivo': 'Irrecuperável'})).$1, 200);
+    expect((await chamar('GET', '$caminho/tarefas-casa', token: admin)).$2, hasLength(1));
+    expect((await chamar('POST', '$caminho/tarefas-casa', token: admin,
+      json: {'titulo': 'Nova', 'prazo': '2026-12-10'})).$1, 400);
+    expect((await chamar('GET', '/api/casa/bens', token: admin)).$2, isEmpty);
+    expect((await chamar('POST', '/api/casa/tarefas', token: admin,
+      json: {'tipo': 'pendencia', 'titulo': 'Nova', 'prazo': '2026-12-10', 'bemId': bem['id']})).$1, 400);
+  });
+
   test('sessão obrigatória e nenhum acesso implícito pelo Bazar', () async {
     expect((await chamar('GET', '/api/patrimonio')).$1, 401);
     expect((await chamar('GET', '/api/patrimonio', token: outro)).$1, 403);

@@ -62,6 +62,9 @@ class ServidorFalso {
   /// Escritas da área de Gestão (método + caminho) e seus corpos.
   final gestao = <String>[];
   final corposGestao = <Map<String, dynamic>>[];
+  final bensCasa = <Map<String, dynamic>>[
+    {'id': 'ar', 'codigo': 'PAT-0001', 'nome': 'Ar-condicionado', 'localAtual': 'Salão'},
+  ];
 
   late final membros = [
     Membro(id: 'p1', nome: 'Ana Paula Souza', status: StatusMembro.membro, whatsapp: '11987654321',
@@ -226,6 +229,7 @@ class ServidorFalso {
             }(),
           '/api/casa' when req.method == 'GET' => {'tarefas': tarefasCasa, 'rotinas': const []},
           '/api/casa/responsaveis' => const ['Administrador', 'Sérgio'],
+          '/api/casa/bens' => bensCasa,
           '/api/atas' when req.method == 'GET' => atasGestao,
           _ when caminho.startsWith('/api/casa/') || caminho.startsWith('/api/atas/') => () {
               gestao.add('${req.method} $caminho');

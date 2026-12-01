@@ -318,6 +318,8 @@ async function fichaPatrimonio(id) {
   if (!ptSessaoValida(sessao)) return;
   const pessoas = await ptPessoas();
   if (!ptSessaoValida(sessao)) return;
+  const tarefasCasa = await api('GET', `/api/patrimonio/bens/${encodeURIComponent(id)}/tarefas-casa`);
+  if (!ptSessaoValida(sessao)) return;
   const area = ptAreaFicha();
   const gestao = ptGestao(b.ministerioId);
   const foto = b.foto ? el('div', { class: 'pt-foto-g' }) : null;
@@ -335,6 +337,7 @@ async function fichaPatrimonio(id) {
       && (e.itens || []).some((i) => i.bemId === b.id && !i.devolvidoEm)) : null;
   const acoes = el('div', { class: 'pt-acoes' });
   if (gestao && b.estado !== 'baixado') {
+    acoes.append(ptBotao('Solicitar manutenção', () => solicitarManutencaoCasaPatrimonio(b), 'pequeno'));
     if (emprestimo) acoes.append(
       ptBotao('Registrar devolução', () => devolverPatrimonio(emprestimo, [b.id]), 'pequeno'),
       ptBotao('Prorrogar', () => prorrogarPatrimonio(emprestimo)),
@@ -395,6 +398,9 @@ async function fichaPatrimonio(id) {
       if (ptSessaoValida(sessao)) await fichaPatrimonio(b.id);
     }));
   }
+  partes.push(el('h3', {}, 'Manutenções e tarefas da Gestão da Casa'),
+    el('p', { class: 'dica' }, 'Solicitar ou concluir uma tarefa não altera a situação nem a conservação do bem. A equipe atualiza esses dados no Patrimônio.'),
+    ...(tarefasCasa.length ? tarefasCasa.map(ptTarefaCasa) : [ptVazio('Nenhuma tarefa vinculada a este bem.')]));
   partes.push(el('h3', {}, 'Histórico'), el('ol', { class: 'pt-tempo' },
     ...(b.historico || []).slice().reverse().map((h) => el('li', {},
       el('b', {}, PT_ACOES[h.acao] || h.acao || 'Registro'),
@@ -404,6 +410,37 @@ async function fichaPatrimonio(id) {
 }
 
 // ---------- Formulários ----------
+
+function solicitarManutencaoCasaPatrimonio(b) {
+  ptFormulario(`Solicitar manutenção · ${b.codigo}`, [
+    ['O que precisa ser feito?', 'titulo', { obrigatorio: true, valor: `Manutenção: ${b.nome}`.slice(0, 160), maximo: 160, largo: true }],
+    ['Prazo desejado', 'prazo', { tipo: 'date', obrigatorio: true, valor: ptDiaIso() }],
+    ['Prioridade', 'prioridade', { opcoes: [['normal', 'Normal'], ['alta', 'Alta'], ['baixa', 'Baixa']] }],
+    ['Detalhes', 'detalhes', { tipo: 'textarea', largo: true, maximo: 2000,
+      ajuda: 'A equipe da Gestão da Casa definirá o responsável e registrará a execução.' }],
+  ], (v) => api('POST', `/api/patrimonio/bens/${encodeURIComponent(b.id)}/tarefas-casa`, v), 'Enviar solicitação');
+}
+
+function ptTarefaCasa(t) {
+  const estados = { aberta: 'A fazer', emAndamento: 'Em andamento', concluida: 'Concluída', cancelada: 'Cancelada' };
+  const reais = (v) => Number(v).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+  return el('div', { class: 'pt-cartao' }, el('strong', {}, t.titulo),
+    el('p', {}, `${estados[t.estado] || t.estado} · prazo ${ptData(t.prazo)}`),
+    el('p', { class: 'dica' }, `Responsável: ${t.responsavel || 'A definir'}`),
+    t.detalhes ? el('p', {}, t.detalhes) : null,
+    t.estado === 'concluida' ? el('p', {}, `Concluída em ${ptData(t.concluidaEm)} por ${t.executor || 'Não informado'}`) : null,
+    t.valor != null ? el('p', {}, `Valor gasto: ${reais(t.valor)}`) : null,
+    t.valorEstimado != null ? el('p', { class: 'dica' }, `Valor estimado: ${reais(t.valorEstimado)}`) : null,
+    t.observacao ? el('p', {}, t.observacao) : null,
+    pode('gestaoCasa') ? ptBotao('Abrir na Gestão da Casa', async () => {
+      const sessao = ptSessao;
+      const dados = await api('GET', '/api/casa');
+      if (!ptSessaoValida(sessao)) return;
+      const tarefa = dados.tarefas.find((x) => x.id === t.id);
+      if (!tarefa) throw new Error('Tarefa não encontrada.');
+      abrirTarefaCasa(tarefa);
+    }, 'secundario pequeno') : null);
+}
 
 function ptJanela(titulo) {
   const id = `pt-dialogo-${Date.now()}`;

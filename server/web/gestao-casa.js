@@ -2,6 +2,8 @@
 
 let dadosCasa = { tarefas: [], rotinas: [] };
 let responsaveisCasa = [];
+let casaSessao = 0;
+const casaSessaoValida = (sessao) => !!token && sessao === casaSessao;
 const nomesTipoCasa = { pendencia: 'Pendência', compra: 'Compra planejada', preventiva: 'Manutenção preventiva' };
 const nomesEstadoCasa = { aberta: 'A fazer', emAndamento: 'Em andamento', concluida: 'Concluída', cancelada: 'Cancelada' };
 const dataCasa = (valor) => valor ? new Date(`${valor}T12:00:00`).toLocaleDateString('pt-BR') : 'Sem data';
@@ -34,14 +36,17 @@ function atualizarResumoCasa(dados) {
 }
 
 async function carregarCasa() {
+  const sessao = casaSessao;
   try {
-    [dadosCasa, responsaveisCasa] = await Promise.all([
+    const [dados, responsaveis] = await Promise.all([
       api('GET', '/api/casa'), api('GET', '/api/casa/responsaveis'),
     ]);
+    if (!casaSessaoValida(sessao)) return;
+    dadosCasa = dados; responsaveisCasa = responsaveis;
     atualizarBadgeCasa(dadosCasa);
     if (abaAtual === 'gestaoCasa') atualizarResumoCasa(dadosCasa);
     renderCasa();
-  } catch (e) { mensagem($('casa-resultado'), e.message, false); }
+  } catch (e) { if (casaSessaoValida(sessao)) mensagem($('casa-resultado'), e.message, false); }
 }
 
 function renderCasa() {
@@ -60,14 +65,15 @@ function renderCasa() {
   const lista = dadosCasa.tarefas.filter((t) =>
     (!tipo || t.tipo === tipo) &&
     (!estado || (estado === 'abertas' ? !['concluida', 'cancelada'].includes(t.estado) : t.estado === estado)) &&
-    (!texto || [t.titulo, t.local, t.responsavel].some((v) => (v || '').toLocaleLowerCase('pt-BR').includes(texto))))
+    (!texto || [t.titulo, t.local, t.responsavel, t.bemCodigo, t.bemNome].some((v) => (v || '').toLocaleLowerCase('pt-BR').includes(texto))))
     .sort((a, b) => a.prazo.localeCompare(b.prazo) || a.titulo.localeCompare(b.titulo, 'pt-BR'));
   $('casa-lista').replaceChildren(...(lista.length ? lista.map((t) => {
     const vencida = !['concluida', 'cancelada'].includes(t.estado) && t.prazo < hoje;
     return el('div', { class: 'casa-linha' },
       el('span', { class: `casa-prazo ${vencida ? 'atrasado' : ''}` }, dataCasa(t.prazo)),
       el('div', {}, el('span', { class: 'casa-titulo' }, t.titulo),
-        el('small', {}, `${nomesTipoCasa[t.tipo]}${t.quantidade ? ` — ${t.quantidade}` : ''}`)),
+        el('small', {}, `${nomesTipoCasa[t.tipo]}${t.quantidade ? ` — ${t.quantidade}` : ''}`),
+        t.bemId ? el('small', {}, `${t.bemCodigo} · ${t.bemNome}`) : null),
       el('div', {}, t.local || 'Local não informado', el('small', {}, t.responsavel || 'Sem responsável definido')),
       el('span', {}, nomesEstadoCasa[t.estado]),
       el('div', { class: 'casa-acoes' },
@@ -87,7 +93,7 @@ $('casa-nova-tarefa').addEventListener('click', () => abrirFormularioCasa(null, 
 $('casa-nova-rotina').addEventListener('click', () => abrirFormularioCasa(null, true));
 
 function janelaCasa(titulo) {
-  const dlg = el('dialog', { class: 'dialogo-largo casa-dialogo' });
+  const dlg = el('dialog', { class: 'dialogo-largo casa-dialogo gestao-casa-dialogo' });
   const corpo = el('div', { class: 'dialogo-coluna' }, el('h2', {}, titulo));
   dlg.append(corpo); document.body.append(dlg);
   dlg.addEventListener('close', () => dlg.remove(), {once: true});
@@ -106,7 +112,12 @@ function campoCasa(rotulo, chave, valor = '', {tipo = 'text', opcoes, obrigatori
   return { label, input };
 }
 
-function abrirFormularioCasa(atual, rotina) {
+async function abrirFormularioCasa(atual, rotina) {
+  const sessao = casaSessao;
+  let bens;
+  try { bens = await api('GET', '/api/casa/bens'); }
+  catch (e) { if (casaSessaoValida(sessao)) mensagem($('casa-resultado'), e.message, false); return; }
+  if (!casaSessaoValida(sessao)) return;
   const { dlg, corpo } = janelaCasa(atual ? `Editar ${rotina ? 'rotina' : 'tarefa'}` : rotina ? 'Programar rotina' : 'Nova tarefa');
   const form = el('form', { class: 'casa-form' });
   const campos = {};
@@ -120,6 +131,16 @@ function abrirFormularioCasa(atual, rotina) {
   if (atual) campos.tipo.value = atual.tipo;
   adicionar('O que precisa ser feito?', 'titulo', {obrigatorio: true, largo: true});
   adicionar('Local', 'local');
+  const opcoesBens = [['', 'Sem vínculo com o Patrimônio'], ...bens.map((b) => [b.id, `${b.codigo} · ${b.nome}`])];
+  if (atual?.bemId && !bens.some((b) => b.id === atual.bemId)) {
+    opcoesBens.push([atual.bemId, `${atual.bemCodigo} · ${atual.bemNome} (vínculo atual)`]);
+  }
+  adicionar('Bem do Patrimônio (opcional)', 'bemId', {opcoes: opcoesBens, largo: true});
+  campos.bemId.addEventListener('change', () => {
+    const bem = bens.find((b) => b.id === campos.bemId.value);
+    if (bem && !campos.local.value.trim()) campos.local.value = (bem.localAtual || '').slice(0, 100);
+  });
+  form.append(el('p', { class: 'dica largo' }, 'A seleção mostra apenas bens das áreas que você pode consultar no Patrimônio.'));
   adicionar('Prazo', 'prazo', {tipo: 'date', obrigatorio: true});
   adicionar('Prioridade', 'prioridade', {opcoes: [['normal','Normal'],['alta','Alta'],['baixa','Baixa']]});
   if (atual) campos.prioridade.value = atual.prioridade;
@@ -147,10 +168,13 @@ function abrirFormularioCasa(atual, rotina) {
   }
   const erro = el('p', { class: 'largo', role: 'alert' }); form.append(erro);
   const acoes = el('div', { class: 'dialogo-acoes largo' });
-  acoes.append(botao('Cancelar', () => dlg.close(), 'secundario'), el('button', { class: 'botao', type: 'submit' }, 'Salvar'));
+  const salvar = el('button', { class: 'botao', type: 'submit' }, 'Salvar');
+  acoes.append(botao('Cancelar', () => dlg.close(), 'secundario'), salvar);
   form.append(acoes); corpo.append(form);
   form.addEventListener('submit', async (e) => {
     e.preventDefault();
+    if (!casaSessaoValida(sessao) || salvar.disabled) return;
+    salvar.disabled = true;
     const valores = Object.fromEntries(Object.entries(campos).map(([k, v]) => [k, v.value.trim()]));
     if (valores.valorEstimado) valores.valorEstimado = Number(valores.valorEstimado);
     else delete valores.valorEstimado;
@@ -161,6 +185,7 @@ function abrirFormularioCasa(atual, rotina) {
       await api(atual ? 'PUT' : 'POST', endereco, valores);
       dlg.close(); await carregarCasa();
     } catch (ex) { erro.textContent = ex.message; }
+    finally { salvar.disabled = false; }
   });
 }
 
@@ -198,6 +223,11 @@ function abrirTarefaCasa(tarefa) {
   const { dlg, corpo } = janelaCasa(tarefa.titulo);
   corpo.append(el('p', { class: 'dica' }, `${nomesTipoCasa[tarefa.tipo]} · ${nomesEstadoCasa[tarefa.estado]} · ${dataCasa(tarefa.prazo)}`));
   if (tarefa.local) corpo.append(el('p', {}, `Local: ${tarefa.local}`));
+  if (tarefa.bemId) {
+    corpo.append(el('p', {}, `Bem: ${tarefa.bemCodigo} · ${tarefa.bemNome}`));
+    if (pode('patrimonio')) corpo.append(el('a', { class: 'botao secundario pequeno',
+      href: `/painel?aba=patrimonio&bem=${encodeURIComponent(tarefa.bemId)}` }, 'Ver bem no Patrimônio'));
+  }
   if (tarefa.detalhes) corpo.append(el('p', {}, tarefa.detalhes));
   if (tarefa.estado === 'concluida') corpo.append(el('p', {},
     `Concluída em ${dataCasa(tarefa.concluidaEm)} por ${tarefa.executor}${tarefa.valor != null ? ` · R$ ${Number(tarefa.valor).toFixed(2)}` : ''}`),
@@ -237,3 +267,11 @@ function abrirTarefaCasa(tarefa) {
     tarefa.estado !== 'concluida' ? botao('Editar tarefa', () => { dlg.close(); abrirFormularioCasa(tarefa, false); }) : null,
     botao('Fechar', () => dlg.close(), 'secundario')));
 }
+
+document.addEventListener('sessao-encerrada', () => {
+  casaSessao++;
+  document.querySelectorAll('dialog.gestao-casa-dialogo').forEach((d) => d.close());
+  dadosCasa = { tarefas: [], rotinas: [] };
+  responsaveisCasa = [];
+  for (const id of ['casa-lista', 'casa-rotinas', 'casa-resumo', 'casa-resultado']) $(id)?.replaceChildren();
+});

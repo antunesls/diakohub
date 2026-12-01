@@ -115,6 +115,41 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('casa: identifica bem vinculado na lista e na ficha', (tester) async {
+    final servidor = await abrir(tester, const GestaoPage());
+    servidor.tarefasCasa.first.addAll({'bemId': 'ar', 'bemCodigo': 'PAT-0001', 'bemNome': 'Ar-condicionado'});
+    await tester.tap(find.text('Gestão da Casa'));
+    await tester.pumpAndSettle();
+    await esperar(tester);
+    expect(find.textContaining('PAT-0001'), findsOneWidget);
+    await tester.tap(find.text('Trocar lâmpada do salão'));
+    await tester.pumpAndSettle();
+    expect(find.text('Bem: PAT-0001 · Ar-condicionado'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('casa: nova pendência envia o bem escolhido no tablet', (tester) async {
+    final servidor = await abrir(tester, const GestaoPage());
+    await tester.tap(find.text('Gestão da Casa'));
+    await tester.pumpAndSettle();
+    await esperar(tester);
+    await tester.tap(find.text('Nova pendência'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.widgetWithText(TextField, 'O que precisa ser feito?'), 'Limpar filtro');
+    final seletor = find.byKey(const Key('casa-bem'));
+    expect(seletor, findsOneWidget);
+    await tester.tap(seletor);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('PAT-0001 · Ar-condicionado').last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Criar'));
+    await tester.pump();
+    await esperar(tester);
+    expect(servidor.corposGestao.last['bemId'], 'ar');
+    expect(servidor.corposGestao.last['local'], 'Salão');
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('atas: lê a ata e conclui encaminhamento pendente', (tester) async {
     final servidor = await abrir(tester, const GestaoPage());
     await tester.tap(find.text('Atas'));

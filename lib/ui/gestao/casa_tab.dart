@@ -3,7 +3,7 @@ import 'package:flutter/material.dart';
 import '../../app_scope.dart';
 import 'gestao_page.dart';
 
-typedef _Casa = ({List<Map<String, dynamic>> tarefas, List<String> responsaveis});
+typedef _Casa = ({List<Map<String, dynamic>> tarefas, List<String> responsaveis, List<Map<String, dynamic>> bens});
 
 const _tipos = {'pendencia': 'Pendência', 'compra': 'Compra planejada', 'preventiva': 'Manutenção preventiva'};
 const _estados = {'aberta': 'A fazer', 'emAndamento': 'Em andamento', 'concluida': 'Concluída', 'cancelada': 'Cancelada'};
@@ -20,10 +20,12 @@ class CasaTab extends StatelessWidget {
     final api = AppScope.of(context).api;
     return CarregarDoServidor<_Casa>(
       carregar: () async {
-        final r = await Future.wait([api.pedir('GET', '/api/casa'), api.pedir('GET', '/api/casa/responsaveis')]);
+        final r = await Future.wait([api.pedir('GET', '/api/casa'), api.pedir('GET', '/api/casa/responsaveis'),
+          api.pedir('GET', '/api/casa/bens')]);
         return (
           tarefas: [for (final t in ((r[0] as Map)['tarefas'] as List)) Map<String, dynamic>.from(t as Map)],
           responsaveis: [for (final n in r[1] as List) '$n'],
+          bens: [for (final b in r[2] as List) Map<String, dynamic>.from(b as Map)],
         );
       },
       construir: (context, casa, recarregar) => _CasaLista(casa: casa, recarregar: recarregar),
@@ -113,7 +115,8 @@ class _CasaListaState extends State<_CasaLista> {
                             _ativa(t)
                                 ? '${atrasada ? 'Atrasada' : 'Prazo'} ${dataBr(t['prazo'] as String?)}'
                                 : '${_estados[t['estado']]} ${dataBr(t['concluidaEm'] as String?)}',
-                            _tipos[t['tipo']] ?? '',
+                             _tipos[t['tipo']] ?? '',
+                             if (t['bemId'] != null) '${t['bemCodigo']} · ${t['bemNome']}',
                             if ((t['local'] as String? ?? '').isNotEmpty) t['local'],
                             (t['responsavel'] as String? ?? '').isEmpty ? 'sem responsável' : t['responsavel'],
                             if (t['prioridade'] == 'alta') 'prioridade alta',
@@ -149,7 +152,8 @@ class _CasaListaState extends State<_CasaLista> {
             width: 520,
             child: SingleChildScrollView(
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
-                Text('${_tipos[t['tipo']]} · ${_estados[t['estado']]} · prazo ${dataBr(t['prazo'] as String?)}'),
+                 Text('${_tipos[t['tipo']]} · ${_estados[t['estado']]} · prazo ${dataBr(t['prazo'] as String?)}'),
+                 if (t['bemId'] != null) Text('Bem: ${t['bemCodigo']} · ${t['bemNome']}'),
                 if ((t['quantidade'] as String? ?? '').isNotEmpty) Text('Quantidade: ${t['quantidade']}'),
                 if (t['valorEstimado'] != null) Text('Valor estimado: R\$ ${(t['valorEstimado'] as num).toStringAsFixed(2)}'),
                 if ((t['detalhes'] as String? ?? '').isNotEmpty) ...[const SizedBox(height: 8), Text(t['detalhes'] as String)],
@@ -246,6 +250,7 @@ class _CasaListaState extends State<_CasaLista> {
     final detalhes = TextEditingController();
     var prazo = DateTime.now().add(const Duration(days: 7));
     var prioridade = 'normal';
+    var bemId = '';
     final ok = await showDialog<bool>(
       context: context,
       builder: (ctx) => StatefulBuilder(
@@ -256,7 +261,27 @@ class _CasaListaState extends State<_CasaLista> {
             child: SingleChildScrollView(
               child: Column(mainAxisSize: MainAxisSize.min, children: [
                 TextField(controller: titulo, autofocus: true, decoration: const InputDecoration(labelText: 'O que precisa ser feito?')),
-                TextField(controller: local, decoration: const InputDecoration(labelText: 'Local')),
+                 TextField(controller: local, decoration: const InputDecoration(labelText: 'Local')),
+                 DropdownButtonFormField<String>(
+                   key: const Key('casa-bem'),
+                   initialValue: bemId,
+                   isExpanded: true,
+                   decoration: const InputDecoration(labelText: 'Bem do Patrimônio (opcional)'),
+                   items: [
+                     const DropdownMenuItem(value: '', child: Text('Sem vínculo')),
+                     for (final b in widget.casa.bens)
+                       DropdownMenuItem(value: b['id'] as String,
+                         child: Text('${b['codigo']} · ${b['nome']}', overflow: TextOverflow.ellipsis)),
+                   ],
+                   onChanged: (v) => set(() {
+                     bemId = v ?? '';
+                     final bem = widget.casa.bens.where((b) => b['id'] == bemId).firstOrNull;
+                     if (bem != null && local.text.trim().isEmpty) {
+                       final texto = bem['localAtual'] as String? ?? '';
+                       local.text = texto.length > 100 ? texto.substring(0, 100) : texto;
+                     }
+                   }),
+                 ),
                 ListTile(
                   contentPadding: EdgeInsets.zero,
                   title: const Text('Prazo'),
@@ -306,7 +331,8 @@ class _CasaListaState extends State<_CasaLista> {
       () => AppScope.of(context).api.pedir('POST', '/api/casa/tarefas', json: {
         'tipo': 'pendencia',
         'titulo': titulo.text.trim(),
-        'local': local.text.trim(),
+         'local': local.text.trim(),
+         'bemId': bemId,
         'prazo': hojeIso(prazo),
         'prioridade': prioridade,
         'responsavel': responsavel.text.trim(),

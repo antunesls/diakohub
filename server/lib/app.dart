@@ -40,6 +40,7 @@ import 'artes_qr.dart';
 import 'fundos_tv.dart';
 import 'galeria.dart';
 import 'gestao_casa.dart';
+import 'casa_patrimonio.dart';
 import 'imagens_certificado.dart';
 import 'lgpd.dart';
 import 'limpeza_escalas.dart';
@@ -153,8 +154,9 @@ class Servidor {
   late final Bazar bazar = Bazar(store, agora: _agora);
   late final Patrimonio patrimonio = Patrimonio(store, agora: _agora);
   late final Future<void> _patrimonioPronto = patrimonio.carregar();
+  late final CasaPatrimonio casaPatrimonio = CasaPatrimonio(casa: casa, patrimonio: patrimonio);
   late final PatrimonioApi _apiPatrimonio = PatrimonioApi(patrimonio: patrimonio, pronto: _patrimonioPronto,
-    store: store, auth: auth, urlBase: () => _urlBase, igreja: () => nomeIgreja);
+    store: store, auth: auth, urlBase: () => _urlBase, igreja: () => nomeIgreja, casa: casaPatrimonio);
   late final AnexosCasa fotosBazar = AnexosCasa.bazar(store.pasta);
   late final AnexosCasa anexosCasa = AnexosCasa(store.pasta);
   late final Atas atas = Atas(store, agora: _agora);
@@ -475,6 +477,8 @@ class Servidor {
       ..post('/api/membros/importar', _importarMembros)
       // Gestão da Casa (painel, sem rotas públicas ou integração com o tablet).
       ..get('/api/casa', (Request _) => _json(casa.listar()))
+      ..get('/api/casa/bens', (Request req) => _operacaoCasa(() async =>
+        casaPatrimonio.bens(Auth.contaDa(req)!)))
       ..get('/api/casa/responsaveis', (Request _) => _json([
         Conta.principal.nome,
         for (final u in auth.usuarios?.lista ?? const []) if (u.ativo && u.perfil.pode(Permissao.gestaoCasa)) u.nome,
@@ -1882,9 +1886,14 @@ class Servidor {
 
   String _autorCasa(Request req) => Auth.contaDa(req)?.nome ?? 'Equipe';
 
-  Future<Response> _operacaoCasa(Future<Map<String, dynamic>> Function() executar, {int status = 200}) async {
+  Future<Response> _operacaoCasa(Future<Object> Function() executar, {int status = 200}) async {
     try {
+      await _patrimonioPronto;
       return _json(await executar(), status: status);
+    } on AcessoPatrimonioNegado {
+      return _erro(403, 'Você não tem acesso a este bem.');
+    } on ArgumentError {
+      return _erro(410, 'Bem não encontrado.');
     } on FormatException catch (e) {
       return _erro(400, e.message);
     } on StateError catch (e) {
@@ -1893,19 +1902,22 @@ class Servidor {
   }
 
   Future<Response> _criarTarefaCasa(Request req) async =>
-      _operacaoCasa(() async => casa.criarTarefa(await _corpo(req), por: _autorCasa(req)), status: 201);
+      _operacaoCasa(() async => casaPatrimonio.criar(Auth.contaDa(req)!, await _corpo(req)), status: 201);
 
   Future<Response> _editarTarefaCasa(Request req, String id) async =>
-      _operacaoCasa(() async => casa.editarTarefa(id, await _corpo(req), por: _autorCasa(req)));
+      _operacaoCasa(() async => casaPatrimonio.editar(Auth.contaDa(req)!, id, await _corpo(req)));
 
   Future<Response> _concluirTarefaCasa(Request req, String id) async =>
-      _operacaoCasa(() async => casa.concluir(id, await _corpo(req), por: _autorCasa(req)));
+      _operacaoCasa(() async {
+        final corpo = await _corpo(req);
+        return store.serializarPatrimonio(() => casa.concluir(id, corpo, por: _autorCasa(req)));
+      });
 
   Future<Response> _criarRotinaCasa(Request req) async =>
-      _operacaoCasa(() async => casa.criarRotina(await _corpo(req), por: _autorCasa(req)), status: 201);
+      _operacaoCasa(() async => casaPatrimonio.criar(Auth.contaDa(req)!, await _corpo(req), rotina: true), status: 201);
 
   Future<Response> _editarRotinaCasa(Request req, String id) async =>
-      _operacaoCasa(() async => casa.editarRotina(id, await _corpo(req), por: _autorCasa(req)));
+      _operacaoCasa(() async => casaPatrimonio.editar(Auth.contaDa(req)!, id, await _corpo(req), rotina: true));
 
   Future<Response> _enviarAnexoCasa(Request req, String id) async {
     final tarefa = casa.tarefa(id);

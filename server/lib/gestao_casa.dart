@@ -39,7 +39,7 @@ class GestaoCasa {
 
   static String _iso(DateTime d) => '${d.year.toString().padLeft(4, '0')}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
 
-  static Map<String, dynamic> _campos(Map<String, dynamic> corpo, {String? tipoExistente}) {
+  Map<String, dynamic> _campos(Map<String, dynamic> corpo, {String? tipoExistente}) {
     final tipo = corpo['tipo'] ?? tipoExistente;
     if (!{'pendencia', 'compra', 'preventiva'}.contains(tipo)) throw const FormatException('Tipo inválido.');
     final prioridade = corpo['prioridade'] ?? 'normal';
@@ -49,6 +49,9 @@ class GestaoCasa {
     if (valor != null && (valor is! num || valor < 0 || valor > 100000000)) {
       throw const FormatException('Valor estimado inválido.');
     }
+    final bemId = _texto(corpo['bemId'], 'Bem', maximo: 120);
+    final bem = bemId.isEmpty ? null : store.buscar('patrimonioBens', bemId);
+    if (bemId.isNotEmpty && bem == null) throw const FormatException('Bem não encontrado.');
     return {
       'tipo': tipo, 'titulo': _texto(corpo['titulo'], 'Descrição', obrigatorio: true),
       'local': _texto(corpo['local'], 'Local', maximo: 100), 'prazo': _iso(prazo),
@@ -56,6 +59,7 @@ class GestaoCasa {
       'detalhes': _texto(corpo['detalhes'], 'Detalhes', maximo: 2000),
       'quantidade': tipo == 'compra' ? _texto(corpo['quantidade'], 'Quantidade', maximo: 100) : '',
       if (valor != null) 'valorEstimado': valor,
+      'bemId': bem?['id'], 'bemCodigo': bem?['codigo'], 'bemNome': bem?['nome'],
     };
   }
 
@@ -137,7 +141,9 @@ class GestaoCasa {
     final estado = corpo['estado'] ?? anterior['estado'];
     if (!{'aberta', 'emAndamento', 'cancelada'}.contains(estado)) throw const FormatException('Estado inválido.');
     final novo = {...anterior, ...campos, 'estado': estado, 'atualizadoEm': _agora().toIso8601String(),
-      'historico': [...(anterior['historico'] as List), {'acao': 'editada', 'em': _agora().toIso8601String(), 'por': por}]};
+      'historico': [...(anterior['historico'] as List), {'acao': 'editada', 'em': _agora().toIso8601String(), 'por': por,
+        if (anterior['bemId'] != campos['bemId']) 'bemAnteriorId': anterior['bemId'],
+        if (anterior['bemId'] != campos['bemId']) 'bemId': campos['bemId']}]};
     await store.salvar('gestaoCasa', novo);
     return novo;
   }
