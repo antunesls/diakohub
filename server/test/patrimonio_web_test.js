@@ -60,7 +60,8 @@ test('quantidade: planilha, formulário do painel e cadastro no celular', () => 
   assert.match(ler('patrimonio.js'), /'Quantidade', 'quantidade'/);
 
   const js = ler('patrimonio-celular.js');
-  const funcao = (nome) => js.slice(js.indexOf(`function ${nome}(`), js.indexOf('\n}\n', js.indexOf(`function ${nome}(`)) + 3);
+  // O pacote do deploy sai com CRLF: aceitar os dois finais de linha.
+  const funcao = (nome) => { const i = js.indexOf(`function ${nome}(`); const fim = /\r?\n\}\r?\n/.exec(js.slice(i)); return js.slice(i, i + fim.index + fim[0].length); };
   const ctx = vm.createContext({});
   vm.runInContext(funcao('pcQuantidade') + funcao('pcCentavos'), ctx);
   const q = (v) => vm.runInContext(`pcQuantidade(${JSON.stringify(v)})`, ctx);
