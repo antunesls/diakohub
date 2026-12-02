@@ -226,6 +226,8 @@ class Servidor {
   final Future<void> Function(ResumoCadastro resumo, String urlRevisar)? enviarAvisoCadastro;
   final Future<void> Function(Map<String, dynamic> resumo, List<String> destinatarios, String urlRevisar)? enviarAvisoSugestaoLouvor;
   final _limiteSugestoesLouvor = LimiteTaxa(maximo: 5, janela: const Duration(minutes: 10));
+  /// Consultas ao oEmbed disparam rede; limitadas por conta, separadas do envio.
+  final _limiteYoutubeSugestao = LimiteTaxa(maximo: 20, janela: const Duration(minutes: 10));
 
   /// Envia uma ata por e-mail (substituível nos testes; sem ele, usa o SMTP do /admin).
   final Future<void> Function(EmailAta email)? enviarAta;
@@ -713,6 +715,7 @@ class Servidor {
       ..get('/api/repertorio/artistas', _listarArtistasRepertorio)
       ..post('/api/repertorio/artistas', _criarArtistaRepertorio)
       ..put('/api/repertorio/artistas/<id>', _editarArtistaRepertorio)
+      ..delete('/api/repertorio/artistas/<id>', _excluirArtistaRepertorio)
       ..get('/api/repertorio/youtube', _infoYoutubeRepertorio)
       ..get('/api/repertorio/tons', _tonsDoMinistroRepertorio)
       ..get('/api/repertorio/<id>/historico', _historicoTonsRepertorio)
@@ -720,6 +723,7 @@ class Servidor {
       ..post('/api/repertorio/importar', _importarRepertorio)
       ..post('/api/repertorio', _criarMusicaRepertorio)
       ..put('/api/repertorio/<id>', _editarMusicaRepertorio)
+      ..delete('/api/repertorio/<id>', _excluirMusicaRepertorio)
       // Modelos de roteiro do Modo Culto
       ..get('/api/roteiros', _listarRoteiros)
       ..post('/api/roteiros', _criarRoteiro)
@@ -739,6 +743,7 @@ class Servidor {
       ..delete('/api/escalas/<id>', _excluirCulto)
       ..get('/api/minha-escala', _minhaEscala)
       ..get('/api/minha-escala/sugestoes', _minhasSugestoesLouvor)
+      ..get('/api/minha-escala/sugestoes/youtube', _infoYoutubeSugestao)
       ..post('/api/minha-escala/sugestoes', _sugerirLouvor)
       ..get('/api/minha-escala/repertorio/<id>/historico', _historicoTonsMinistro)
       ..post('/api/convidados', _criarConvidado)
@@ -4267,6 +4272,32 @@ class Servidor {
   Future<Response> _salvarArtistaRepertorio(Request req, String id, {required bool novo}) =>
       store.serializarRepertorio(() => _salvarArtistaRepertorioSerializado(req, id, novo: novo));
 
+  /// Exclusão administrativa: remove o perfil e desvincula das músicas, sem apagar o nome cantado.
+  Future<Response> _excluirArtistaRepertorio(Request req, String id) => store.serializarRepertorio(() async {
+    if (!(Auth.contaDa(req)?.pode(Permissao.admin) ?? false)) {
+      return _erro(403, 'Só a Administração exclui artistas do repertório.');
+    }
+    final atual = store.buscar('artistasRepertorio', id);
+    if (atual == null) return _erro(404, 'Artista não encontrado.');
+    final alteradas = <Map<String, dynamic>>[];
+    for (final m in store.listar('repertorio')) {
+      final cantores = (m['cantorIds'] as List? ?? const []).whereType<String>().toList();
+      final compositores = (m['compositorIds'] as List? ?? const []).whereType<String>().toList();
+      if (!cantores.contains(id) && !compositores.contains(id)) continue;
+      final nova = {...m,
+        'cantorIds': [for (final v in cantores) if (v != id) v],
+        'compositorIds': [for (final v in compositores) if (v != id) v]};
+      if ((nova['cantorIds'] as List).isEmpty) nova.remove('cantorIds');
+      if ((nova['compositorIds'] as List).isEmpty) nova.remove('compositorIds');
+      alteradas.add(nova);
+    }
+    if (alteradas.isNotEmpty) await store.salvarVarios('repertorio', alteradas);
+    await store.excluir('artistasRepertorio', id);
+    await _auditar(req, tipo: 'repertorio', acao: 'artista-excluido', alvo: atual['nome'] as String,
+        detalhe: 'Perfil excluído pela Administração; vínculo removido de ${alteradas.length} música(s)');
+    return _json({'ok': true, 'musicas': alteradas.length});
+  });
+
   Future<Response> _salvarArtistaRepertorioSerializado(Request req, String id, {required bool novo}) async {
     if (!_podeEditarRepertorio(req)) return _semPermissaoEscala(TipoEscala.louvor);
     final anterior = store.buscar('artistasRepertorio', id);
@@ -4399,7 +4430,21 @@ class Servidor {
   /// GET /api/repertorio/youtube?link=… — título e cantor sugeridos pelo vídeo, para a ficha da música.
   Future<Response> _infoYoutubeRepertorio(Request req) async {
     if (!_podeEditarRepertorio(req)) return _semPermissaoEscala(TipoEscala.louvor);
-    final id = idVideoYoutube(req.url.queryParameters['link'] ?? '');
+    return _buscarInfoYoutube(req.url.queryParameters['link'] ?? '');
+  }
+
+  /// GET /api/minha-escala/sugestoes/youtube?link=… — mesmo preenchimento para quem sugere,
+  /// sem exigir a permissão de editar o repertório.
+  Future<Response> _infoYoutubeSugestao(Request req) async {
+    if (!_podeSugerirLouvor(req)) return _erro(403, 'Somente integrantes ativos do louvor com conta vinculada podem sugerir.');
+    if (!_limiteYoutubeSugestao.permitir(Auth.contaDa(req)!.id)) {
+      return _erro(429, 'Aguarde alguns minutos antes de buscar outro vídeo.');
+    }
+    return _buscarInfoYoutube(req.url.queryParameters['link'] ?? '');
+  }
+
+  Future<Response> _buscarInfoYoutube(String link) async {
+    final id = idVideoYoutube(link);
     if (id == null) return _erro(400, 'Esse link não é de um vídeo do YouTube.');
     final info = await buscarInfoYoutube(id, cliente: clienteYoutube);
     if (info == null) return _erro(404, 'Não deu para ler os dados desse vídeo. Preencha o título e o cantor à mão.');
@@ -4497,6 +4542,26 @@ class Servidor {
       return _erro(400, e.message);
     }
   }
+
+  /// Exclusão administrativa de música ou sugestão; cultos que já usam a música preservam o histórico.
+  Future<Response> _excluirMusicaRepertorio(Request req, String id) => store.serializarRepertorio(() async {
+    if (!(Auth.contaDa(req)?.pode(Permissao.admin) ?? false)) {
+      return _erro(403, 'Só a Administração exclui músicas ou sugestões do repertório.');
+    }
+    final atual = store.buscar('repertorio', id);
+    if (atual == null) return _erro(404, 'Música não encontrada.');
+    final usos = store.listar('escalas').where((c) =>
+        (c['musicas'] as List? ?? const []).any((m) => m is Map && m['repertorioId'] == id)).length;
+    if (usos > 0) {
+      return _erro(409, 'Esta música está em $usos culto(s) da escala. Marque como Inativo em vez de excluir.');
+    }
+    final eraSugestao = atual['sugestao'] != null;
+    await store.excluir('repertorio', id);
+    await _auditar(req, tipo: 'repertorio', acao: eraSugestao ? 'sugestao-excluida' : 'musica-excluida',
+        alvo: _alvoMusica(atual['titulo'] as String, atual['cantor'] as String),
+        detalhe: eraSugestao ? 'Sugestão excluída pela Administração' : 'Música excluída pela Administração');
+    return _json({'ok': true, 'sugestao': eraSugestao});
+  });
 
   /// Prévia e importação usam a mesma identificação (título + cantor), sem sobrescrever registros existentes;
   /// a única exceção é preencher o link de uma música já cadastrada sem link (ou só com o título do vídeo,

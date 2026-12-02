@@ -283,8 +283,45 @@ void main() {
       expect((await chamar('POST', '/api/minha-escala/sugestoes', token: integrante, json: corpo)).$1, 400);
       expect((await chamar('POST', '/api/minha-escala/sugestoes', token: recepcao, json: corpo)).$1, 403);
       expect((await chamar('POST', '/api/minha-escala/sugestoes', json: corpo)).$1, 401);
+      final (yst, infoVideo) = await chamar('GET',
+          '/api/minha-escala/sugestoes/youtube?link=${Uri.encodeQueryComponent('https://youtu.be/AbCdEfGhIjK')}', token: integrante);
+      expect(yst, 200);
+      expect(infoVideo['titulo'], 'Bondade de Deus');
+      expect(infoVideo['cantor'], 'Isaias Saad');
+      expect((await chamar('GET', '/api/minha-escala/sugestoes/youtube?link=https://example.com/x', token: integrante)).$1, 400);
+      expect((await chamar('GET', '/api/minha-escala/sugestoes/youtube?link=https://youtu.be/PrivAdoXyz1', token: integrante)).$1, 404);
+      expect((await chamar('GET', '/api/minha-escala/sugestoes/youtube?link=https://youtu.be/AbCdEfGhIjK', token: recepcao)).$1, 403);
+      expect((await chamar('GET', '/api/minha-escala/sugestoes/youtube?link=https://youtu.be/AbCdEfGhIjK')).$1, 401);
       expect((await chamar('GET', '/api/minha-escala', token: recepcao)).$2['podeSugerirLouvor'], false);
       expect(store.listar('repertorio'), isEmpty);
+    });
+
+    test('só a Administração exclui música, sugestão e artista do repertório', () async {
+      final (_, artista) = await chamar('POST', '/api/repertorio/artistas', token: admin, json: {'nome': 'Perfil excluível'});
+      final musicaId = await musica('Música para excluir');
+      expect((await chamar('PUT', '/api/repertorio/$musicaId', token: admin,
+          json: {'cantorIds': [artista['id']]})).$1, 200);
+      final integrante = await contaLouvor('exclusao.sugere');
+      final (_, sugestao) = await chamar('POST', '/api/minha-escala/sugestoes', token: integrante,
+          json: {'titulo': 'Sugestão excluível', 'cantor': 'Cantor', 'referencia': 'https://youtu.be/AbCdEfGhIjK'});
+      final sugestaoId = sugestao['id'] as String;
+      expect((await chamar('DELETE', '/api/repertorio/$musicaId', token: integrante)).$1, 403);
+      expect((await chamar('DELETE', '/api/repertorio/artistas/${artista['id']}', token: integrante)).$1, 403);
+      expect((await chamar('DELETE', '/api/repertorio/$sugestaoId', token: integrante)).$1, 403);
+      await store.salvar('escalas', {'id': 'culto-exclusao', 'musicas': [{'repertorioId': musicaId, 'titulo': 'Música para excluir'}]});
+      final (emUso, aviso) = await chamar('DELETE', '/api/repertorio/$musicaId', token: admin);
+      expect(emUso, 409);
+      expect(jsonEncode(aviso), contains('Inativo'));
+      await store.excluir('escalas', 'culto-exclusao');
+      final (artistaOk, artistaAviso) = await chamar('DELETE', '/api/repertorio/artistas/${artista['id']}', token: admin);
+      expect(artistaOk, 200);
+      expect(artistaAviso['musicas'], 1);
+      expect(store.buscar('artistasRepertorio', artista['id'] as String), isNull);
+      expect(store.buscar('repertorio', musicaId)!.containsKey('cantorIds'), false);
+      expect((await chamar('DELETE', '/api/repertorio/$musicaId', token: admin)).$1, 200);
+      expect(store.buscar('repertorio', musicaId), isNull);
+      expect((await chamar('DELETE', '/api/repertorio/$sugestaoId', token: admin)).$1, 200);
+      expect(store.buscar('repertorio', sugestaoId), isNull);
     });
 
     test('destinatários de sugestões são configuráveis, validados e sem repetição', () async {

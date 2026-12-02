@@ -113,6 +113,7 @@ globalThis.SugestoesLouvor = (() => {
         return el('div', { className: 'campo' }, el('label', { htmlFor: input.id }, rotulo + (obrigatorio ? ' *' : ' (opcional)')), input);
       };
       const erro = el('p', { id: 'sug-louvor-erro', className: 'erro', role: 'alert' });
+      const avisoVideo = el('p', { className: 'dica', role: 'status' });
       const enviar = el('button', { type: 'submit', className: 'botao' }, etapa === 2 ? 'Enviar sugestão' : 'Continuar');
       const etapas = ['A música', 'Seu contexto', 'Conferir e enviar'];
       const passos = el('ol');
@@ -125,8 +126,34 @@ globalThis.SugestoesLouvor = (() => {
       form.append(el('div', { className: 'sug-wizard-topo' }, el('span', { className: 'sug-etapa' }, `ETAPA ${etapa + 1} DE 3`), historicoBotao), heading,
         el('p', { className: 'dica' }, ['Comece pelo nome, intérprete e vídeo da versão. Campos com * são obrigatórios.', 'Estas informações são opcionais. Pode continuar sem preencher, se preferir.', 'Confira os dados antes de enviar para análise.'][etapa]));
       if (etapa === 0) {
-        form.append(campo('titulo', 'Nome da música', 120, true), campo('cantor', 'Cantor / intérprete', 120, true), campo('referencia', 'Link do vídeo no YouTube', 500, true));
+        form.append(campo('referencia', 'Link do vídeo no YouTube', 500, true), campo('titulo', 'Nome da música', 120, true), campo('cantor', 'Cantor / intérprete', 120, true), avisoVideo);
         campos.referencia.inputMode = 'url'; campos.referencia.placeholder = 'https://youtu.be/…';
+        // Mesmo comportamento da ficha do repertório: o link preenche o que ainda está vazio.
+        let videoLido = videoYoutube(/^https:\/\//i.test(rascunho.referencia || '') ? rascunho.referencia : 'https://' + (rascunho.referencia || ''));
+        async function buscarVideo() {
+          if (enviando || !valido()) return;
+          const link = campos.referencia.value.trim();
+          const id = videoYoutube(/^https:\/\//i.test(link) ? link : 'https://' + link);
+          if (!id || id === videoLido) return;
+          videoLido = id;
+          if (campos.titulo.value.trim() && campos.cantor.value.trim()) return;
+          avisoVideo.textContent = 'Buscando dados do vídeo…';
+          try {
+            const info = await chamar('/api/minha-escala/sugestoes/youtube?link=' + encodeURIComponent(link));
+            if (!valido() || etapa !== 0 || campos.referencia.value.trim() !== link) return;
+            let preencheu = false;
+            for (const chave of ['titulo', 'cantor']) {
+              if (info?.[chave] && !campos[chave].value.trim()) { campos[chave].value = info[chave]; preencheu = true; }
+            }
+            avisoVideo.textContent = preencheu
+              ? `Preenchido pelo vídeo “${info.tituloVideo}”${info.canal ? ` (canal ${info.canal})` : ''}. Confira antes de enviar.`
+              : '';
+          } catch (_) {
+            if (valido() && etapa === 0) avisoVideo.textContent = 'Não deu para ler o vídeo. Preencha o nome e o intérprete à mão.';
+          }
+        }
+        campos.referencia.addEventListener('input', buscarVideo);
+        campos.referencia.addEventListener('change', buscarVideo);
       } else if (etapa === 1) {
         form.append(campo('compositor', 'Compositor(es)', 400), campo('tomOriginal', 'Tom original', 120), campo('observacoes', 'Observações / motivo da sugestão', 4000, false, 3));
       } else {
@@ -139,13 +166,16 @@ globalThis.SugestoesLouvor = (() => {
       const voltar = etapa ? botao('Voltar', () => { if (!enviando) { capturar(); etapa--; formulario(); } }) : null;
       form.append(erro, el('div', { className: 'sug-wizard-acoes' }, voltar, enviar));
       function validar(dados) {
-        let chave = !dados.titulo ? 'titulo' : !dados.cantor ? 'cantor' : '';
-        if (chave) erro.textContent = 'Informe o nome da música e o intérprete.';
+        let chave = '';
+        const link = /^https:\/\//i.test(dados.referencia) ? dados.referencia : 'https://' + dados.referencia;
+        const video = videoYoutube(link);
+        if (!video) { chave = 'referencia'; erro.textContent = 'Informe um link válido de vídeo do YouTube.'; }
         else {
-          const link = /^https:\/\//i.test(dados.referencia) ? dados.referencia : 'https://' + dados.referencia;
-          const video = videoYoutube(link);
-          if (!video) { chave = 'referencia'; erro.textContent = 'Informe um link válido de vídeo do YouTube.'; }
-          else dados.referencia = 'https://www.youtube.com/watch?v=' + encodeURIComponent(video);
+          dados.referencia = 'https://www.youtube.com/watch?v=' + encodeURIComponent(video);
+          if (!dados.titulo || !dados.cantor) {
+            chave = !dados.titulo ? 'titulo' : 'cantor';
+            erro.textContent = 'Informe o nome da música e o intérprete.';
+          }
         }
         if (!chave) return true;
         campos[chave]?.setAttribute('aria-invalid', 'true'); campos[chave]?.setAttribute('aria-describedby', erro.id); campos[chave]?.focus();

@@ -386,6 +386,18 @@ function artistasDaMusica(d, { cadastro = false } = {}) {
     controles.nome.focus();
   }
 
+  async function excluirArtista(artista) {
+    if (!confirm(`Excluir o perfil de ${artista.nome}? A biografia e os vínculos saem das músicas; o nome cantado continua na escala.`)) return;
+    try {
+      await api('DELETE', '/api/repertorio/artistas/' + encodeURIComponent(artista.id));
+      artistas = artistas.filter((a) => a.id !== artista.id);
+      for (const chave of ['cantorIds', 'compositorIds']) {
+        if (Array.isArray(d[chave])) d[chave] = d[chave].filter((v) => v !== artista.id);
+      }
+      editor.replaceChildren(); desenhar();
+    } catch (err) { mensagem(erro, err.message, false); }
+  }
+
   function cartaoArtista(artista) {
     return el('article', { class: 'rep-artista' },
       artista?.foto && urlSegura(artista.foto) ? el('img', { src: urlSegura(artista.foto), alt: 'Foto de ' + artista.nome, loading: 'lazy', referrerpolicy: 'no-referrer' }) : null,
@@ -394,13 +406,14 @@ function artistasDaMusica(d, { cadastro = false } = {}) {
         artista?.origem ? el('p', { class: 'dica' }, artista.origem) : null,
         artista?.biografia ? el('p', { class: 'rep-artista-bio' }, artista.biografia) : null,
         ...(artista?.links || []).filter(urlSegura).map((url) => el('a', { href: urlSegura(url), target: '_blank', rel: 'noopener noreferrer', class: 'rep-artista-link' }, url)),
-        el('div', { class: 'barra' }, artista ? botao('Editar perfil', () => editar(artista, null)) : null)));
+        el('div', { class: 'barra' }, artista ? botao('Editar perfil', () => editar(artista, null)) : null,
+          artista && cadastro && pode('admin') ? botao('Excluir perfil', () => excluirArtista(artista), 'perigo') : null)));
   }
 
   function desenhar() {
     const filtro = normalizarBusca(busca.value || '');
     if (cadastro) {
-      const encontrados = artistas.filter((a) => normalizarBusca(a.nome + ' ' + (a.nomeCompleto || '')).includes(filtro))
+      const encontrados = artistas.filter((a) => normalizarBusca(a.nome + ' ' + (a.nomeCompleto || '') + ' ' + (a.origem || '')).includes(filtro))
         .sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR'));
       lista.replaceChildren(el('div', { class: 'barra' }, el('p', { class: 'dica', role: 'status' }, `${encontrados.length} artistas encontrados.`),
         botao('Novo artista', () => editar(null, null))),
@@ -571,6 +584,17 @@ function fichaRepertorio() {
     } catch (err) { mensagem(erro, err.message, false); salvar.disabled = false; }
   });
   const uso = m && usoRep(m);
+  async function excluirMusica() {
+    if (!m) return;
+    const rotulo = m.sugestao ? 'sugestão' : 'música';
+    if (!confirm(`Excluir a ${rotulo} “${m.titulo}”? Não dá para desfazer.`)) return;
+    try {
+      await api('DELETE', '/api/repertorio/' + encodeURIComponent(m.id));
+      rep.tela = 'lista';
+      await carregarRepertorio();
+      mensagem($('repertorio-resultado'), `${rotulo === 'sugestão' ? 'Sugestão excluída' : 'Música excluída'}.`);
+    } catch (err) { mensagem(erro, err.message, false); }
+  }
   $('repertorio-tela').replaceChildren(
     el('div', { class: 'barra' }, el('button', { type: 'button', class: 'rep-voltar', onclick: voltar }, '‹ Repertório'),
       el('h1', {}, m ? m.titulo : 'Nova música'), el('span', { class: 'espaco' }), botao('Cancelar', voltar), salvar),
@@ -619,7 +643,12 @@ function fichaRepertorio() {
         previa,
         m ? el('section', { class: 'rep-bloco' }, el('h2', {}, 'Na escala'), el('div', { class: 'rep-uso' },
           el('div', {}, el('b', {}, uso?.ultima ? dataUsoRep(uso.ultima) : 'Nunca'), el('span', {}, 'última vez')),
-          el('div', {}, el('b', {}, String(uso?.vezes || 0)), el('span', {}, 'vezes em 12 meses')))) : null)));
+          el('div', {}, el('b', {}, String(uso?.vezes || 0)), el('span', {}, 'vezes em 12 meses')))) : null,
+        m && pode('admin') ? el('section', { class: 'rep-bloco rep-perigo' }, el('h2', {}, 'Administração'),
+          el('p', { class: 'dica' }, m.sugestao
+            ? 'Excluir remove a sugestão e o registro da música. O integrante deixa de vê-la; não dá para desfazer.'
+            : 'Excluir remove a música do repertório. Se ela já estiver em um culto, marque como Inativo em vez de excluir.'),
+          botao(m.sugestao ? 'Excluir sugestão' : 'Excluir música', excluirMusica, 'perigo')) : null)));
   atualizarPrevia(); verificarDuplicada();
   globalThis.scrollTo?.(0, 0);
 }

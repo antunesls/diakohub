@@ -7,7 +7,7 @@ const vm = require('node:vm');
 const web = (nome) => fs.readFileSync(path.join(__dirname, '../web', nome), 'utf8');
 
 /** DOM mínimo: o bastante para montar a tela e clicar, sem navegador. */
-function ambiente({ gestao = true, musicas = [], uso = {}, responder } = {}) {
+function ambiente({ gestao = true, admin = false, confirmar = true, musicas = [], uso = {}, responder } = {}) {
   class No {
     constructor(tag, props = {}, filhos = []) {
       this.tag = tag; this.props = { ...props }; this.children = []; this.events = {}; this.value = ''; this.checked = false;
@@ -45,11 +45,11 @@ function ambiente({ gestao = true, musicas = [], uso = {}, responder } = {}) {
   };
   class Option extends No { constructor(texto, valor) { super('option', { value: valor }, [texto]); this.value = valor; } }
   const contexto = vm.createContext({
-    console, URL, URLSearchParams, setTimeout: () => 0, CSS: { escape: (s) => s }, Option,
+    console, URL, URLSearchParams, setTimeout: () => 0, CSS: { escape: (s) => s }, Option, confirm: () => confirmar,
     document: { activeElement: null, querySelectorAll: () => [] },
     $, el, botao: (texto, fn, classe) => el('button', { class: 'botao ' + (classe || 'secundario pequeno'), onclick: fn }, texto),
     mensagem: (alvo, texto, ok = true) => { alvo.textContent = texto; alvo.ok = ok; },
-    pode: (p) => gestao && p === 'escalaLouvor', carregar: {}, lerArquivoCsv: async () => '',
+    pode: (p) => (gestao && p === 'escalaLouvor') || (admin && p === 'admin'), carregar: {}, lerArquivoCsv: async () => '',
     api: async (metodo, url, corpo) => {
       chamadas.push({ metodo, url, corpo: corpo && JSON.parse(JSON.stringify(corpo)) });
       if (responder) { const r = await responder(metodo, url, corpo); if (r !== undefined) return r; }
@@ -173,6 +173,53 @@ test('desvincular não altera o registro aberto antes de salvar nem apaga o perf
   assert.deepEqual(corpo.cantorIds, []);
   assert.deepEqual(corpo.compositorIds, ['ana']);
   assert.ok(!a.chamadas.some((c) => c.metodo === 'DELETE'));
+});
+
+test('excluir música ou sugestão aparece só para a Administração e pede confirmação', async () => {
+  const semAdmin = ambiente({ musicas: MUSICAS });
+  await semAdmin.run('carregarRepertorio()'); semAdmin.botaoCom('Editar').props.onclick();
+  assert.equal(semAdmin.botaoCom('Excluir música'), undefined);
+
+  const a = ambiente({ musicas: MUSICAS, admin: true });
+  await a.run('carregarRepertorio()'); a.botaoCom('Editar').props.onclick();
+  assert.ok(a.botaoCom('Excluir música'));
+  await a.botaoCom('Excluir música').events.click();
+  assert.ok(a.chamadas.some((c) => c.metodo === 'DELETE' && c.url === '/api/repertorio/a'));
+
+  const cancelar = ambiente({ musicas: MUSICAS, admin: true, confirmar: false });
+  await cancelar.run('carregarRepertorio()'); cancelar.botaoCom('Editar').props.onclick();
+  await cancelar.botaoCom('Excluir música').events.click();
+  assert.equal(cancelar.chamadas.filter((c) => c.metodo === 'DELETE').length, 0);
+
+  const sugestao = ambiente({ admin: true, musicas: [{ ...MUSICAS[2], sugestao: {
+    nome: 'Ana', enviadaEm: '2026-12-02T10:00:00', situacao: 'Em análise', notificacao: 'pendente' } }] });
+  await sugestao.run('carregarRepertorio()');
+  sugestao.botaoCom('Em análise').props.onclick();
+  sugestao.botaoCom('Editar').props.onclick();
+  assert.ok(sugestao.botaoCom('Excluir sugestão'));
+  await sugestao.botaoCom('Excluir sugestão').events.click();
+  assert.ok(sugestao.chamadas.some((c) => c.metodo === 'DELETE' && c.url === '/api/repertorio/c'));
+});
+
+test('excluir perfil de artista existe só para a Administração e atualiza a lista', async () => {
+  let artistas = [{ id: 'ana', nome: 'Ana', biografia: 'Biografia de Ana' }];
+  const responder = async (metodo, url) => {
+    if (url === '/api/repertorio/artistas' && metodo === 'GET') return artistas;
+    if (metodo === 'DELETE' && url.startsWith('/api/repertorio/artistas/')) { artistas = []; return { ok: true, musicas: 1 }; }
+  };
+  const semAdmin = ambiente({ musicas: MUSICAS, responder });
+  await semAdmin.run('carregarRepertorio()'); semAdmin.botaoCom('Cantores e compositores').props.onclick();
+  await new Promise(setImmediate);
+  assert.equal(semAdmin.botaoCom('Excluir perfil'), undefined);
+
+  artistas = [{ id: 'ana', nome: 'Ana', biografia: 'Biografia de Ana' }];
+  const a = ambiente({ musicas: [{ ...MUSICAS[0], cantorIds: ['ana'] }], admin: true, responder });
+  await a.run('carregarRepertorio()'); a.botaoCom('Cantores e compositores').props.onclick();
+  await new Promise(setImmediate);
+  assert.ok(a.botaoCom('Excluir perfil'));
+  await a.botaoCom('Excluir perfil').events.click();
+  assert.equal(a.chamadas.find((c) => c.metodo === 'DELETE').url, '/api/repertorio/artistas/ana');
+  assert.doesNotMatch(a.tela().textContent, /Biografia de Ana/);
 });
 
 test('falha ao carregar artistas permite tentar novamente sem perder a ficha', async () => {

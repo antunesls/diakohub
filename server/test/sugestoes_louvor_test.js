@@ -37,6 +37,8 @@ test('formulário valida obrigatórios e vídeo, envia somente os campos da mús
   a.abrir({ modo: 'nova', podeSugerir: true });
   const enviar = () => a.achar((n) => n.tag === 'form').events.submit({ preventDefault() {} });
   await enviar(); assert.equal(a.chamadas.length, 0);
+  assert.match(a.documento.body.textContent, /Informe um link válido/);
+  assert.ok(a.documento.body.textContent.indexOf('Link do vídeo no YouTube') < a.documento.body.textContent.indexOf('Nome da música'));
   a.campo('titulo').value = 'Canção'; a.campo('cantor').value = 'Cantor';
   a.campo('referencia').value = 'https://example.com';
   await enviar(); assert.equal(a.chamadas.length, 0);
@@ -147,6 +149,51 @@ test('resultado de envio de uma janela fechada não altera uma nova janela', asy
   assert.equal(a.campo('titulo').value, 'Novo rascunho');
   assert.equal(a.chamadas.length, 1);
   assert.doesNotMatch(a.documento.body.textContent, /Sugestão recebida/);
+});
+
+test('link do YouTube preenche título e intérprete vazios, como no repertório', async () => {
+  const a = ambiente(async (url) => url.startsWith('/api/minha-escala/sugestoes/youtube')
+    ? { titulo: 'Bondade de Deus', cantor: 'Isaias Saad', tituloVideo: 'Isaias Saad - Bondade de Deus', canal: 'Isaias Saad' }
+    : []);
+  a.abrir({ modo: 'nova', podeSugerir: true });
+  a.campo('titulo').value = 'Minha versão';
+  a.campo('referencia').value = 'https://youtu.be/AbCdEfGhIjK';
+  await a.campo('referencia').events.change();
+  await tick();
+  assert.equal(a.campo('titulo').value, 'Minha versão');
+  assert.equal(a.campo('cantor').value, 'Isaias Saad');
+  assert.match(a.documento.body.textContent, /Preenchido pelo vídeo/);
+  assert.equal(a.chamadas[0].url, '/api/minha-escala/sugestoes/youtube?link=' + encodeURIComponent('https://youtu.be/AbCdEfGhIjK'));
+});
+
+test('busca do vídeo não bloqueia o envio quando falha e ignora link fora do YouTube', async () => {
+  const a = ambiente(async (url) => {
+    if (url.startsWith('/api/minha-escala/sugestoes/youtube')) throw new Error('YouTube fora do ar');
+    return [];
+  });
+  a.abrir({ modo: 'nova', podeSugerir: true });
+  a.campo('referencia').value = 'https://example.com/video';
+  await a.campo('referencia').events.change();
+  await tick();
+  assert.equal(a.chamadas.length, 0);
+  a.campo('referencia').value = 'https://youtu.be/AbCdEfGhIjK';
+  await a.campo('referencia').events.change();
+  await tick();
+  assert.equal(a.chamadas.length, 1);
+  assert.equal(a.campo('titulo').value, '');
+  assert.match(a.documento.body.textContent, /Preencha o nome e o intérprete à mão/);
+});
+
+test('link não sobrescreve nome e intérprete já digitados', async () => {
+  const a = ambiente(async () => ({ titulo: 'Do vídeo', cantor: 'Do canal' }));
+  a.abrir({ modo: 'nova', podeSugerir: true });
+  a.campo('titulo').value = 'Nome digitado'; a.campo('cantor').value = 'Cantor digitado';
+  a.campo('referencia').value = 'youtu.be/AbCdEfGhIjK';
+  await a.campo('referencia').events.change();
+  await tick();
+  assert.equal(a.chamadas.length, 0);
+  assert.equal(a.campo('titulo').value, 'Nome digitado');
+  assert.equal(a.campo('cantor').value, 'Cantor digitado');
 });
 
 test('sessão inativa impede abertura e ignora retorno do acompanhamento', async () => {
