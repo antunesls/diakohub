@@ -1,6 +1,7 @@
 // Repertório do louvor: planilha enxuta (tom, 1ª nota e BPM editáveis na linha, botões à vista), ficha em
 // página para cadastrar e editar o resto, e "Completar cadastro" (uma música por vez).
 let repertorioMusicas = [];
+let linkMusicaRepLido = false;
 const rep = { tela: 'lista', aberta: null, busca: '', status: 'OK', falta: '', ordem: null, fila: [], pos: 0, tocando: null };
 
 // videoYoutube vem de musica-youtube.js (carregado antes no painel): id do vídeo ou null.
@@ -35,6 +36,13 @@ async function carregarRepertorio() {
     const [musicas, uso] = await Promise.all([api('GET', '/api/repertorio'), api('GET', '/api/repertorio/uso').catch(() => ({}))]);
     repertorioMusicas = musicas;
     if (typeof usoRepertorio === 'object') usoRepertorio = uso;
+    if (!linkMusicaRepLido && globalThis.location?.search) {
+      linkMusicaRepLido = true;
+      const id = new URLSearchParams(location.search).get('musica');
+      if (pode('escalaLouvor') && musicas.some((m) => m.id === id)) {
+        rep.aberta = id; rep.tela = 'ficha'; desenharRepertorio(); return;
+      }
+    }
     // Atualização vinda de fora não descarta uma ficha aberta nem um campo em edição na planilha.
     if (rep.tela !== 'lista' || document.activeElement?.closest?.('#repertorio-tabela')) return;
     desenharRepertorio();
@@ -330,10 +338,99 @@ function cartaoVideoRepertorio(d, aoMudar, { compacto = false } = {}) {
 const camposRepertorio = ['titulo', 'cantor', 'compositor', 'ano', 'bpm', 'tomOriginal', 'tomDiakonia',
   'referencia', 'solicitadoPor', 'observacoes', 'observacoesInternas', 'biografiaCantor', 'biografiaCompositor'];
 
+/** Perfis compartilhados; os vínculos só são gravados quando a música é salva. */
+function artistasDaMusica(d) {
+  const caixa = el('section', { class: 'rep-bloco rep-interna' });
+  const lista = el('div'), editor = el('div'), erro = el('p', { class: 'erro', role: 'alert' });
+  const busca = el('input', { id: 'rep-artistas-busca', type: 'search', placeholder: 'Buscar artista pelo nome' });
+  let artistas = [], carregando = true;
+  const funcoes = [['cantorIds', 'Intérpretes', 'Cadastrar intérprete'], ['compositorIds', 'Compositores', 'Cadastrar compositor']];
+  const urlSegura = (url) => { try { const u = new URL(url); return u.protocol === 'https:' && !u.username && !u.password ? u.href : ''; } catch (_) { return ''; } };
+
+  function editar(artista, funcao) {
+    const controles = {};
+    const campo = (chave, rotulo, maximo, linhas = 0) => {
+      const input = el(linhas ? 'textarea' : 'input', { id: 'rep-artista-' + chave, maxlength: maximo, rows: linhas || null });
+      input.value = chave === 'links' ? (artista?.links || []).join('\n') : artista?.[chave] || '';
+      controles[chave] = input;
+      return el('div', { class: 'campo' + (linhas ? ' rep-largo' : '') }, el('label', { for: 'rep-artista-' + chave }, rotulo), input);
+    };
+    const aviso = el('p', { class: 'erro', role: 'alert' });
+    const salvar = el('button', { type: 'button', class: 'botao pequeno' }, 'Salvar artista');
+    salvar.addEventListener('click', async () => {
+      const corpo = Object.fromEntries(Object.entries(controles).map(([chave, input]) => [chave, input.value.trim()]));
+      corpo.links = corpo.links.split('\n').map((v) => v.trim()).filter(Boolean);
+      if (!corpo.nome) { mensagem(aviso, 'Informe o nome do artista.', false); return; }
+      salvar.disabled = true;
+      try {
+        const salvo = await api(artista ? 'PUT' : 'POST', '/api/repertorio/artistas' + (artista ? '/' + encodeURIComponent(artista.id) : ''), corpo);
+        artistas = [...artistas.filter((a) => a.id !== salvo.id), salvo];
+        if (!artista && !d[funcao].includes(salvo.id)) d[funcao].push(salvo.id);
+        editor.replaceChildren(); desenhar();
+      } catch (err) { mensagem(aviso, err.message, false); salvar.disabled = false; }
+    });
+    editor.replaceChildren(el('h3', {}, artista ? 'Editar perfil de ' + artista.nome : 'Novo artista'),
+      el('p', { class: 'dica' }, 'Salvar artista atualiza o cadastro compartilhado imediatamente, mesmo se cancelar a música. Os vínculos dependem de Salvar a música.'),
+      el('div', { class: 'rep-grade' }, campo('nome', 'Nome artístico / nome do grupo', 120), campo('nomeCompleto', 'Nome completo', 200),
+        campo('origem', 'Origem (cidade / país)', 200), campo('foto', 'Foto (link HTTPS)', 500),
+        campo('biografia', 'Biografia', 10000, 5), campo('links', 'Links oficiais (um HTTPS por linha, até 10)', 5010, 3)),
+      aviso, el('div', { class: 'barra' }, salvar, botao('Cancelar edição do artista', () => editor.replaceChildren())));
+    controles.nome.focus();
+  }
+
+  function desenhar() {
+    const filtro = normalizarBusca(busca.value || '');
+    lista.replaceChildren(...funcoes.map(([chave, titulo, cadastrar]) => {
+      const seletor = el('select', { id: 'rep-artistas-' + chave, 'aria-label': 'Adicionar em ' + titulo },
+        new Option('Selecione um artista…', ''), ...artistas.filter((a) => !d[chave].includes(a.id) && normalizarBusca(a.nome).includes(filtro))
+          .sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR')).map((a) => new Option(a.nome, a.id)));
+      seletor.addEventListener('change', () => {
+        if (seletor.value && !d[chave].includes(seletor.value)) d[chave].push(seletor.value);
+        desenhar();
+      });
+      return el('div', { class: 'rep-artistas-grupo' }, el('h3', {}, titulo),
+        ...d[chave].map((id) => {
+          const artista = artistas.find((a) => a.id === id);
+          return el('article', { class: 'rep-artista' },
+            artista?.foto && urlSegura(artista.foto) ? el('img', { src: urlSegura(artista.foto), alt: 'Foto de ' + artista.nome, loading: 'lazy', referrerpolicy: 'no-referrer' }) : null,
+            el('div', {}, el('strong', {}, artista?.nome || 'Artista não encontrado'),
+              artista?.nomeCompleto ? el('p', { class: 'dica' }, artista.nomeCompleto) : null,
+              artista?.origem ? el('p', { class: 'dica' }, artista.origem) : null,
+              artista?.biografia ? el('p', { class: 'rep-artista-bio' }, artista.biografia) : null,
+              ...(artista?.links || []).filter(urlSegura).map((url) => el('a', { href: urlSegura(url), target: '_blank', rel: 'noopener noreferrer', class: 'rep-artista-link' }, url)),
+              el('div', { class: 'barra' }, artista ? botao('Editar perfil', () => editar(artista, chave)) : null,
+                botao('Desvincular', () => { d[chave] = d[chave].filter((v) => v !== id); desenhar(); }))));
+        }),
+        !d[chave].length ? el('p', { class: 'dica' }, 'Nenhum artista vinculado nesta função.') : null,
+        el('div', { class: 'barra' }, seletor, botao(cadastrar, () => editar(null, chave))));
+    }));
+  }
+  async function carregar() {
+    carregando = true;
+    try {
+      artistas = await api('GET', '/api/repertorio/artistas');
+      erro.textContent = ''; carregando = false; desenhar();
+    } catch (err) {
+      mensagem(erro, err.message, false);
+      lista.replaceChildren(botao('Tentar carregar artistas novamente', carregar));
+    }
+  }
+  busca.addEventListener('input', () => { if (!carregando) desenhar(); });
+  caixa.append(el('h2', {}, 'Artistas e biografias · interno'),
+    el('p', { class: 'dica' }, 'Vincule vários intérpretes e compositores. A mesma pessoa pode ter as duas funções. Perfis e biografias não aparecem na Minha escala.'),
+    el('label', { for: 'rep-artistas-busca' }, 'Buscar artista'), busca, erro, lista, editor);
+  lista.append(el('p', { role: 'status', class: 'dica' }, 'Carregando artistas…'));
+  carregar();
+  return caixa;
+}
+
 function fichaRepertorio() {
   const m = rep.aberta ? repertorioMusicas.find((x) => x.id === rep.aberta) : null;
   if (rep.aberta && !m) { rep.tela = 'lista'; return desenharRepertorio(); }
   const d = Object.fromEntries(camposRepertorio.map((c) => [c, m?.[c] || '']));
+  d.cantorIds = [...(m?.cantorIds || [])];
+  d.compositorIds = [...(m?.compositorIds || [])];
+  d.justificativaSugestao = m?.sugestao?.justificativa || '';
   d.tomSelecionado = m ? tomDaMusica(m) : '';
   d.primeiraNota = m?.primeiraNota || '';
   d.status = m ? statusParaFiltro(m) : 'OK';
@@ -395,6 +492,9 @@ function fichaRepertorio() {
     corpo.tomSelecionado = d.tomSelecionado;
     corpo.primeiraNota = d.primeiraNota;
     corpo.status = d.status;
+    corpo.cantorIds = [...d.cantorIds];
+    corpo.compositorIds = [...d.compositorIds];
+    if (m?.sugestao) corpo.justificativaSugestao = d.justificativaSugestao.trim();
     if (!corpo.titulo || !corpo.cantor) { mensagem(erro, 'Informe o título e o cantor.', false); return; }
     salvar.disabled = true;
     try {
@@ -411,10 +511,20 @@ function fichaRepertorio() {
     erro,
     el('div', { class: 'rep-pagina' },
       el('div', { class: 'rep-form' },
+        m?.sugestao ? el('section', { class: 'rep-bloco' }, el('h2', {}, 'Sugestão de louvor'),
+          el('p', {}, 'Enviada por ', el('strong', {}, m.sugestao.nome), ' em ', new Date(m.sugestao.enviadaEm).toLocaleString('pt-BR')),
+          el('p', {}, 'Situação da sugestão: ', m.sugestao.situacao),
+          el('p', { class: 'dica' }, 'Escolha OK e salve para aprovar. Para não aprovar uma sugestão em análise, escolha Inativo e informe a justificativa. Somente a justificativa abaixo será mostrada ao integrante, após a decisão.'),
+          campo('justificativaSugestao', 'Justificativa para o integrante', { area: 3, max: 2000, largo: true }),
+          el('p', { class: 'dica' }, 'Notificação por e-mail: ', ({ enviado: 'Aceita pelo SMTP (não confirma entrega).',
+            falha: 'Falha ou resultado incerto; confira o SMTP. Sem reenvio automático.',
+            nao_configurado: 'Não enviada: configure o SMTP e os destinatários na Administração.',
+            pendente: 'Pendente ou envio interrompido; confira antes de qualquer reenvio.' })[m.sugestao.notificacao] || 'Não informada.')) : null,
         el('section', { class: 'rep-bloco' }, el('h2', {}, 'Versão de referência'), cartaoVideoRepertorio(d, () => { atualizarPrevia(); sugerirDoYoutube(); })),
         el('section', { class: 'rep-bloco' }, el('h2', {}, '1 · Qual música'),
           el('div', { class: 'rep-grade' }, campo('titulo', 'Título', { largo: true }), el('div', { class: 'rep-largo' }, aviso), dicaYoutube,
-            campo('cantor', 'Cantor / intérprete'), campo('compositor', 'Compositor', { max: 400 }))),
+            campo('cantor', 'Cantor / intérprete', { dica: '(nome exibido na escala)' }), campo('compositor', 'Compositor', { max: 400 }))),
+        pode('escalaLouvor') ? artistasDaMusica(d) : null,
         el('section', { class: 'rep-bloco' }, el('h2', {}, '2 · Como a Diakonia toca'),
           el('div', { class: 'rep-grade3' }, el('div', { class: 'campo' }, el('label', { for: 'rep-tomSelecionado' }, 'Tom Diakonia'), tom),
             campo('bpm', 'BPM', { max: 40, numerico: true }), campo('tomOriginal', 'Tom original', { dica: '(da gravação)' })),
@@ -423,8 +533,8 @@ function fichaRepertorio() {
         el('details', { class: 'rep-bloco' }, el('summary', {}, '3 · Sobre a música (opcional)'),
           el('div', { class: 'rep-grade' }, campo('ano', 'Ano', { max: 40 }), campo('solicitadoPor', 'Pedida por'),
             campo('tomDiakonia', 'Anotações antigas do tom', { area: 2, max: 500, largo: true, dica: '(preservadas; não mudam o tom)' }),
-            campo('biografiaCantor', 'Biografia do cantor', { area: 3, max: 10000, largo: true }),
-            campo('biografiaCompositor', 'Biografia do compositor', { area: 3, max: 10000, largo: true })))),
+            campo('biografiaCantor', 'Biografia do cantor', { area: 3, max: 10000, largo: true, dica: '(texto anterior preservado; os perfis ficam em Artistas)' }),
+            campo('biografiaCompositor', 'Biografia do compositor', { area: 3, max: 10000, largo: true, dica: '(texto anterior preservado)' })))),
       el('aside', { class: 'rep-lado' },
         el('section', { class: 'rep-bloco' }, el('h2', {}, 'Situação'),
           el('div', { class: 'rep-situacoes', role: 'radiogroup', 'aria-label': 'Situação' }, ...situacoes.map(([v, t]) => {

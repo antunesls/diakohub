@@ -42,7 +42,7 @@ function ambiente({ gestao = true, musicas = [], uso = {}, responder } = {}) {
   };
   class Option extends No { constructor(texto, valor) { super('option', { value: valor }, [texto]); this.value = valor; } }
   const contexto = vm.createContext({
-    console, URL, setTimeout: () => 0, CSS: { escape: (s) => s }, Option,
+    console, URL, URLSearchParams, setTimeout: () => 0, CSS: { escape: (s) => s }, Option,
     document: { activeElement: null, querySelectorAll: () => [] },
     $, el, botao: (texto, fn, classe) => el('button', { class: 'botao ' + (classe || 'secundario pequeno'), onclick: fn }, texto),
     mensagem: (alvo, texto, ok = true) => { alvo.textContent = texto; alvo.ok = ok; },
@@ -73,6 +73,112 @@ const MUSICAS = [
   { id: 'b', titulo: 'Lugar Secreto', cantor: 'Gabriela Rocha', status: 'OK', ativo: true, tomSelecionado: '', bpm: '', referencia: 'https://open.spotify.com/track/x' },
   { id: 'c', titulo: 'Me Atraiu', cantor: 'Gabriela Rocha', status: 'Em análise', ativo: false },
 ];
+
+test('ficha vincula vários artistas por função e preserva os textos antigos', async () => {
+  const artistas = [{ id: 'ana', nome: 'Ana', biografia: 'Biografia compartilhada' }, { id: 'bia', nome: 'Bia' }];
+  const a = ambiente({ musicas: [{ ...MUSICAS[0], biografiaCantor: 'Texto antigo', cantorIds: ['ana'] }],
+    responder: async (metodo, url) => url === '/api/repertorio/artistas' && metodo === 'GET' ? artistas : undefined });
+  await a.run('carregarRepertorio()');
+  a.botaoCom('Editar').props.onclick();
+  await new Promise(setImmediate);
+  assert.match(a.tela().textContent, /Biografia compartilhada/);
+  const selecionar = a.nos['rep-artistas-cantorIds'];
+  selecionar.value = 'bia'; selecionar.events.change();
+  const compor = a.nos['rep-artistas-compositorIds'];
+  compor.value = 'ana'; compor.events.change();
+  await a.botaoCom('Salvar').events.click();
+  const corpo = a.chamadas.find((c) => c.metodo === 'PUT').corpo;
+  assert.deepEqual(corpo.cantorIds, ['ana', 'bia']);
+  assert.deepEqual(corpo.compositorIds, ['ana']);
+  assert.equal(corpo.biografiaCantor, 'Texto antigo');
+});
+
+test('ficha cadastra artista, vincula à música e permite editar o perfil compartilhado', async () => {
+  let artista;
+  const a = ambiente({ musicas: MUSICAS, responder: async (metodo, url, corpo) => {
+    if (url === '/api/repertorio/artistas' && metodo === 'GET') return [];
+    if (url === '/api/repertorio/artistas' && metodo === 'POST') return artista = { id: 'novo-artista', ...corpo };
+    if (url === '/api/repertorio/artistas/novo-artista' && metodo === 'PUT') return artista = { ...artista, ...corpo };
+  } });
+  await a.run('carregarRepertorio()'); a.botaoCom('Editar').props.onclick();
+  await new Promise(setImmediate);
+  a.botaoCom('Cadastrar intérprete').props.onclick();
+  a.nos['rep-artista-nome'].value = 'Nova artista';
+  a.nos['rep-artista-biografia'].value = 'História';
+  await a.botaoCom('Salvar artista').events.click();
+  assert.equal(artista.nome, 'Nova artista');
+  assert.match(a.tela().textContent, /História/);
+  a.botaoCom('Editar perfil').props.onclick();
+  a.nos['rep-artista-biografia'].value = 'História atualizada';
+  await a.botaoCom('Salvar artista').events.click();
+  assert.match(a.tela().textContent, /História atualizada/);
+  await a.botaoCom('Salvar').events.click();
+  assert.deepEqual(a.chamadas.find((c) => c.metodo === 'PUT' && c.url === '/api/repertorio/a').corpo.cantorIds, ['novo-artista']);
+});
+
+test('desvincular não altera o registro aberto antes de salvar nem apaga o perfil', async () => {
+  const m = { ...MUSICAS[0], cantorIds: ['ana'], compositorIds: ['ana'] };
+  const a = ambiente({ musicas: [m], responder: async (metodo, url) =>
+    url === '/api/repertorio/artistas' ? [{ id: 'ana', nome: 'Ana' }] : undefined });
+  await a.run('carregarRepertorio()'); a.botaoCom('Editar').props.onclick();
+  await new Promise(setImmediate);
+  a.botaoCom('Desvincular').props.onclick();
+  assert.deepEqual(JSON.parse(a.run('JSON.stringify(repertorioMusicas[0].cantorIds)')), ['ana']);
+  await a.botaoCom('Salvar').events.click();
+  const corpo = a.chamadas.find((c) => c.metodo === 'PUT').corpo;
+  assert.deepEqual(corpo.cantorIds, []);
+  assert.deepEqual(corpo.compositorIds, ['ana']);
+  assert.ok(!a.chamadas.some((c) => c.metodo === 'DELETE'));
+});
+
+test('falha ao carregar artistas permite tentar novamente sem perder a ficha', async () => {
+  let tentativas = 0;
+  const a = ambiente({ musicas: MUSICAS, responder: async (metodo, url) => {
+    if (url === '/api/repertorio/artistas') {
+      if (++tentativas === 1) throw new Error('Falha de rede');
+      return [{ id: 'ana', nome: 'Ana' }];
+    }
+  } });
+  await a.run('carregarRepertorio()'); a.botaoCom('Editar').props.onclick();
+  await new Promise(setImmediate);
+  assert.match(a.tela().textContent, /Falha de rede/);
+  await a.botaoCom('Tentar carregar artistas novamente').props.onclick();
+  assert.equal(tentativas, 2);
+  assert.equal(a.nos['rep-titulo'].value, MUSICAS[0].titulo);
+  assert.ok(a.nos['rep-artistas-cantorIds']);
+});
+
+test('ficha da sugestão identifica autor, mostra falha do email e envia justificativa de não aprovação', async () => {
+  const a = ambiente({ musicas: [{ ...MUSICAS[2], sugestao: { nome: 'Integrante Ana', enviadaEm: '2026-10-28T10:00:00',
+    situacao: 'Em análise', justificativa: '', notificacao: 'falha' } }] });
+  await a.run('carregarRepertorio()');
+  a.botaoCom('Em análise').props.onclick();
+  a.botaoCom('Editar').props.onclick();
+  assert.match(a.tela().textContent, /Integrante Ana/);
+  assert.match(a.tela().textContent, /Falha ou resultado incerto/);
+  a.nos['rep-justificativaSugestao'].value = 'Fora da proposta atual';
+  a.nos['rep-justificativaSugestao'].events.input();
+  await a.botaoCom('Salvar').events.click();
+  assert.equal(a.chamadas.find((c) => c.metodo === 'PUT').corpo.justificativaSugestao, 'Fora da proposta atual');
+});
+
+test('Minha escala oferece sugerir e acompanhar; Administração configura vários destinatários', () => {
+  const html = web('minha-escala.html');
+  assert.match(html, /id="abrir-sugerir-louvor"/);
+  assert.match(html, /id="abrir-minhas-sugestoes"/);
+  assert.match(html, /sugestoes-louvor\.js/);
+  assert.match(web('admin.html'), /id="emailSugestoesLouvor"/);
+});
+
+test('link do email abre diretamente a ficha mesmo fora do filtro OK e apenas uma vez', async () => {
+  const a = ambiente({ musicas: MUSICAS });
+  a.contexto.location = { search: '?aba=repertorio&musica=c' };
+  await a.run('carregarRepertorio()');
+  assert.equal(a.nos['rep-titulo'].value, 'Me Atraiu');
+  a.botaoCom('Cancelar').props.onclick();
+  await a.run('carregarRepertorio()');
+  assert.ok(a.botaoCom('+ Música'));
+});
 
 test('lista: filtros com contagem (situação e o que falta), vídeo ao lado do título, uso e botões à vista', async () => {
   const a = ambiente({ musicas: MUSICAS, uso: { a: { ultima: '2026-11-09', vezes: 6 } } });

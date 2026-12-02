@@ -75,6 +75,7 @@ class Configuracoes {
       'smtpRemetente': '',
       'smtpDestinatario': '',
       'emailCadastros': '',
+      'emailSugestoesLouvor': '',
       'siteAtivo': true,
       'siteAgenda': false,
       'sitePix': true,
@@ -281,6 +282,10 @@ class Configuracoes {
   String get smtpSenha => _s('smtpSenha');
   String get smtpRemetente => _s('smtpRemetente');
   String get smtpDestinatario => _s('smtpDestinatario');
+  List<String> get destinatariosSugestoesLouvor => _s('emailSugestoesLouvor')
+      .split(RegExp(r'[,;\s]+')).where((e) => e.isNotEmpty).toSet().toList();
+  bool get avisoSugestaoLouvorConfigurado => smtpHost.isNotEmpty && smtpRemetente.isNotEmpty &&
+      destinatariosSugestoesLouvor.isNotEmpty && (smtpUsuario.isEmpty || smtpSenha.isNotEmpty);
 
   /// Quem recebe o aviso de ficha nova no cadastro público (vários separados por vírgula).
   /// Vazio usa o destinatário geral dos avisos.
@@ -431,6 +436,13 @@ class Configuracoes {
             throw FormatException('E-mail inválido em "$k".');
           }
           novos[k] = v;
+        case 'emailSugestoesLouvor':
+          if (mudancas[k] is! String) throw const FormatException('Informe os destinatários como texto.');
+          final lista = texto(k, 2000).toLowerCase().split(RegExp(r'[,;\s]+')).where((e) => e.isNotEmpty).toSet();
+          if (lista.length > 20 || lista.any((e) => !RegExp(r'^[^\s@]+@[^\s@]+\.[^\s@]+$').hasMatch(e))) {
+            throw const FormatException('Informe até 20 e-mails válidos para sugestões de louvor.');
+          }
+          novos[k] = lista.join(', ');
         case 'emailCadastros':
           final lista = texto(k, 400).split(RegExp(r'[,;\s]+')).where((e) => e.isNotEmpty).toList();
           if (lista.length > 5) throw const FormatException('No máximo 5 e-mails para o aviso de cadastro.');
@@ -498,7 +510,7 @@ class Configuracoes {
       'nomeIgreja', 'urlPublica', 'pedidoTitulo', 'pedidoIntro', 'pedidoObrigado', 'chaveMural',
       'holyricsHost', 'holyricsPorta', 'motivosPorSlide', 'segundosPorSlide', 'diasRespondidas',
       'temaPadrao', 'horaBackup', 'backupsManter', 'agendaMostrarDescricao', 'agendaDiasMural', 'agendaCalendarioId',
-      'smtpHost', 'smtpPorta', 'smtpSsl', 'smtpUsuario', 'smtpRemetente', 'smtpDestinatario', 'emailCadastros',
+      'smtpHost', 'smtpPorta', 'smtpSsl', 'smtpUsuario', 'smtpRemetente', 'smtpDestinatario', 'emailCadastros', 'emailSugestoesLouvor',
       'siteAtivo', 'siteAgenda', 'sitePix', 'siteGaleria', 'siteCultos', 'cultosEscalas', 'siteEndereco', 'sitePixChave', 'sitePixNome', 'sitePixCidade',
       'siteInstagram', 'siteYoutube', 'siteWhatsapp', 'diakoPlayerUrl', 'termoLgpdTexto', 'termoLgpdVersao', 'visitanteQrAtivo', 'muralBoasVindas',
       'textoMotivos', 'muralFundoCor', 'muralFundoImagem', 'muralFundoEscurecer',

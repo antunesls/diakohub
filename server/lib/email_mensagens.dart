@@ -44,6 +44,19 @@ Future<void> enviarEmailTeste(Configuracoes cfg) async {
       _servidor(cfg));
 }
 
+/// Aviso interno: destinatários em cópia oculta e link exige autenticação no painel.
+Future<void> enviarEmailSugestaoLouvor(Configuracoes cfg, Map<String, dynamic> resumo,
+    List<String> destinatarios, String urlRevisar) async {
+  await send(Message()
+    ..from = Address(cfg.smtpRemetente, 'DiakoHub')
+    ..bccRecipients.addAll(destinatarios)
+    ..subject = 'DiakoHub: nova sugestão de louvor'
+    ..text = 'Uma nova sugestão de louvor aguarda análise.\n\n'
+        'Música: ${resumo['titulo']}\nIntérprete: ${resumo['cantor']}\n'
+        'Sugerida por: ${resumo['nome']}\nRecebida em: ${resumo['enviadaEm']}\n'
+        'Vídeo: ${resumo['referencia']}\n\nRevisar no painel: $urlRevisar', _servidor(cfg));
+}
+
 /// Aviso de que o backup automático falhou. Sem detalhes do erro nem caminhos: só o link do /admin.
 Future<void> enviarEmailFalhaBackup(Configuracoes cfg, DateTime quando, String urlAdmin) async {
   String dois(int n) => n.toString().padLeft(2, '0');

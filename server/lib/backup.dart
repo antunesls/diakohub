@@ -474,6 +474,8 @@ class Restauracao {
               if (doc['id'] is! String || doc['hash'] is! String) throw const FormatException('Link de escala inválido.');
             case 'repertorio':
               if (RepertorioMusica.fromJson(doc).id.isEmpty) throw const FormatException('Música sem id.');
+            case 'artistasRepertorio':
+              if ((validarArtistaRepertorio(doc)['id'] as String).isEmpty) throw const FormatException('Artista sem id.');
             case Bazar.colEdicoes || Bazar.colItens || Bazar.colDoacoes || Bazar.colCaixas || Bazar.colVendas || Bazar.colFundo:
               Bazar.validarBackup(nome, doc);
             case 'gestaoCasa':

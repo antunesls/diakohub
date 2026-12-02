@@ -110,6 +110,7 @@ class Auditoria {
       'status': 'status', 'tomOriginal': 'tom original', 'tomDiakonia': 'tom Diakonia',
       'tomSelecionado': 'tom selecionado', 'bpm': 'bpm', 'primeiraNota': 'primeira nota',
       'biografiaCantor': 'biografia do cantor', 'biografiaCompositor': 'biografia do compositor',
+      'cantorIds': 'intérpretes vinculados', 'compositorIds': 'compositores vinculados',
     };
     String valor(Object? v) {
       final t = (v == null ? '' : '$v').replaceAll('\n', ' ').trim();
@@ -119,7 +120,11 @@ class Auditoria {
 
     final mudancas = [
       for (final e in campos.entries)
-        if (antes[e.key] != depois[e.key]) '${e.value}: ${valor(antes[e.key])} → ${valor(depois[e.key])}',
+        if (e.key.endsWith('Ids')
+            ? (antes[e.key] as List? ?? const []).join('|') != (depois[e.key] as List? ?? const []).join('|')
+            : antes[e.key] != depois[e.key]) '${e.value}: ${valor(antes[e.key])} → ${valor(depois[e.key])}',
+      if ((antes['sugestao'] as Map?)?['justificativa'] != (depois['sugestao'] as Map?)?['justificativa'])
+        'Justificativa da sugestão atualizada',
     ];
     return mudancas.isEmpty ? null : mudancas.join(' · ');
   }

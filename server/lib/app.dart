@@ -92,6 +92,7 @@ class Servidor {
     this.clienteYoutube,
     this.enviarAvisoMensagem,
     this.enviarAvisoCadastro,
+    this.enviarAvisoSugestaoLouvor,
     this.enviarAta,
     this.enviarDevocional,
     this.enviarEmailCasal,
@@ -222,6 +223,8 @@ class Servidor {
 
   /// Envia o aviso de ficha nova do cadastro público (substituível nos testes).
   final Future<void> Function(ResumoCadastro resumo, String urlRevisar)? enviarAvisoCadastro;
+  final Future<void> Function(Map<String, dynamic> resumo, List<String> destinatarios, String urlRevisar)? enviarAvisoSugestaoLouvor;
+  final _limiteSugestoesLouvor = LimiteTaxa(maximo: 5, janela: const Duration(minutes: 10));
 
   /// Envia uma ata por e-mail (substituível nos testes; sem ele, usa o SMTP do /admin).
   final Future<void> Function(EmailAta email)? enviarAta;
@@ -700,6 +703,9 @@ class Servidor {
       // Escalas dos pastores e do louvor (rotas fixas antes das com <id>)
       ..get('/api/repertorio', _listarRepertorio)
       ..get('/api/repertorio/uso', _listarUsoRepertorio)
+      ..get('/api/repertorio/artistas', _listarArtistasRepertorio)
+      ..post('/api/repertorio/artistas', _criarArtistaRepertorio)
+      ..put('/api/repertorio/artistas/<id>', _editarArtistaRepertorio)
       ..get('/api/repertorio/youtube', _infoYoutubeRepertorio)
       ..get('/api/repertorio/tons', _tonsDoMinistroRepertorio)
       ..get('/api/repertorio/<id>/historico', _historicoTonsRepertorio)
@@ -725,6 +731,8 @@ class Servidor {
       ..put('/api/escalas/<id>', _atualizarCulto)
       ..delete('/api/escalas/<id>', _excluirCulto)
       ..get('/api/minha-escala', _minhaEscala)
+      ..get('/api/minha-escala/sugestoes', _minhasSugestoesLouvor)
+      ..post('/api/minha-escala/sugestoes', _sugerirLouvor)
       ..get('/api/minha-escala/repertorio/<id>/historico', _historicoTonsMinistro)
       ..post('/api/convidados', _criarConvidado)
       ..post('/api/convidados/<id>/link', _linkConvidado)
@@ -4235,8 +4243,39 @@ class Servidor {
   Response _listarRepertorio(Request req) {
     final editor = _podeEditarRepertorio(req);
     return _json([
-      for (final m in store.listar('repertorio')) editor ? m : ({...m}..remove('observacoesInternas')),
+      for (final m in store.listar('repertorio')) editor ? m : ({...m}
+        ..remove('observacoesInternas')..remove('biografiaCantor')..remove('biografiaCompositor')
+        ..remove('cantorIds')..remove('compositorIds')..remove('sugestao')),
     ]);
+  }
+
+  Response _listarArtistasRepertorio(Request req) {
+    if (!_podeEditarRepertorio(req)) return _semPermissaoEscala(TipoEscala.louvor);
+    return _json(store.listar('artistasRepertorio'));
+  }
+
+  Future<Response> _criarArtistaRepertorio(Request req) => _salvarArtistaRepertorio(req, novoId(), novo: true);
+  Future<Response> _editarArtistaRepertorio(Request req, String id) => _salvarArtistaRepertorio(req, id, novo: false);
+
+  Future<Response> _salvarArtistaRepertorio(Request req, String id, {required bool novo}) async {
+    if (!_podeEditarRepertorio(req)) return _semPermissaoEscala(TipoEscala.louvor);
+    final anterior = store.buscar('artistasRepertorio', id);
+    if (!novo && anterior == null) return _erro(404, 'Artista não encontrado.');
+    try {
+      final artista = validarArtistaRepertorio({...?anterior, ...await _corpo(req), 'id': id});
+      await store.salvar('artistasRepertorio', artista);
+      await _auditar(req, tipo: 'repertorio', acao: novo ? 'artista-cadastrado' : 'artista-editado',
+          alvo: artista['nome'] as String, detalhe: 'Perfil interno do artista ${novo ? 'cadastrado' : 'atualizado'}');
+      return _json(artista, status: novo ? 201 : 200);
+    } on FormatException catch (e) {
+      return _erro(400, e.message);
+    }
+  }
+
+  void _validarArtistasDaMusica(RepertorioMusica musica) {
+    for (final id in {...musica.cantorIds, ...musica.compositorIds}) {
+      if (store.buscar('artistasRepertorio', id) == null) throw const FormatException('Artista vinculado não encontrado.');
+    }
   }
 
   /// Repertório por id; um registro que não abre mais (editado à mão) só fica de fora.
@@ -4368,10 +4407,13 @@ class Servidor {
     return {...corpo, 'ativo': status == 'OK'};
   }
 
-  Future<Response> _criarMusicaRepertorio(Request req) async {
+  Future<Response> _criarMusicaRepertorio(Request req) => store.serializarRepertorio(() => _criarMusicaRepertorioSerializada(req));
+
+  Future<Response> _criarMusicaRepertorioSerializada(Request req) async {
     if (!_podeEditarRepertorio(req)) return _semPermissaoEscala(TipoEscala.louvor);
     try {
-      final musica = RepertorioMusica.fromJson({..._statusEditadoRepertorio(await _corpo(req)), 'id': novoId()});
+      final musica = RepertorioMusica.fromJson({..._statusEditadoRepertorio(await _corpo(req)), 'id': novoId(), 'sugestao': null});
+      _validarArtistasDaMusica(musica);
       final chave = chaveRepertorio(musica.titulo, musica.cantor);
       if (store.listar('repertorio').any((m) => chaveRepertorio(m['titulo'] as String, m['cantor'] as String) == chave)) {
         return _erro(409, 'Esta música já está no repertório.');
@@ -4385,12 +4427,41 @@ class Servidor {
     }
   }
 
-  Future<Response> _editarMusicaRepertorio(Request req, String id) async {
+  Future<Response> _editarMusicaRepertorio(Request req, String id) => store.serializarRepertorio(() => _editarMusicaRepertorioSerializada(req, id));
+
+  Map<String, dynamic>? _analiseSugestao(Request req, Map<String, dynamic> atual, Map<String, dynamic> corpo) {
+    final anterior = atual['sugestao'] as Map?;
+    if (anterior == null) return null;
+    final resultado = Map<String, dynamic>.from(anterior);
+    final status = corpo['status'] ?? atual['status'];
+    final situacao = switch (status) {
+      'OK' => 'Aprovada', 'Em análise' => 'Em análise',
+      'Inativo' when anterior['situacao'] != 'Aprovada' => 'Não aprovada',
+      _ => anterior['situacao'],
+    };
+    final mudou = situacao != anterior['situacao'];
+    if (!mudou && !corpo.containsKey('justificativaSugestao')) return resultado;
+    final justificativa = corpo['justificativaSugestao'] ?? (mudou ? '' : anterior['justificativa']);
+    if (justificativa is! String || justificativa.trim().length > 2000 ||
+        (situacao == 'Não aprovada' && justificativa.trim().isEmpty)) {
+      throw const FormatException('Informe uma justificativa (até 2000 caracteres) para não aprovar a sugestão.');
+    }
+    if (!mudou && justificativa.trim() == anterior['justificativa']) return resultado;
+    return {...resultado, 'situacao': situacao, 'justificativa': justificativa.trim(),
+      'avaliadaEm': situacao == 'Em análise' ? '' : _agora().toIso8601String(),
+      'avaliadaPor': Auth.contaDa(req)!.id};
+  }
+
+  Future<Response> _editarMusicaRepertorioSerializada(Request req, String id) async {
     if (!_podeEditarRepertorio(req)) return _semPermissaoEscala(TipoEscala.louvor);
     final atual = store.buscar('repertorio', id);
     if (atual == null) return _erro(404, 'Música não encontrada.');
     try {
-      final musica = RepertorioMusica.fromJson({...atual, ..._statusEditadoRepertorio(await _corpo(req), anterior: atual), 'id': id});
+      final corpo = _statusEditadoRepertorio(await _corpo(req), anterior: atual);
+      final musica = RepertorioMusica.fromJson({...atual, ...corpo, 'id': id,
+        if (atual['sugestao'] != null) 'ativo': (corpo['status'] ?? atual['status']) == 'OK',
+        'sugestao': _analiseSugestao(req, atual, corpo)});
+      _validarArtistasDaMusica(musica);
       final chave = chaveRepertorio(musica.titulo, musica.cantor);
       if (store.listar('repertorio').any((m) => m['id'] != id &&
           chaveRepertorio(m['titulo'] as String, m['cantor'] as String) == chave)) {
@@ -5109,6 +5180,87 @@ class Servidor {
 
   bool _podeNaConta(Request req, Permissao p) => Auth.contaDa(req)?.pode(p) ?? false;
 
+  bool _podeSugerirLouvor(Request req) {
+    final id = _membroDaConta(req);
+    return id != null && podeServir(Membro.fromJson(store.buscar('membros', id)!), TipoEscala.louvor);
+  }
+
+  Map<String, dynamic> _sugestaoParaIntegrante(Map<String, dynamic> musica) {
+    final sugestao = musica['sugestao'] as Map;
+    return {for (final c in ['id', 'titulo', 'cantor', 'compositor', 'tomOriginal', 'referencia']) c: musica[c] ?? '',
+      'enviadaEm': sugestao['enviadaEm'], 'situacao': sugestao['situacao'],
+      'justificativa': sugestao['situacao'] == 'Em análise' ? '' : sugestao['justificativa'], 'avaliadaEm': sugestao['avaliadaEm'] ?? ''};
+  }
+
+  Response _minhasSugestoesLouvor(Request req) {
+    if (_membroDaConta(req) == null) return _erro(403, 'Vincule sua conta a um membro para acompanhar sugestões.');
+    final id = Auth.contaDa(req)!.id;
+    final lista = [for (final m in store.listar('repertorio'))
+      if ((m['sugestao'] as Map?)?['usuarioId'] == id) _sugestaoParaIntegrante(m)];
+    lista.sort((a, b) => (b['enviadaEm'] as String).compareTo(a['enviadaEm'] as String));
+    return _json(lista);
+  }
+
+  Future<Response> _sugerirLouvor(Request req) async {
+    if (!_podeSugerirLouvor(req)) return _erro(403, 'Somente integrantes ativos do louvor com conta vinculada podem sugerir.');
+    final conta = Auth.contaDa(req)!;
+    if (!_limiteSugestoesLouvor.permitir(conta.id)) return _erro(429, 'Aguarde alguns minutos antes de enviar outra sugestão.');
+    try {
+      final corpo = await _corpo(req);
+      final musica = RepertorioMusica.fromJson({
+        for (final campo in ['titulo', 'cantor', 'compositor', 'tomOriginal', 'referencia', 'observacoes']) campo: corpo[campo],
+        'id': novoId(), 'status': 'Em análise', 'ativo': false,
+        'solicitadoPor': _nomeMembro(_membroDaConta(req)!),
+        'sugestao': {'usuarioId': conta.id, 'membroId': _membroDaConta(req), 'nome': _nomeMembro(_membroDaConta(req)!),
+          'enviadaEm': _agora().toIso8601String(), 'situacao': 'Em análise', 'justificativa': '', 'notificacao': 'pendente'},
+      });
+      final video = idVideoYoutube(musica.referencia);
+      if (video == null) return _erro(400, 'Informe o link HTTPS de um vídeo válido do YouTube.');
+      final criada = await store.serializarRepertorio(() async {
+        if (store.listar('repertorio').any((m) =>
+            chaveRepertorio(m['titulo'] as String, m['cantor'] as String) == chaveRepertorio(musica.titulo, musica.cantor) ||
+            idVideoYoutube(m['referencia'] as String? ?? '') == video)) return false;
+        await store.salvar('repertorio', musica.toJson());
+        return true;
+      });
+      if (!criada) return _erro(409, 'Esta música ou vídeo já está no repertório ou aguarda análise.');
+      await _auditar(req, tipo: 'repertorio', acao: 'louvor-sugerido', alvo: musica.titulo, detalhe: 'Nova sugestão de louvor em análise');
+      await _notificarSugestaoLouvor(musica);
+      return _json(_sugestaoParaIntegrante(store.buscar('repertorio', musica.id)!), status: 201);
+    } on FormatException catch (e) {
+      return _erro(400, e.message);
+    }
+  }
+
+  Future<void> _notificarSugestaoLouvor(RepertorioMusica musica) async {
+    final configuracao = cfg;
+    final destinatarios = configuracao?.destinatariosSugestoesLouvor ?? const <String>[];
+    var estado = 'nao_configurado';
+    if (destinatarios.isNotEmpty && (enviarAvisoSugestaoLouvor != null || configuracao?.avisoSugestaoLouvorConfigurado == true)) {
+      try {
+        final resumo = {'titulo': musica.titulo, 'cantor': musica.cantor, 'referencia': musica.referencia,
+          'nome': musica.sugestao!['nome'], 'enviadaEm': musica.sugestao!['enviadaEm']};
+        final url = '$_urlBase/painel?aba=repertorio&musica=${Uri.encodeQueryComponent(musica.id)}';
+        final enviar = enviarAvisoSugestaoLouvor;
+        await (enviar != null ? enviar(resumo, destinatarios, url)
+            : enviarEmailSugestaoLouvor(configuracao!, resumo, destinatarios, url)).timeout(const Duration(seconds: 20));
+        estado = 'enviado';
+      } catch (_) {
+        // SMTP pode ter aceitado antes de uma desconexão: não repetir automaticamente.
+        estado = 'falha';
+      }
+    }
+    try {
+      await store.serializarRepertorio(() async {
+        final atual = store.buscar('repertorio', musica.id);
+        if (atual == null || atual['sugestao'] == null) return;
+        await store.salvar('repertorio', {...atual, 'sugestao': {...atual['sugestao'] as Map, 'notificacao': estado}});
+      });
+    } catch (_) {
+      // A sugestão já está persistida; mantém "pendente" para conferência, sem reenvio automático.
+    }
+  }
+
   /// Apenas o ministro escalado pode alterar as músicas; nunca recebe permissão para montar a escala.
   Future<Response> _musicasDoMinistro(Request req, String cultoId) async {
     if (!_podeNaConta(req, Permissao.musicasMinistro)) return _erro(403, 'Somente o ministro pode escolher as músicas aqui.');
@@ -5322,6 +5474,8 @@ class Servidor {
       'nome': membro.nome.split(' ').first,
       if (ministro) 'membroId': id,
       'podeAvisarIndisponibilidade': _podeNaConta(req, Permissao.indisponibilidade),
+      'podeSugerirLouvor': _podeSugerirLouvor(req),
+      'temSugestoesLouvor': store.listar('repertorio').any((m) => (m['sugestao'] as Map?)?['usuarioId'] == Auth.contaDa(req)!.id),
       // Para o seletor de músicas do ministro: tom e primeira nota padrão, andamento e histórico.
       if (ministro)
         'repertorio': [

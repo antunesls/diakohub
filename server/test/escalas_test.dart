@@ -60,6 +60,8 @@ void main() {
     late Handler handler;
     late Servidor servidor;
     late String admin;
+    final avisosLouvor = <Map<String, dynamic>>[];
+    var falharAvisoLouvor = false;
     // Quarta-feira, 28/10/2026.
     var agora = DateTime(2026, 10, 28, 10);
 
@@ -107,6 +109,7 @@ void main() {
     }
 
     setUp(() async {
+      avisosLouvor.clear(); falharAvisoLouvor = false;
       agora = DateTime(2026, 10, 28, 10);
       tmp = await Directory.systemTemp.createTemp('diako_escalas');
       final config = Config.lerJson('{"senhaAdmin":"senha-principal"}', pastaBase: tmp.path);
@@ -127,6 +130,10 @@ void main() {
         cartazesNoHolyrics: false,
         historico: Historico(config.pastaDados),
         cfg: cfg,
+        enviarAvisoSugestaoLouvor: (resumo, destinatarios, url) async {
+          avisosLouvor.add({'resumo': resumo, 'destinatarios': destinatarios, 'url': url});
+          if (falharAvisoLouvor) throw StateError('SMTP indisponível');
+        },
         relogio: () => agora,
         clienteYoutube: MockClient((req) async => req.url.queryParameters['url']!.endsWith('PrivAdoXyz1')
             ? http.Response('Unauthorized', 401)
@@ -220,6 +227,155 @@ void main() {
       final integrante = await criarUsuario('integrante.tons', Perfil.integrante);
       expect((await chamar('GET', '/api/minha-escala/repertorio/$id/historico', token: integrante)).$1, 403);
       expect((await chamar('GET', '/api/minha-escala/repertorio/$id/historico')).$1, 401);
+    });
+
+    Future<String> contaLouvor(String login, {bool louvor = true}) async {
+      final pessoa = await membro(login, ministerios: [louvor ? 'Louvor' : 'Recepção']);
+      final token = await criarUsuario(login, Perfil.integrante);
+      final usuarios = (await chamar('GET', '/api/acessos-escala', token: admin)).$2['usuarios'] as List;
+      await chamar('POST', '/api/acessos-escala/vincular', token: admin,
+          json: {'usuarioId': usuarios.firstWhere((u) => u['login'] == login)['id'], 'membroId': pessoa});
+      return token;
+    }
+
+    test('integrante sugere louvor em análise e acompanha só os próprios envios', () async {
+      final ana = await contaLouvor('ana.sugere');
+      final bia = await contaLouvor('bia.sugere');
+      expect((await chamar('GET', '/api/minha-escala', token: ana)).$2['podeSugerirLouvor'], true);
+      final (st, sugestao) = await chamar('POST', '/api/minha-escala/sugestoes', token: ana, json: {
+        'titulo': 'Nova canção', 'cantor': 'Cantora', 'referencia': 'https://youtu.be/AbCdEfGhIjK',
+        'compositor': 'Compositora', 'tomOriginal': 'G', 'observacoes': 'Para o próximo mês',
+        'status': 'OK', 'ativo': true, 'usuarioId': 'outra-pessoa', 'observacoesInternas': 'Não deve entrar',
+      });
+      expect(st, 201, reason: '$sugestao');
+      final id = sugestao['id'] as String;
+      final doc = store.buscar('repertorio', id)!;
+      expect(doc['status'], 'Em análise'); expect(doc['ativo'], false);
+      expect(doc['observacoesInternas'], isNot('Não deve entrar'));
+      expect(doc['sugestao']['nome'], 'ana.sugere');
+      expect(doc['sugestao']['usuarioId'], isNot('outra-pessoa'));
+      await chamar('PUT', '/api/repertorio/$id', token: admin, json: {'ativo': true});
+      expect(store.buscar('repertorio', id)!['ativo'], false, reason: 'Sem aprovação não pode ser liberada por clientes antigos.');
+      final minhas = (await chamar('GET', '/api/minha-escala/sugestoes', token: ana)).$2 as List;
+      expect(minhas.single['situacao'], 'Em análise');
+      expect(minhas.single.containsKey('sugestao'), false);
+      expect((await chamar('GET', '/api/minha-escala/sugestoes', token: bia)).$2, isEmpty);
+      expect((await chamar('PUT', '/api/repertorio/$id', token: ana, json: {'status': 'OK'})).$1, 403);
+      expect((await chamar('POST', '/api/minha-escala/sugestoes', token: bia, json: {
+        'titulo': 'Outra versão', 'cantor': 'Outro', 'referencia': 'https://www.youtube.com/watch?v=AbCdEfGhIjK',
+      })).$1, 409);
+      expect((await chamar('PUT', '/api/repertorio/$id', token: admin, json: {'status': 'Inativo'})).$1, 400);
+      expect((await chamar('PUT', '/api/repertorio/$id', token: admin,
+          json: {'status': 'Inativo', 'justificativaSugestao': 'Não se encaixa no repertório atual.'})).$1, 200);
+      final resultado = (await chamar('GET', '/api/minha-escala/sugestoes', token: ana)).$2 as List;
+      expect(resultado.single['situacao'], 'Não aprovada');
+      expect(resultado.single['justificativa'], 'Não se encaixa no repertório atual.');
+      await chamar('PUT', '/api/repertorio/$id', token: admin, json: {'justificativaSugestao': 'Resposta revisada.'});
+      expect((await chamar('GET', '/api/minha-escala/sugestoes', token: ana)).$2.single['justificativa'], 'Resposta revisada.');
+      expect((await chamar('PUT', '/api/repertorio/$id', token: admin, json: {'status': 'OK'})).$1, 200);
+      expect((await chamar('GET', '/api/minha-escala/sugestoes', token: ana)).$2.single['situacao'], 'Aprovada');
+    });
+
+    test('sugestões exigem vínculo no louvor e vídeo válido, sem acesso ao cadastro interno', () async {
+      final recepcao = await contaLouvor('recepcao.sugere', louvor: false);
+      final integrante = await contaLouvor('louvor.sugere');
+      final corpo = {'titulo': 'Canção', 'cantor': 'Cantor', 'referencia': 'https://example.com/video'};
+      expect((await chamar('POST', '/api/minha-escala/sugestoes', token: integrante, json: corpo)).$1, 400);
+      expect((await chamar('POST', '/api/minha-escala/sugestoes', token: recepcao, json: corpo)).$1, 403);
+      expect((await chamar('POST', '/api/minha-escala/sugestoes', json: corpo)).$1, 401);
+      expect((await chamar('GET', '/api/minha-escala', token: recepcao)).$2['podeSugerirLouvor'], false);
+      expect(store.listar('repertorio'), isEmpty);
+    });
+
+    test('destinatários de sugestões são configuráveis, validados e sem repetição', () async {
+      expect((await chamar('PUT', '/api/admin/configuracoes', token: admin,
+          json: {'emailSugestoesLouvor': 'lider@example.com; EQUIPE@example.com, lider@example.com'})).$1, 200);
+      final cfg = (await chamar('GET', '/api/admin/configuracoes', token: admin)).$2;
+      expect(cfg['emailSugestoesLouvor'], 'lider@example.com, equipe@example.com');
+      expect((await chamar('PUT', '/api/admin/configuracoes', token: admin,
+          json: {'emailSugestoesLouvor': 'invalido'})).$1, 400);
+    });
+
+    test('nova sugestão notifica todos os destinatários uma vez, sem reenviar duplicata concorrente', () async {
+      final token = await contaLouvor('email.sugere');
+      await chamar('PUT', '/api/admin/configuracoes', token: admin,
+          json: {'emailSugestoesLouvor': 'lider@example.com, equipe@example.com'});
+      final corpo = {'titulo': 'Canção do email', 'cantor': 'Cantor', 'referencia': 'https://youtu.be/AbCdEfGhIjK'};
+      final resultados = await Future.wait([
+        chamar('POST', '/api/minha-escala/sugestoes', token: token, json: corpo),
+        chamar('POST', '/api/minha-escala/sugestoes', token: token, json: corpo),
+      ]);
+      expect(resultados.map((r) => r.$1), containsAll([201, 409]));
+      expect(avisosLouvor, hasLength(1));
+      expect(avisosLouvor.single['destinatarios'], ['lider@example.com', 'equipe@example.com']);
+      expect(avisosLouvor.single['resumo']['titulo'], 'Canção do email');
+      expect(avisosLouvor.single['url'], contains('/painel?aba=repertorio&musica='));
+      expect(store.listar('repertorio').single['sugestao']['notificacao'], 'enviado');
+      expect(resultados.firstWhere((r) => r.$1 == 201).$2.containsKey('notificacao'), false);
+    });
+
+    test('falha no SMTP e falta de configuração não impedem registrar sugestões', () async {
+      final token = await contaLouvor('falha.sugere');
+      final corpo = {'titulo': 'Sem email', 'cantor': 'Cantor', 'referencia': 'https://youtu.be/AbCdEfGhIjK'};
+      final (st, primeira) = await chamar('POST', '/api/minha-escala/sugestoes', token: token, json: corpo);
+      expect(st, 201);
+      expect(store.buscar('repertorio', primeira['id'])!['sugestao']['notificacao'], 'nao_configurado');
+      await chamar('PUT', '/api/admin/configuracoes', token: admin, json: {'emailSugestoesLouvor': 'lider@example.com'});
+      falharAvisoLouvor = true;
+      final (st2, segunda) = await chamar('POST', '/api/minha-escala/sugestoes', token: token,
+          json: {...corpo, 'titulo': 'Falha no email', 'referencia': 'https://youtu.be/ZyXwVuTsRqP'});
+      expect(st2, 201);
+      final atual = store.buscar('repertorio', segunda['id'])!;
+      expect(atual['status'], 'Em análise');
+      expect(atual['sugestao']['notificacao'], 'falha');
+      await chamar('PUT', '/api/repertorio/${segunda['id']}', token: admin,
+          json: {'observacoesInternas': 'Não pode aparecer', 'sugestao': {'usuarioId': 'adulterado'}});
+      final minhas = (await chamar('GET', '/api/minha-escala/sugestoes', token: token)).$2 as List;
+      expect(minhas, hasLength(2));
+      expect(jsonEncode(minhas), isNot(contains('Não pode aparecer')));
+      expect(jsonEncode(minhas), isNot(contains('lider@example.com')));
+      final leitor = await criarUsuario('telao.sugestoes', Perfil.telao);
+      final lista = (await chamar('GET', '/api/repertorio', token: leitor)).$2 as List;
+      expect(lista.every((m) => !m.containsKey('sugestao')), true);
+      final zip = await backup.gerarZip();
+      await store.substituir('repertorio', []);
+      await Restauracao(store: store, backup: backup, pastaDados: store.pasta,
+          pastaCartazes: p.join(tmp.path, 'cartazes')).restaurar(zip);
+      expect(store.buscar('repertorio', segunda['id'])!['sugestao']['notificacao'], 'falha');
+    });
+
+    test('artistas internos reutilizáveis com vários vínculos por música', () async {
+      final (status, artista) = await chamar('POST', '/api/repertorio/artistas', token: admin,
+          json: {'nome': 'Ana', 'biografia': 'História da Ana', 'origem': 'Brasil', 'links': ['https://example.com/ana']});
+      expect(status, 201);
+      final id = artista['id'];
+      final (_, outro) = await chamar('POST', '/api/repertorio/artistas', token: admin, json: {'nome': 'Bia'});
+      final musicaId = await musica('Com artistas');
+      final (st, vinculada) = await chamar('PUT', '/api/repertorio/$musicaId', token: admin,
+          json: {'cantorIds': [id, outro['id']], 'compositorIds': [id], 'biografiaCantor': 'Texto antigo'});
+      expect(st, 200);
+      expect(vinculada['cantorIds'], [id, outro['id']]);
+      expect(vinculada['compositorIds'], [id]);
+      await chamar('PUT', '/api/repertorio/artistas/$id', token: admin, json: {'biografia': 'Atualizada'});
+      final artistas = (await chamar('GET', '/api/repertorio/artistas', token: admin)).$2 as List;
+      expect(artistas.firstWhere((a) => a['id'] == id)['biografia'], 'Atualizada');
+      expect(store.buscar('repertorio', musicaId)!['biografiaCantor'], 'Texto antigo');
+      expect((await chamar('PUT', '/api/repertorio/$musicaId', token: admin,
+          json: {'cantorIds': ['inexistente']})).$1, 400);
+      expect((await chamar('PUT', '/api/repertorio/$musicaId', token: admin,
+          json: {'cantorIds': [id, id]})).$1, 400);
+      expect((await chamar('POST', '/api/repertorio/artistas', token: admin,
+          json: {'nome': 'Inseguro', 'foto': 'javascript:alert(1)'})).$1, 400);
+      final leitor = await criarUsuario('artistas.leitor', Perfil.telao);
+      expect((await chamar('GET', '/api/repertorio/artistas', token: leitor)).$1, 403);
+      expect((await chamar('POST', '/api/repertorio/artistas', token: leitor, json: {'nome': 'Não'})).$1, 403);
+      expect((await chamar('PUT', '/api/repertorio/artistas/$id', token: leitor, json: {'nome': 'Não'})).$1, 403);
+      final lista = (await chamar('GET', '/api/repertorio', token: leitor)).$2 as List;
+      final semDadosInternos = lista.firstWhere((m) => m['id'] == musicaId) as Map;
+      for (final campo in ['cantorIds', 'compositorIds', 'biografiaCantor', 'biografiaCompositor']) {
+        expect(semDadosInternos.containsKey(campo), isFalse, reason: campo);
+      }
+      expect((await chamar('GET', '/api/repertorio/artistas')).$1, 401);
     });
 
     test('ficha da música sugere título e cantor pelo link do YouTube, só para quem edita o louvor', () async {
@@ -929,13 +1085,21 @@ void main() {
 
     test('backup e restauração preservam o repertório', () async {
       final id = await musica('Bondade de Deus', tom: 'D');
+      final (_, artista) = await chamar('POST', '/api/repertorio/artistas', token: admin,
+          json: {'nome': 'Artista do backup', 'biografia': 'História preservada'});
+      await chamar('PUT', '/api/repertorio/$id', token: admin,
+          json: {'cantorIds': [artista['id']], 'compositorIds': [artista['id']]});
       final zip = await backup.gerarZip();
       await store.substituir('repertorio', []);
+      await store.substituir('artistasRepertorio', []);
       expect(store.listar('repertorio'), isEmpty);
       final restauracao = Restauracao(store: store, backup: backup,
           pastaDados: store.pasta, pastaCartazes: p.join(tmp.path, 'cartazes'));
       await restauracao.restaurar(zip);
       expect(store.buscar('repertorio', id)?['titulo'], 'Bondade de Deus');
+      expect(store.buscar('repertorio', id)?['cantorIds'], [artista['id']]);
+      expect(store.buscar('repertorio', id)?['compositorIds'], [artista['id']]);
+      expect(store.buscar('artistasRepertorio', artista['id'])?['biografia'], 'História preservada');
     });
 
     test('semana em elaboração ou firme: a Minha Escala só mostra a firme, menos para o ministro', () async {

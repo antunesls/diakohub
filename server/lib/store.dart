@@ -29,6 +29,7 @@ class Store {
   // Serializa as operações inteiras (ler o estado, gravar, publicar), na ordem pedida.
   Future<void> _fila = Future.value();
   Future<void> _filaCasais = Future.value();
+  Future<void> _filaRepertorio = Future.value();
   static final _filasPatrimonio = <String, Future<void>>{};
   static final _zonaPatrimonio = Object();
 
@@ -63,6 +64,13 @@ class Store {
     return resultado;
   }
 
+  /// Serializa cadastro, sugestões e análise para evitar duplicatas e perda de metadados.
+  Future<T> serializarRepertorio<T>(Future<T> Function() operacao) {
+    final resultado = _filaRepertorio.then((_) => operacao());
+    _filaRepertorio = resultado.then<void>((_) {}, onError: (Object _, StackTrace __) {});
+    return resultado;
+  }
+
   /// Compartilha o bloqueio entre encontros, roteiros e limpeza de membros.
   /// Não é uma transação entre coleções; cada gravação continua atômica por arquivo.
   Future<T> serializarCasais<T>(Future<T> Function() operacao) {
@@ -72,7 +80,7 @@ class Store {
   }
 
   static const colecoes = ['recados', 'motivos', 'membros', 'solicitacoesMembros', 'mensagens', 'galeria', 'visitas', 'escalas',
-    'indisponibilidades', 'linksEscala', 'repertorio', 'palavras', 'roteiros', 'escolhasPalavra', 'gestaoCasa', 'atas',
+    'indisponibilidades', 'linksEscala', 'repertorio', 'artistasRepertorio', 'palavras', 'roteiros', 'escolhasPalavra', 'gestaoCasa', 'atas',
     'ministerios', 'devocionais', 'assinaturasDevocionais', 'enviosDevocionais', 'trilhasDevocionais', 'configDevocionais',
     'casaisContatos', 'casaisEnvios', 'encontros', 'inscricoes', 'tarefasEncontros', 'materiais', 'tiposMaterial', 'convidados', 'semanasEscala',
     'bazarEdicoes', 'bazarItens', 'bazarDoacoes', 'bazarCaixas', 'bazarVendas', 'bazarFundo',

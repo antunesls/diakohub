@@ -2,6 +2,37 @@ import 'package:diako_server/repertorio.dart';
 import 'package:test/test.dart';
 
 void main() {
+  test('artista valida nome, limites, links HTTPS e preserva biografia como texto', () {
+    final perfil = validarArtistaRepertorio({'nome': '  Ana  ', 'biografia': 'Linha 1\nLinha 2',
+      'foto': 'https://example.com/foto.jpg', 'links': [' https://example.com/ana ']});
+    expect(perfil['nome'], 'Ana');
+    expect(perfil['biografia'], 'Linha 1\nLinha 2');
+    expect(perfil['links'], ['https://example.com/ana']);
+    for (final dados in <Map<String, dynamic>>[
+      {'nome': ''}, {'nome': 12}, {'nome': 'A', 'biografia': 'x' * 10001},
+      {'nome': 'A', 'links': 'https://example.com'}, {'nome': 'A', 'links': [1]},
+      {'nome': 'A', 'links': List.filled(11, 'https://example.com')},
+      {'nome': 'A', 'links': ['javascript:alert(1)']}, {'nome': 'A', 'foto': 'http://example.com/a'},
+      {'nome': 'A', 'foto': 'https://usuario:senha@example.com/a'},
+    ]) {
+      expect(() => validarArtistaRepertorio(dados), throwsFormatException, reason: '$dados');
+    }
+  });
+
+  test('vínculos aceitam múltiplas funções, ficam imutáveis e rejeitam dados inválidos', () {
+    final dados = {'titulo': 'Canção', 'cantor': 'Nome antigo', 'biografiaCantor': 'Biografia antiga',
+      'cantorIds': ['a', 'b'], 'compositorIds': ['a']};
+    final m = RepertorioMusica.fromJson(dados);
+    expect(m.toJson()['cantorIds'], ['a', 'b']);
+    expect(m.comId('nova').compositorIds, ['a']);
+    expect(m.biografiaCantor, 'Biografia antiga');
+    expect(() => m.cantorIds.add('c'), throwsUnsupportedError);
+    for (final lista in <Object>['a', ['a', 'a'], [''], [1], List.filled(31, 'a')]) {
+      expect(() => RepertorioMusica.fromJson({...dados, 'cantorIds': lista}), throwsFormatException);
+    }
+    expect(RepertorioMusica.fromJson({...dados, 'cantorIds': []}).cantorIds, isEmpty);
+  });
+
   test('referência do YouTube aceita somente vídeo e domínio confiáveis', () {
     expect(idVideoYoutube('https://www.youtube.com/watch?v=dQw4w9WgXcQ&t=42'), 'dQw4w9WgXcQ');
     expect(idVideoYoutube('https://youtu.be/dQw4w9WgXcQ'), 'dQw4w9WgXcQ');

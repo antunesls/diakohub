@@ -127,6 +127,20 @@ Cada ministério tem as suas pessoas, e uma pessoa pode estar em vários. Consel
 
 ### Cultos
 
+#### Artistas do repertório (interno)
+
+Na ficha da música em **Repertório**, a seção **Artistas e biografias · interno** permite vincular vários intérpretes e compositores. A mesma pessoa pode exercer as duas funções e participar de várias músicas. Busque um artista existente ou cadastre nome artístico, nome completo, origem, biografia, foto por link HTTPS e links oficiais.
+
+**Salvar artista** grava o perfil compartilhado imediatamente; uma edição vale para todas as músicas vinculadas. **Salvar** na ficha grava os vínculos da música. Desvincular não exclui o artista. Os nomes e biografias antigos continuam preservados, sem separação automática de nomes; o campo Cantor / intérprete continua definindo o nome exibido na escala. Perfis e biografias ficam restritos à gestão do louvor, não aparecem na Minha escala nem no site público e entram no backup completo (o CSV antigo não transporta os novos perfis e vínculos).
+
+#### Sugestões de louvor
+
+Integrantes ativos do Louvor/Música, com a conta vinculada à ficha de membro, encontram **Sugerir louvor** e **Minhas sugestões · acompanhar status** na Minha escala, mesmo sem cultos próximos. Informe nome da música, intérprete e vídeo do YouTube; compositor(es), tom original e observações são opcionais. O servidor registra autoria e data e bloqueia músicas/vídeos já cadastrados, inclusive sugestões pendentes. Há limite de 5 tentativas a cada 10 minutos por conta.
+
+A música entra no Repertório como **Em análise**, fora do seletor das escalas. A comissão abre a ficha, revisa e salva como **OK** para aprovar ou **Inativo** para não aprovar, com justificativa obrigatória. O integrante vê somente suas sugestões e a resposta da comissão, sem biografias, destinatários ou anotações internas. Uma música aprovada que for inativada posteriormente mantém o resultado histórico da aprovação.
+
+Em **Administração → Avisos por e-mail → Destinatários de sugestões de louvor**, configure até 20 e-mails, separados por vírgula, ponto e vírgula ou quebra de linha. Usa o SMTP existente e cópia oculta, com música, intérprete, solicitante, data, vídeo e link autenticado para a ficha. Vazio desativa o aviso. Uma falha não desfaz a sugestão: a ficha informa se o aviso foi aceito pelo SMTP, falhou/ficou incerto, não estava configurado ou foi interrompido. Não há reenvio automático; aceitação pelo SMTP não comprova entrega. Sugestões e resultados fazem parte do backup completo, não do CSV antigo.
+
 #### Escalas
 - **Escalas pastoral e do louvor:** cultos do mês gerados pelos horários cadastrados, sugestão de pessoas por ministério, avisos de conflito e de indisponibilidade e texto pronto para o WhatsApp.
 - **Cultos sem escala:** em `/admin › Página inicial › Participação nas escalas`, marque Pastoral e Louvor por horário. Desmarcar não tira o culto do site e vale para hoje e datas futuras, sem apagar pessoas ou músicas; o histórico passado é preservado. Depois de reativar um horário, gere os cultos do mês novamente.

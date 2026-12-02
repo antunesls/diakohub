@@ -174,3 +174,10 @@ details.rep-bloco:not([open]) { gap: 0; }
   .rep-grade, .rep-grade3 { grid-template-columns: minmax(0, 1fr); }
 }
 .rep-interna { border-style: dashed; background: var(--fundo); }
+/* Perfis internos vinculados à ficha; mantém a grade e os controles do repertório. */
+.rep-artistas-grupo { margin-block: 1rem; }
+.rep-artista { display: flex; gap: 12px; padding-block: 12px; border-bottom: 1px solid var(--borda, #ddd); overflow-wrap: anywhere; }
+.rep-artista > div { min-width: 0; flex: 1; }
+.rep-artista img { width: 64px; height: 64px; object-fit: cover; border-radius: 8px; }
+.rep-artista-bio { white-space: pre-wrap; max-height: 16rem; overflow: auto; }
+.rep-artista-link { display: block; margin-block: 4px; }

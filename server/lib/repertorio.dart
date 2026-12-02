@@ -15,6 +15,53 @@ String? idVideoYoutube(String referencia) {
   return id != null && RegExp(r'^[A-Za-z0-9_-]{11}$').hasMatch(id) ? id : null;
 }
 
+/// Perfil compartilhado somente pela gestão do repertório. URLs nunca são buscadas pelo servidor.
+Map<String, dynamic> validarArtistaRepertorio(Map<String, dynamic> dados) {
+  String texto(String chave, int limite) {
+    final valor = dados[chave] ?? '';
+    if (valor is! String || valor.trim().length > limite) throw FormatException('Campo $chave inválido.');
+    return valor.trim();
+  }
+  String url(String valor) {
+    if (valor.isEmpty) return valor;
+    final uri = Uri.tryParse(valor);
+    if (uri == null || uri.scheme != 'https' || uri.host.isEmpty || uri.userInfo.isNotEmpty) {
+      throw const FormatException('Use links HTTPS válidos para foto e links oficiais.');
+    }
+    return valor;
+  }
+  final nome = texto('nome', 120);
+  if (nome.isEmpty) throw const FormatException('Informe o nome do artista.');
+  final links = dados['links'] ?? const [];
+  if (links is! List || links.length > 10 || links.any((v) => v is! String || v.length > 500)) {
+    throw const FormatException('Informe até 10 links oficiais válidos.');
+  }
+  return {
+    'id': texto('id', 100), 'nome': nome, 'nomeCompleto': texto('nomeCompleto', 200),
+    'origem': texto('origem', 200), 'biografia': texto('biografia', 10000),
+    'foto': url(texto('foto', 500)), 'links': [for (final link in links) if ((link as String).trim().isNotEmpty) url(link.trim())],
+  };
+}
+
+/// Proveniência interna da sugestão; os integrantes recebem apenas uma projeção limitada.
+Map<String, dynamic>? validarSugestaoRepertorio(Object? valor) {
+  if (valor == null) return null;
+  if (valor is! Map<String, dynamic>) throw const FormatException('Sugestão inválida.');
+  final d = Map<String, dynamic>.from(valor);
+  for (final chave in ['usuarioId', 'membroId', 'nome', 'enviadaEm']) {
+    if (d[chave] is! String || (d[chave] as String).isEmpty || (d[chave] as String).length > 200) {
+      throw const FormatException('Autoria da sugestão inválida.');
+    }
+  }
+  if (DateTime.tryParse(d['enviadaEm'] as String) == null ||
+      !{'Em análise', 'Aprovada', 'Não aprovada'}.contains(d['situacao']) ||
+      !{'pendente', 'enviado', 'falha', 'nao_configurado'}.contains(d['notificacao']) ||
+      d['justificativa'] is! String || (d['justificativa'] as String).length > 2000) {
+    throw const FormatException('Situação da sugestão inválida.');
+  }
+  return Map.unmodifiable(d);
+}
+
 /// Música cadastrada pela equipe; a planilha serve apenas para importação inicial.
 class RepertorioMusica {
   const RepertorioMusica({
@@ -35,6 +82,9 @@ class RepertorioMusica {
     this.primeiraNota = '',
     this.biografiaCantor = '',
     this.biografiaCompositor = '',
+    this.cantorIds = const [],
+    this.compositorIds = const [],
+    this.sugestao,
     this.ativo = true,
   });
 
@@ -47,6 +97,8 @@ class RepertorioMusica {
   /// Nulo em cadastros antigos; vazio significa "Não definido" explicitamente.
   final String? tomSelecionado;
   final bool ativo;
+  final List<String> cantorIds, compositorIds;
+  final Map<String, dynamic>? sugestao;
 
   /// O primeiro tom da anotação (ex.: "Em (Intro: C...)" → "Em").
   String get tomPadrao => tomSelecionado ?? RegExp(r'(?:^|[^A-Za-z])([A-G](?:#|b)?m?)(?=$|[^A-Za-z#])', caseSensitive: false)
@@ -62,6 +114,9 @@ class RepertorioMusica {
         if (primeiraNota.isNotEmpty) 'primeiraNota': primeiraNota,
         if (observacoesInternas.isNotEmpty) 'observacoesInternas': observacoesInternas,
         'biografiaCantor': biografiaCantor, 'biografiaCompositor': biografiaCompositor, 'ativo': ativo,
+        if (cantorIds.isNotEmpty) 'cantorIds': cantorIds,
+        if (compositorIds.isNotEmpty) 'compositorIds': compositorIds,
+        if (sugestao != null) 'sugestao': sugestao,
       };
 
   factory RepertorioMusica.fromJson(Map<String, dynamic> j) {
@@ -73,6 +128,13 @@ class RepertorioMusica {
       return texto;
     }
 
+    List<String> ids(String chave) {
+      final lista = j[chave] ?? const [];
+      if (lista is! List || lista.length > 30 || lista.any((v) => v is! String || v.isEmpty || v.length > 100) || lista.toSet().length != lista.length) {
+        throw FormatException('Vínculos de $chave inválidos.');
+      }
+      return List<String>.unmodifiable(lista);
+    }
     final id = campo('id', 100), titulo = campo('titulo', 120), cantor = campo('cantor', 120);
     if (titulo.isEmpty || cantor.isEmpty) throw const FormatException('Título e cantor são obrigatórios.');
     if (j['ativo'] != null && j['ativo'] is! bool) throw const FormatException('Status ativo inválido.');
@@ -94,6 +156,8 @@ class RepertorioMusica {
        tomDiakonia: campo('tomDiakonia', 500), tomSelecionado: tomSelecionado, bpm: campo('bpm', 40),
       primeiraNota: primeiraNota,
       biografiaCantor: campo('biografiaCantor', 10000),
+      cantorIds: ids('cantorIds'), compositorIds: ids('compositorIds'),
+      sugestao: validarSugestaoRepertorio(j['sugestao']),
       biografiaCompositor: campo('biografiaCompositor', 10000), ativo: j['ativo'] as bool? ?? true,
     );
   }

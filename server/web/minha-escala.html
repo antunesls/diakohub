@@ -151,6 +151,14 @@
     <h2 class="secao-titulo" id="depois-titulo" hidden>Depois</h2>
     <div class="lista-compacta" id="depois" hidden></div>
     <div class="avisos-ind" id="avisos"></div>
+    <section class="cartao" id="sugestoes-louvor-acoes" hidden aria-label="Sugestões de louvor">
+      <h2>Repertório do louvor</h2>
+      <p class="dica">Tem uma música para indicar? Envie para a comissão e acompanhe a análise.</p>
+      <div class="acoes">
+        <button type="button" class="botao" id="abrir-sugerir-louvor" aria-haspopup="dialog">Sugerir louvor</button>
+        <button type="button" class="botao secundario" id="abrir-minhas-sugestoes" aria-haspopup="dialog">Minhas sugestões · acompanhar status</button>
+      </div>
+    </section>
     <p id="resultado" role="status"></p>
     <p class="dica" style="text-align:center;margin-top:18px">Sua escala é acessível somente após o login.</p>
 
@@ -228,6 +236,7 @@
 <script src="/primeiro-acesso.js?v=1"></script>
 <script src="/ensaio-player.js?v=2"></script>
 <script src="/aviso-whatsapp.js?v=5"></script>
+<script src="/sugestoes-louvor.js?v=1"></script>
 <script>
   const $ = (id) => document.getElementById(id);
   // O QR é comum a todos; o servidor identifica o membro pela sessão autenticada.
@@ -240,7 +249,7 @@
       headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token },
       body: corpo === undefined ? undefined : JSON.stringify(corpo) });
     const j = await r.json().catch(() => ({}));
-    if (r.status === 401) { token = null; localStorage.removeItem('diako_token'); $('entrar').hidden = false; $('conteudo').hidden = true; document.body.classList.remove('com-acoes'); }
+    if (r.status === 401) { SugestoesLouvor.fechar(); token = null; localStorage.removeItem('diako_token'); $('entrar').hidden = false; $('conteudo').hidden = true; document.body.classList.remove('com-acoes'); }
     if (!r.ok) throw new Error(j.erro || 'Não foi possível carregar. Tente de novo.');
     return j;
   }
@@ -446,6 +455,8 @@
   function desenhar() {
     $('carregando').hidden = true;
     $('conteudo').hidden = false;
+    $('sugestoes-louvor-acoes').hidden = !dados.podeSugerirLouvor && !dados.temSugestoesLouvor;
+    $('abrir-sugerir-louvor').hidden = !dados.podeSugerirLouvor;
     $('ola').textContent = 'Olá, ' + dados.nome;
     $('abrir-conta').textContent = (dados.nome || '?').trim().charAt(0).toUpperCase();
     $('conta-nome').textContent = dados.nome + ' · ' + dados.igreja;
@@ -598,6 +609,14 @@
   });
   $('agenda-fechar').addEventListener('click', () => $('dlg-agenda').close());
 
+  function abrirSugestoesLouvor(modo) {
+    const sessao = token;
+    SugestoesLouvor.abrir({ chamar, modo, podeSugerir: !!dados?.podeSugerirLouvor,
+      ativo: () => !!sessao && token === sessao && !$('conteudo').hidden });
+  }
+  $('abrir-sugerir-louvor').addEventListener('click', () => abrirSugestoesLouvor('nova'));
+  $('abrir-minhas-sugestoes').addEventListener('click', () => abrirSugestoesLouvor('minhas'));
+
   $('form-login').addEventListener('submit', async (e) => {
     e.preventDefault();
     $('erro-login').hidden = true;
@@ -614,6 +633,7 @@
     } catch (err) { $('erro-login').textContent = err.message; $('erro-login').hidden = false; }
   });
   $('sair').addEventListener('click', async () => {
+    SugestoesLouvor.fechar();
     if ($('dlg-conta').open) $('dlg-conta').close();
     document.body.classList.remove('com-acoes');
     await chamar('/api/logout', {}).catch(() => {});
@@ -621,6 +641,7 @@
     $('conteudo').hidden = true; $('invalido').hidden = true; $('entrar').hidden = false;
   });
   $('trocar-conta').addEventListener('click', async () => {
+    SugestoesLouvor.fechar();
     if (token) await chamar('/api/logout', {}).catch(() => {});
     token = null; localStorage.removeItem('diako_token');
     $('invalido').hidden = true; $('entrar').hidden = false;
