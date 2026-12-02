@@ -16,6 +16,7 @@ import 'package:diako_server/historico.dart';
 import 'package:diako_server/holyrics.dart';
 import 'package:diako_server/limpeza_escalas.dart';
 import 'package:diako_server/ministerios.dart';
+import 'package:diako_server/migracao_biografias.dart';
 import 'package:diako_server/store.dart';
 import 'package:diako_server/tablets_locais.dart';
 import 'package:diako_server/usuarios.dart';
@@ -40,6 +41,9 @@ Future<void> main(List<String> args) async {
 
   final store = Store(config.pastaDados);
   await store.carregar();
+  // Antes de aceitar requisições: backup privado, artistas primeiro e remoção só dos casos claros.
+  final biografias = await migrarBiografias(store);
+  if (biografias.alterou) stdout.writeln('Repertório: ${biografias.transferencias.length} biografia(s) transferida(s); ${biografias.pendencias.length} ocorrência(s) para revisão.');
   // Quem foi excluído do cadastro antes de a exclusão limpar as escalas ainda aparecia nelas
   // como "(pessoa removida)". Não faz nada quando não há sobras.
   final orfas = await limparEscalasOrfas(store);

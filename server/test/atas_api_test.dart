@@ -162,6 +162,22 @@ void main() {
     expect((await chamar('POST', '/api/ministerios', token: secretaria, json: {'nome': 'jovens'})).$1, 400, reason: 'nome repetido');
   });
 
+  test('lista de presença: quem participa do conselho ou do ministério, só para quem registra as atas dele', () async {
+    final (_, lista) = await chamar('GET', '/api/ministerios', token: secretaria);
+    final ids = {for (final m in lista['ministerios'] as List) m['nome']: m['id']};
+    final (st, conselho) = await chamar('GET', '/api/atas/participantes/conselho', token: secretaria);
+    expect(st, 200, reason: '$conselho');
+    expect([for (final p in conselho as List) p['nome']], ['Ana Souza']);
+    expect(conselho.first.containsKey('email'), isFalse);
+    expect([for (final p in (await chamar('GET', '/api/atas/participantes/${ids['Louvor']}', token: secretaria)).$2 as List) p['id']], ['m1']);
+    // Bruno é do Infantil: não vê quem é do Conselho nem do Louvor.
+    expect((await chamar('GET', '/api/atas/participantes/conselho', token: bruno)).$1, 410);
+    expect((await chamar('GET', '/api/atas/participantes/${ids['Louvor']}', token: bruno)).$1, 410);
+    expect((await chamar('GET', '/api/atas/participantes/${ids['Infantil']}', token: bruno)).$1, 200);
+    expect((await chamar('GET', '/api/atas/participantes/nao-existe', token: pastor)).$1, 410);
+    expect((await chamar('GET', '/api/atas/participantes/conselho', token: midia)).$1, 403);
+  });
+
   test('fluxo completo: finaliza, gera PDF, envia, aprova e trava', () async {
     final ata = (await chamar('POST', '/api/atas', token: secretaria, json: conselho())).$2;
     final id = ata['id'];

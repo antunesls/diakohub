@@ -1,0 +1,251 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Atas e Patrimônio passo a passo</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600&family=Inter:wght@400;500;600;700&display=swap">
+<style>
+/* VOICE work: proposta de tela para o painel DiakoHub, a mesma linguagem do Bazar passo a passo já aprovado
+   IDEA o livro de atas e a ficha de inventário, preenchidos etapa por etapa
+   PICTURE o painel redesenhado com a trilha de passos e o passo aberto, um por módulo
+   COLOUR tokens do site: fundo #f7f5f0, verde-petróleo #1f5f5b, ok #2e7d4f, âmbar, perigo #b3261e
+   TYPE Fraunces nos títulos + Inter no texto, como estilo.css
+   LAYOUT seletor no topo (Atas / Patrimônio A / Patrimônio B); cada um numa moldura de painel; no celular o menu some */
+:root{color-scheme:light dark;
+--fundo:light-dark(#f7f5f0,#151917);--sup:light-dark(#fff,#1e2321);--neutro:light-dark(#f1eee6,#262c29);
+--texto:light-dark(#2e2d2a,#ecebe6);--suave:light-dark(#5f5c55,#a9aca6);--borda:light-dark(#cfcabd,#3d4440);--linha:light-dark(#e4e0d6,#2f3532);
+--pri:light-dark(#1f5f5b,#6fb5ad);--pri-txt:light-dark(#fff,#0f1a18);--pri-suave:light-dark(#dceae7,#20332f);
+--ok:light-dark(#2e7d4f,#7cc79a);--ok-suave:light-dark(#e1f0e6,#1d3326);--av:light-dark(#8a5a12,#e0b86a);--av-suave:light-dark(#f7ecd8,#3a2f1b);
+--perigo:light-dark(#b3261e,#f08b84);--perigo-suave:light-dark(#f9e3e1,#3d2220);--raio:16px}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--fundo);color:var(--texto);font:16px/1.55 Inter,system-ui,"Segoe UI",sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:Fraunces,Georgia,serif;font-weight:600;line-height:1.1;letter-spacing:-.01em;margin:0}
+.wrap{max-width:1240px;margin:0 auto;padding:28px max(3vw,16px) 64px}
+.cab h1{font-size:clamp(30px,4.5vw,44px);text-wrap:balance}
+.cab p{max-width:70ch;color:var(--suave);margin:10px 0 0}
+.opcoes{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:10px;margin:22px 0 18px}
+.op{all:unset;cursor:pointer;background:var(--sup);border:1.5px solid var(--linha);border-radius:14px;padding:12px 14px;display:flex;flex-direction:column;gap:2px}
+.op b{font-size:16px}.op span{font-size:14px;color:var(--suave)}
+.op[aria-pressed=true]{border-color:var(--pri);box-shadow:0 0 0 2px var(--pri) inset}
+.op:focus-visible,button:focus-visible,a:focus-visible{outline:3px solid var(--pri);outline-offset:2px}
+.moldura{display:grid;grid-template-columns:210px minmax(0,1fr);background:var(--sup);border:1px solid var(--linha);border-radius:18px;overflow:hidden;min-height:640px}
+.menu{background:var(--neutro);padding:16px 10px;border-right:1px solid var(--linha);font-size:14px}
+.menu h4{margin:14px 8px 6px;font-size:13px;color:var(--suave);font-weight:600}
+.menu a{display:flex;justify-content:space-between;gap:6px;padding:8px 10px;border-radius:10px;color:var(--texto);text-decoration:none}
+.menu a.at{background:var(--pri);color:var(--pri-txt);font-weight:600}
+.menu .sai{color:var(--suave);text-decoration:line-through;font-size:13px;padding:3px 10px}
+.main{padding:22px clamp(14px,2.4vw,28px);display:flex;flex-direction:column;gap:18px}
+.topo{display:flex;flex-wrap:wrap;gap:10px 16px;align-items:flex-end;justify-content:space-between}
+.topo h2{font-size:30px}.topo p{margin:4px 0 0;color:var(--suave);font-size:15px}
+.sobre{font-size:13px;font-weight:600;color:var(--pri);margin:0 0 4px}
+.btn{display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:0 16px;border-radius:12px;border:1.5px solid var(--pri);background:var(--pri);color:var(--pri-txt);font:600 15px Inter,sans-serif;cursor:pointer;text-decoration:none;white-space:nowrap}
+.btn.sec{background:transparent;color:var(--pri)}.btn.peq{min-height:36px;padding:0 12px;font-size:14px;border-radius:10px}
+input,select,textarea{font:16px Inter,sans-serif;color:var(--texto);background:var(--sup);border:1.5px solid var(--borda);border-radius:10px;padding:9px 11px;min-height:44px;width:100%}
+textarea{min-height:70px;resize:vertical}
+label{font-size:14px;font-weight:500;display:flex;flex-direction:column;gap:4px}
+.pill{display:inline-block;font-size:12.5px;font-weight:600;padding:2px 10px;border-radius:12px;white-space:nowrap;background:var(--neutro);color:var(--suave)}
+.pill.ok{background:var(--ok-suave);color:var(--ok)}.pill.av{background:var(--av-suave);color:var(--av)}.pill.al{background:var(--perigo-suave);color:var(--perigo)}.pill.pri{background:var(--pri-suave);color:var(--pri)}
+.trilha{display:grid;grid-template-columns:repeat(var(--n),minmax(0,1fr));gap:4px;position:relative}
+.trilha::before{content:"";position:absolute;left:6%;right:6%;top:19px;height:3px;background:var(--linha)}
+.pa{all:unset;cursor:pointer;display:flex;flex-direction:column;align-items:center;gap:5px;text-align:center;position:relative;z-index:1;padding:0 2px 6px;border-radius:10px}
+.bola{width:40px;height:40px;border-radius:50%;display:grid;place-items:center;font-weight:700;font-size:15px;background:var(--sup);border:2.5px solid var(--borda);color:var(--suave)}
+.pa .nm{font-size:13px;font-weight:600;line-height:1.2}.pa .st{font-size:12px;color:var(--suave);line-height:1.25}
+.pa.feito .bola{background:var(--ok);border-color:var(--ok);color:#fff}
+.pa.anda .bola{border-color:var(--av);color:var(--av);background:var(--av-suave)}
+.pa.na .bola{border-style:dashed}.pa.na .nm{color:var(--suave)}
+.pa.at .bola{box-shadow:0 0 0 5px var(--pri-suave);border-color:var(--pri);color:var(--pri)}
+.pa.at .nm{color:var(--pri)}
+.passo{border:1px solid var(--linha);border-radius:var(--raio);padding:20px;display:flex;flex-direction:column;gap:14px;background:var(--sup)}
+.passo-cab{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:baseline;justify-content:space-between}
+.passo-cab h3{font-size:24px}.passo-cab p{margin:4px 0 0;color:var(--suave);font-size:15px;max-width:66ch}
+.falta{display:flex;flex-direction:column;gap:6px;margin:0;padding:0;list-style:none}
+.falta li{display:flex;gap:10px;align-items:flex-start;font-size:15px}
+.chk{flex:none;width:22px;height:22px;border-radius:6px;border:2px solid var(--borda);display:grid;place-items:center;font-size:13px;font-weight:700;margin-top:1px}
+.chk.s{background:var(--ok);border-color:var(--ok);color:#fff}
+.form{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px;align-items:end}
+.form .lg{grid-column:1/-1}
+.acoes{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.scroll{overflow-x:auto}
+table{width:100%;border-collapse:collapse;font-size:14px}
+th{text-align:left;font-size:12.5px;color:var(--suave);font-weight:600;padding:6px 8px;border-bottom:2px solid var(--pri)}
+td{padding:8px;border-bottom:1px solid var(--linha);vertical-align:middle}
+td.d,th.d{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.cod{font-family:ui-monospace,Consolas,monospace;font-size:13px;color:var(--suave)}
+.rod{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;border-top:1px solid var(--linha);padding-top:14px}
+.rod .dica{font-size:14px;color:var(--suave)}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.chip{border:1.5px solid var(--borda);border-radius:18px;padding:5px 12px;font-size:14px;background:var(--sup)}
+.chip.s{background:var(--pri-suave);border-color:var(--pri);color:var(--pri);font-weight:600}
+.texto{background:var(--neutro);border-radius:12px;padding:14px 16px;font-size:15px;line-height:1.6;max-height:260px;overflow:auto}
+.texto p{margin:0 0 8px}
+.livro{display:flex;flex-direction:column}
+.livro .ln{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 14px;align-items:center;padding:10px 4px;border-bottom:1px solid var(--linha)}
+.livro .ln small{display:block;color:var(--suave);font-size:13px}
+.mini{display:flex;gap:3px;align-items:center}.mini i{width:14px;height:6px;border-radius:3px;background:var(--linha)}.mini i.s{background:var(--ok)}.mini i.a{background:var(--av)}
+.tarefas{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px}
+.tarefa{all:unset;cursor:pointer;border:1.5px solid var(--linha);border-radius:14px;padding:14px 16px;display:flex;flex-direction:column;gap:4px;background:var(--sup)}
+.tarefa b{font-size:16px}.tarefa span{font-size:14px;color:var(--suave)}
+.tarefa[aria-pressed=true]{border-color:var(--pri);box-shadow:0 0 0 2px var(--pri) inset}
+.barra{height:12px;border-radius:6px;background:var(--neutro);overflow:hidden;display:flex}.barra i{height:100%}
+.foto{aspect-ratio:4/3;max-width:220px;border-radius:12px;background:linear-gradient(135deg,var(--neutro),var(--linha));display:grid;place-items:center;color:var(--suave);font-weight:600;font-size:14px}
+.etq{display:inline-grid;grid-template-columns:54px auto;gap:10px;align-items:center;border:1.5px dashed var(--borda);border-radius:10px;padding:10px 14px}
+.qr{width:54px;height:54px;background:repeating-conic-gradient(var(--texto) 0 25%,transparent 0 50%) 0 0/12px 12px;border-radius:4px}
+.nota{background:var(--pri-suave);border-radius:14px;padding:14px 18px;margin-top:18px;font-size:15px}
+.nota h3{font-size:19px;margin-bottom:6px}.nota ul{margin:6px 0 0;padding-left:20px}
+.amostra{font-size:13px;color:var(--suave);margin:8px 2px 0}
+@media(max-width:900px){.trilha{grid-template-columns:repeat(4,minmax(0,1fr));row-gap:14px}.trilha::before{display:none}}
+@media(max-width:720px){.moldura{grid-template-columns:minmax(0,1fr)}.menu{display:none}.pa .st{display:none}}
+@media(prefers-reduced-motion:no-preference){.passo{animation:ent .22s ease-out}@keyframes ent{from{opacity:0;transform:translateY(6px)}}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="cab">
+    <h1>Atas e Patrimônio no mesmo passo a passo do Bazar</h1>
+    <p>A mesma trilha no topo, com um passo aberto por vez, Voltar e Próximo, situação calculada a partir dos dados e nenhum passo travando o seguinte. Nas Atas a trilha acompanha uma ata do rascunho ao arquivo. No Patrimônio há duas formas, porque ele não tem um ciclo único: compare A e B.</p>
+  </header>
+  <div class="opcoes" role="group" aria-label="Propostas">
+    <button class="op" data-op="atas" aria-pressed="true"><b>Atas · Vida de uma ata</b><span>Da reunião ao arquivo: 8 passos por ata, em vez do formulário único.</span></button>
+    <button class="op" data-op="ptA" aria-pressed="false"><b>Patrimônio A · Assistentes por tarefa</b><span>Cadastrar, Emprestar e Conferir, cada um com a sua trilha curta.</span></button>
+    <button class="op" data-op="ptB" aria-pressed="false"><b>Patrimônio B · Ciclo do inventário</b><span>Uma trilha do inventário do ano; empréstimo continua num assistente curto.</span></button>
+  </div>
+  <div id="palco"></div>
+  <p class="amostra">Nomes, datas e equipamentos são de exemplo.</p>
+
+  <section class="nota">
+    <h3>Como cada um muda</h3>
+    <ul>
+      <li><b>Atas:</b> o formulário enorme num diálogo vira uma página por ata. A lista do livro mostra em que passo cada ata está, e os passos de Aprovação só aparecem para conselho, diretoria e assembleia. Para reuniões de ministério eles ficam tracejados, como "não se aplica". Depois de finalizada, os passos 1 a 4 ficam só para leitura, com o botão "Voltar para rascunho" no passo 5.</li>
+      <li><b>Patrimônio A:</b> é o mais simples de entender. Cada ação comum vira um assistente de 3 ou 4 passos em página cheia, no lugar dos diálogos. As listas de Equipamentos, Empréstimos e Conferências continuam como estão.</li>
+      <li><b>Patrimônio B:</b> é o mais parecido com o Bazar. O inventário anual, ou o de cada área, vira uma trilha de 5 passos: cadastrar o que falta, etiquetar, conferir, resolver divergências e assinar o relatório. O empréstimo, que acontece toda semana, fica num assistente curto à parte.</li>
+      <li>Minha recomendação é fazer as Atas como estão aqui e, no Patrimônio, a <b>B</b>, levando também o assistente de cadastro da A, que ajuda quem cadastra pelo computador.</li>
+    </ul>
+  </section>
+</div>
+
+<script>
+{
+const PILL = {feito:['ok','feito'],anda:['av','em andamento'],falta:['','a fazer'],na:['','não se aplica'],pronto:['pri','pronto']};
+const chk = (l) => `<ul class="falta">${l.map(([s,t])=>`<li><span class="chk ${s?'s':''}">${s?'✓':''}</span><span>${t}</span></li>`).join('')}</ul>`;
+const tabela = (cab, linhas, dir=[]) => `<div class="scroll"><table><thead><tr>${cab.map((c,i)=>`<th class="${dir.includes(i)?'d':''}">${c}</th>`).join('')}</tr></thead><tbody>${linhas.map(l=>`<tr>${l.map((c,i)=>`<td class="${dir.includes(i)?'d':''}">${c}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
+const acoes = (...b) => `<div class="acoes">${b.join('')}</div>`;
+const B = (t, sec) => `<button class="btn peq ${sec?'sec':''}">${t}</button>`;
+
+/* ---------- Atas ---------- */
+const ATA = [
+  {nm:'Reunião', st:'feito', res:'02/12 · Templo', txt:'Tipo, data, local, horário, quem presidiu e quem secretariou.',
+   falta:[[1,'Conselho · 02/12/2026, 19h30 às 21h10'],[1,'Presidiu: Pr. Marcos · Secretária: Ana Lima']],
+   corpo:()=>`<div class="form"><label>Tipo<select><option>Conselho</option><option>Diretoria</option><option>Assembleia</option><option>Ministério / equipe</option></select></label><label>Data<input value="02/12/2026"></label><label>Início<input value="19:30"></label><label>Término<input value="21:10"></label><label>Local<input value="Templo, sala 2"></label><label>Quem presidiu<input value="Pr. Marcos"></label><label>Secretário(a)<input value="Ana Lima"></label></div>`},
+  {nm:'Presença', st:'feito', res:'7 de 9 · quórum ok', txt:'Toque nos nomes do conselho para marcar quem veio. Quem faltou pode ter justificativa.',
+   falta:[[1,'7 presentes de 9 membros do conselho'],[1,'Quórum atingido (mínimo 5)'],[1,'2 ausências justificadas']],
+   corpo:()=>`<div class="chips">${['Pr. Marcos','Ana Lima','João Pereira','Rute Alves','Paulo Dias','Sara Gomes','Tiago Nunes'].map(n=>`<span class="chip s">✓ ${n}</span>`).join('')}${['Lucas Prado','Marta Reis'].map(n=>`<span class="chip">${n}</span>`).join('')}</div>
+   <div class="form"><label>Lucas Prado · justificativa<input value="Viagem a trabalho"></label><label>Marta Reis · justificativa<input value="Doente"></label></div>`},
+  {nm:'Pauta e decisões', st:'anda', res:'4 assuntos · 1 sem decisão', txt:'Um bloco por assunto: o que foi tratado e o que se decidiu. Dá para colar o texto da pauta e separar depois.',
+   falta:[[1,'4 assuntos na pauta'],[0,'"Reforma do telhado" ainda sem decisão registrada']],
+   corpo:()=>tabela(['Assunto','Decisão',''],[['Abertura e oração','—',B('Editar',1)],['Prestação de contas do Bazar de Natal','Aprovada por unanimidade',B('Editar',1)],['Reforma do telhado','<span class="pill av">sem decisão</span>',B('Editar',1)],['Calendário de 2027','Aprovado com ajuste em março',B('Editar',1)]])+acoes(B('+ Assunto'),B('Colar pauta',1))},
+  {nm:'Encaminhamentos', st:'falta', res:'nenhum ainda', txt:'O que alguém precisa fazer por causa das decisões, com responsável e prazo. Eles aparecem nos pendentes até serem cumpridos.',
+   falta:[[0,'Nenhum encaminhamento registrado'],[0,'Sugestão: "Reforma do telhado" pede três orçamentos?']],
+   corpo:()=>`<div class="form"><label class="lg">O que fazer<input placeholder="Pedir 3 orçamentos da reforma do telhado"></label><label>Responsável<input placeholder="Paulo Dias"></label><label>Prazo<input placeholder="15/01/2027"></label></div>`+acoes(B('+ Encaminhamento'))},
+  {nm:'Revisar e finalizar', st:'falta', res:'rascunho', txt:'A ata em texto corrido, como vai para o livro. Ao finalizar ela ganha número e deixa de ser editada.',
+   falta:[[0,'Revisar o texto'],[0,'Finalizar e numerar (receberá o nº 15/2026)']],
+   corpo:()=>`<div class="texto"><p><b>Ata nº 15/2026 do Conselho.</b> Aos dois dias do mês de dezembro de dois mil e vinte e seis, às dezenove horas e trinta minutos, na sala 2 do templo, reuniu-se o Conselho sob a presidência do Pr. Marcos, secretariado por Ana Lima.</p><p>Presentes: Pr. Marcos, Ana Lima, João Pereira, Rute Alves, Paulo Dias, Sara Gomes e Tiago Nunes. Ausentes com justificativa: Lucas Prado e Marta Reis.</p><p>1. Prestação de contas do Bazar de Natal: aprovada por unanimidade. 2. Reforma do telhado: …</p></div>`+acoes(B('Finalizar e numerar'),B('Baixar PDF do rascunho',1),`<label style="flex-direction:row;align-items:center;gap:6px;font-weight:500"><input type="checkbox" style="width:20px;min-height:20px"> Ata sigilosa</label>`)},
+  {nm:'Aprovação', st:'falta', res:'na próxima reunião', txt:'Atas de conselho, diretoria e assembleia são aprovadas na reunião seguinte. Registre quando e em qual ata foi aprovada.',
+   falta:[[0,'Registrar a aprovação (data e ata que aprovou)']],
+   corpo:()=>`<div class="form"><label>Aprovada em<input placeholder="dd/mm/aaaa"></label><label>Na reunião<select><option>Ata nº 16/2026 do Conselho</option></select></label><label>Ressalvas<input placeholder="Sem ressalvas"></label></div>`+acoes(B('Registrar aprovação'))},
+  {nm:'Assinaturas', st:'falta', res:'falta anexar', txt:'Foto ou PDF da ata assinada e da lista de presença. Fica guardado junto com a ata.',
+   falta:[[0,'Ata assinada (foto ou PDF)'],[0,'Lista de presença assinada (opcional)']],
+   corpo:()=>acoes(B('Enviar foto ou PDF'),B('Baixar PDF para imprimir e assinar',1))},
+  {nm:'Enviar e acompanhar', st:'falta', res:'0 de 0 cumpridos', txt:'Mande a ata por e-mail aos presentes e acompanhe os encaminhamentos até serem cumpridos.',
+   falta:[[0,'Enviar por e-mail aos 7 presentes'],[0,'Encaminhamentos cumpridos']],
+   corpo:()=>acoes(B('Enviar por e-mail'),B('Retificar',1))},
+];
+function vAtas(i){
+  const p=ATA[i];
+  const livro=[['Ata nº 15/2026 · Conselho','02/12/2026 · rascunho',[1,1,2,0,0,0,0,0]],['Ata nº 14/2026 · Conselho','04/11/2026 · aguardando aprovação',[1,1,1,1,1,0,0,0]],['Reunião do Louvor','28/11/2026 · finalizada',[1,1,1,1,1,3,1,2]],['Ata nº 13/2026 · Diretoria','21/10/2026 · aprovada e assinada',[1,1,1,1,1,1,1,1]]];
+  return `<div class="topo"><div><p class="sobre">Rascunho · Conselho</p><h2>Ata de 02/12/2026</h2><p>Receberá o nº 15/2026 ao finalizar · Templo, sala 2</p></div>${acoes(B('Livro de atas',1),B('+ Nova ata'))}</div>
+  ${trilha(ATA,i,'atas')}${painel(ATA,i,'atas')}
+  <div><h3 style="font-size:19px;margin-bottom:6px">Livro de atas</h3><p style="margin:0 0 6px;color:var(--suave);font-size:14px">Cada ata mostra onde parou. Tocar abre a ata no passo seguinte.</p><div class="livro">${livro.map(([t,s,m])=>`<div class="ln"><span><b>${t}</b><small>${s}</small></span><span class="mini" title="passos">${m.map(x=>`<i class="${x===1?'s':x===2?'a':''}" ${x===3?'style="opacity:.35"':''}></i>`).join('')}</span></div>`).join('')}</div></div>`;
+}
+
+/* ---------- Patrimônio A ---------- */
+const TAREFAS = {
+  cadastrar:{nm:'Cadastrar equipamento', dica:'foto, dados, lugar e etiqueta', passos:[
+    {nm:'Foto', st:'feito', res:'1 foto', txt:'Comece pela foto: no celular abre a câmera, no computador escolhe o arquivo.', falta:[[1,'Foto do equipamento']], corpo:()=>`<div class="foto">Mesa de som Behringer X32</div>`+acoes(B('Trocar foto',1))},
+    {nm:'Dados', st:'anda', res:'falta o valor', txt:'O mínimo é nome e categoria. Série, origem, data e valor ajudam no seguro e na prestação de contas.', falta:[[1,'Nome e categoria'],[0,'Valor de aquisição (para o relatório)']], corpo:()=>`<div class="form"><label class="lg">Equipamento<input value="Mesa de som Behringer X32"></label><label>Categoria<input value="Som"></label><label>Quantidade<input value="1"></label><label>Nº de série<input value="S1902-33871"></label><label>Origem<select><option>Compra</option><option>Doação</option></select></label><label>Valor (R$)<input placeholder="18.900,00"></label></div>`},
+    {nm:'Lugar e dono', st:'falta', res:'—', txt:'De qual ministério é, onde fica guardado e em que estado está.', falta:[[0,'Ministério dono'],[0,'Local habitual']], corpo:()=>`<div class="form"><label>Ministério<select><option>Louvor</option><option>Mídia</option></select></label><label>Local habitual<input placeholder="Templo · cabine de som"></label><label>Conservação<select><option>Bom</option><option>Regular</option><option>Precisa de reparo</option></select></label></div>`},
+    {nm:'Etiqueta', st:'falta', res:'—', txt:'O código sai sozinho. Imprima agora ou deixe na fila para a próxima folha.', falta:[[0,'Imprimir a etiqueta PT-0142']], corpo:()=>`<div class="etq"><span class="qr"></span><span><b class="cod" style="color:inherit">PT-0142</b><br>Mesa de som X32<br><small>Louvor</small></span></div>`+acoes(B('Imprimir agora'),B('Deixar na fila',1),B('Cadastrar outro',1))},
+  ]},
+  emprestar:{nm:'Emprestar', dica:'o quê, para quem, prazo e termo', passos:[
+    {nm:'O quê', st:'feito', res:'2 itens', txt:'Leia as etiquetas ou marque na lista. Só aparece o que está disponível.', falta:[[1,'2 equipamentos escolhidos']], corpo:()=>tabela(['Código','Equipamento','Estado'],[['<span class="cod">PT-0031</span>','Caixa de som ativa 15"','<span class="pill ok">disponível</span>'],['<span class="cod">PT-0032</span>','Pedestal de caixa','<span class="pill ok">disponível</span>']])+acoes(B('Ler etiqueta',1))},
+    {nm:'Para quem', st:'feito', res:'Ministério Jovem', txt:'Um membro ou outro ministério, e quem retira fisicamente.', falta:[[1,'Destino: Ministério Jovem'],[1,'Quem retira: Tiago Nunes']], corpo:()=>`<div class="form"><label>Emprestar para<select><option>Ministério</option><option>Membro</option></select></label><label>Destino<select><option>Ministério Jovem</option></select></label><label>Quem retira<select><option>Tiago Nunes</option></select></label></div>`},
+    {nm:'Prazo', st:'anda', res:'até 09/12', txt:'Quando volta e em que estado saiu. O lembrete vai pelo WhatsApp um dia antes.', falta:[[1,'Devolução prevista: 09/12/2026'],[0,'Estado na saída (para conferir na volta)']], corpo:()=>`<div class="form"><label>Devolução<input value="09/12/2026"></label><label>Estado na saída<select><option>Escolha…</option><option>Bom, sem marcas</option><option>Com marcas de uso</option></select></label><label class="lg">Observação<input placeholder="Retiro de jovens no sítio"></label></div>`},
+    {nm:'Retirada', st:'falta', res:'—', txt:'Confirme a retirada. Sai um resumo para quem levou, com o prazo.', falta:[[0,'Registrar a retirada'],[0,'Mandar o resumo no WhatsApp']], corpo:()=>acoes(B('Registrar retirada'),B('Resumo no WhatsApp',1))},
+  ]},
+  conferir:{nm:'Conferir', dica:'área, leitura, divergências e PDF', passos:[
+    {nm:'Área e local', st:'feito', res:'Louvor · Templo', txt:'Qual área e, se quiser, só um local.', falta:[[1,'Louvor · Templo (38 equipamentos)']], corpo:()=>`<div class="form"><label>Área<select><option>Louvor</option></select></label><label>Local<select><option>Templo</option><option>Todos os locais</option></select></label></div>`},
+    {nm:'Conferir', st:'anda', res:'31 de 38', txt:'No celular, lendo as etiquetas uma atrás da outra. Aqui o progresso aparece ao vivo.', falta:[[1,'31 conferidos'],[0,'7 ainda sem conferir']], corpo:()=>`<div class="barra"><i style="width:74%;background:var(--ok)"></i><i style="width:5%;background:var(--av)"></i><i style="width:3%;background:var(--perigo)"></i></div><p style="margin:0;font-size:14px;color:var(--suave)">28 presentes · 2 avariados · 1 faltante · 7 sem conferir</p>`+acoes(B('Conferir no celular'))},
+    {nm:'Divergências', st:'falta', res:'3 a resolver', txt:'Para cada problema, decida: mandar para manutenção, mudar de local ou dar baixa.', falta:[[0,'1 faltante'],[0,'2 avariados']], corpo:()=>tabela(['Equipamento','Resultado',''],[['Microfone sem fio SM58 <span class="cod">PT-0012</span>','<span class="pill al">faltante</span>',acoes(B('Procurar depois',1),B('Dar baixa',1))],['Cabo XLR 10 m <span class="cod">PT-0044</span>','<span class="pill av">avariado</span>',acoes(B('Manutenção',1),B('Dar baixa',1))]])},
+    {nm:'Concluir', st:'falta', res:'—', txt:'Os resultados ficam guardados e sai o PDF para assinatura.', falta:[[0,'Concluir a conferência'],[0,'Baixar o PDF']], corpo:()=>acoes(B('Concluir conferência'),B('PDF',1))},
+  ]},
+};
+let tarefa='cadastrar';
+function vPtA(i){
+  const t=TAREFAS[tarefa];
+  return `<div class="topo"><div><p class="sobre">Patrimônio</p><h2>O que você quer fazer?</h2><p>Cada tarefa abre a sua trilha. As listas continuam no menu.</p></div></div>
+  <div class="tarefas">${Object.entries(TAREFAS).map(([k,x])=>`<button class="tarefa" data-tarefa="${k}" aria-pressed="${k===tarefa}"><b>${x.nm}</b><span>${x.dica}</span></button>`).join('')}</div>
+  ${trilha(t.passos,i,'ptA')}${painel(t.passos,i,'ptA')}`;
+}
+
+/* ---------- Patrimônio B ---------- */
+const CICLO = [
+  {nm:'Cadastrar o que falta', st:'feito', res:'142 equipamentos', txt:'Antes de conferir, garanta que tudo está cadastrado. Dá para importar uma planilha.', falta:[[1,'142 equipamentos em 5 áreas'],[1,'Nenhum sem local habitual']], corpo:()=>acoes(B('Cadastrar'),B('Importar planilha',1))},
+  {nm:'Etiquetas', st:'anda', res:'9 sem etiqueta', txt:'Todo equipamento precisa de etiqueta para ser lido no celular.', falta:[[1,'133 etiquetados'],[0,'9 sem etiqueta (1 folha A4)']], corpo:()=>tabela(['Código','Equipamento','Área'],[['<span class="cod">PT-0142</span>','Mesa de som X32','Louvor'],['<span class="cod">PT-0141</span>','Projetor Epson','Mídia'],['<span class="cod">PT-0140</span>','Mesa dobrável','Infantil']])+acoes(B('Baixar PDF (9)'),B('Já imprimi',1))},
+  {nm:'Conferir por local', st:'anda', res:'3 de 5 áreas', txt:'Uma conferência por área e local, feita no celular. O quadro mostra o que já foi conferido.', falta:[[1,'Louvor, Mídia e Infantil conferidos'],[0,'Jovens: em andamento (12 de 20)'],[0,'Cozinha: não começou']], corpo:()=>tabela(['Área','Progresso',''],[['Louvor','<span class="pill ok">38 de 38</span>',''],['Mídia','<span class="pill ok">24 de 24</span>',''],['Infantil','<span class="pill ok">31 de 31</span>',''],['Jovens','<span class="pill av">12 de 20</span>',B('No celular',1)],['Cozinha','<span class="pill">não começou</span>',B('Abrir conferência',1)]])},
+  {nm:'Resolver divergências', st:'falta', res:'5 a resolver', txt:'Faltantes, avariados e fora do lugar de todas as áreas, num lugar só.', falta:[[0,'2 faltantes'],[0,'2 avariados'],[0,'1 fora do local habitual']], corpo:()=>tabela(['Equipamento','Problema',''],[['Microfone SM58 <span class="cod">PT-0012</span>','<span class="pill al">faltante</span>',acoes(B('Procurar depois',1),B('Dar baixa',1))],['Cabo XLR 10 m <span class="cod">PT-0044</span>','<span class="pill av">avariado</span>',acoes(B('Manutenção',1),B('Dar baixa',1))],['Caixa ativa 15" <span class="cod">PT-0031</span>','<span class="pill pri">estava na sala jovem</span>',acoes(B('Mudar local',1),B('Devolver ao templo',1))]])},
+  {nm:'Relatório e assinatura', st:'falta', res:'depois das conferências', txt:'Um PDF do inventário inteiro: o que há, onde está, o que foi baixado e quanto vale, para a tesouraria e o conselho.', falta:[[0,'Concluir as 5 conferências'],[0,'Gerar o PDF do inventário 2026']], corpo:()=>acoes(B('Inventário 2026 (PDF)'),B('Planilha (CSV)',1))},
+];
+function vPtB(i){
+  return `<div class="topo"><div><p class="sobre">Inventário em andamento</p><h2>Inventário 2026</h2><p>Aberto em 10/11 · 5 áreas · 142 equipamentos</p></div>${acoes(B('Registrar empréstimo',1),B('+ Novo inventário'))}</div>
+  ${trilha(CICLO,i,'ptB')}${painel(CICLO,i,'ptB')}
+  <div class="passo" style="gap:10px"><div class="passo-cab"><div><h3 style="font-size:19px">Empréstimos</h3><p>Ficam fora da trilha: acontecem toda semana. "Registrar empréstimo" abre um assistente curto (o quê, para quem, prazo, retirada).</p></div><span class="pill al">1 atrasado</span></div>
+  ${tabela(['Equipamento','Com','Volta',''],[['Caixa ativa 15" + pedestal','Ministério Jovem','<span class="pill av">amanhã</span>',acoes(B('Receber',1),B('Prorrogar',1))],['Projetor Epson','Rute Alves','<span class="pill al">3 dias atrasado</span>',acoes(B('Receber',1),B('Lembrar no WhatsApp',1))]])}</div>`;
+}
+
+/* ---------- comuns ---------- */
+function trilha(P,i,k){
+  return `<div class="trilha" style="--n:${P.length}">${P.map((p,j)=>`<button class="pa ${p.st} ${j===i?'at':''}" data-k="${k}" data-i="${j}" aria-current="${j===i?'step':'false'}"><span class="bola">${p.st==='feito'?'✓':j+1}</span><span class="nm">${p.nm}</span><span class="st">${p.res}</span></button>`).join('')}</div>`;
+}
+function painel(P,i,k){
+  const p=P[i], ant=P[i-1], prox=P[i+1], [c,r]=PILL[p.st];
+  return `<section class="passo"><div class="passo-cab"><div><h3>${i+1}. ${p.nm}</h3><p>${p.txt}</p></div><span class="pill ${c}">${r}</span></div>${chk(p.falta)}${p.corpo()}
+  <div class="rod">${ant?`<button class="btn sec" data-k="${k}" data-i="${i-1}">← ${ant.nm}</button>`:'<span></span>'}<span class="dica">Pode pular: nenhum passo trava o seguinte.</span>${prox?`<button class="btn" data-k="${k}" data-i="${i+1}">Próximo: ${prox.nm} →</button>`:'<span></span>'}</div></section>`;
+}
+const MENUS = {
+  atas:{grupo:'Comunicação',itens:[['Atas de reunião',1],['Encaminhamentos pendentes',0]],sai:[]},
+  ptA:{grupo:'Patrimônio',itens:[['Começar uma tarefa',1],['Equipamentos',0],['Empréstimos',0],['Conferências',0],['Acessos',0],['Conferir no celular',0]],sai:[]},
+  ptB:{grupo:'Patrimônio',itens:[['Inventário 2026',1],['Equipamentos',0],['Empréstimos',0],['Acessos',0],['Conferir no celular',0]],sai:['Conferências']},
+};
+function menu(op){ const m=MENUS[op]; return `<nav class="menu" aria-label="Menu do painel"><h4>${m.grupo}</h4>${m.itens.map(([t,a])=>`<a href="#" class="${a?'at':''}">${t}</a>`).join('')}${m.sai.length?`<h4>Sai do menu</h4>${m.sai.map(t=>`<div class="sai">${t}</div>`).join('')}`:''}</nav>`; }
+
+let op='atas'; const idx={atas:2,ptA:1,ptB:2};
+const palco=document.getElementById('palco');
+function render(){
+  document.querySelectorAll('.op').forEach(b=>b.setAttribute('aria-pressed',b.dataset.op===op));
+  const v= op==='atas'?vAtas(idx.atas): op==='ptA'?vPtA(idx.ptA):vPtB(idx.ptB);
+  palco.innerHTML=`<div class="moldura">${menu(op)}<div class="main">${v}</div></div>`;
+}
+document.querySelectorAll('.op').forEach(b=>b.addEventListener('click',()=>{op=b.dataset.op;render();}));
+palco.addEventListener('click',(e)=>{
+  const t=e.target.closest('[data-i],[data-tarefa],a,button'); if(!t) return;
+  if(t.tagName==='A'){e.preventDefault();return;}
+  if(t.dataset.tarefa){tarefa=t.dataset.tarefa; idx.ptA=1; render(); return;}
+  if(t.dataset.i){idx[t.dataset.k]=+t.dataset.i; render();}
+});
+render();
+}
+</script>
+</body>
+</html>

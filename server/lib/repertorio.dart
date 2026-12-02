@@ -113,7 +113,10 @@ class RepertorioMusica {
         if (tomSelecionado != null) 'tomSelecionado': tomSelecionado,
         if (primeiraNota.isNotEmpty) 'primeiraNota': primeiraNota,
         if (observacoesInternas.isNotEmpty) 'observacoesInternas': observacoesInternas,
-        'biografiaCantor': biografiaCantor, 'biografiaCompositor': biografiaCompositor, 'ativo': ativo,
+        // Compatibilidade somente para pendências antigas ainda não atribuídas com segurança.
+        if (biografiaCantor.isNotEmpty) 'biografiaCantor': biografiaCantor,
+        if (biografiaCompositor.isNotEmpty) 'biografiaCompositor': biografiaCompositor,
+        'ativo': ativo,
         if (cantorIds.isNotEmpty) 'cantorIds': cantorIds,
         if (compositorIds.isNotEmpty) 'compositorIds': compositorIds,
         if (sugestao != null) 'sugestao': sugestao,

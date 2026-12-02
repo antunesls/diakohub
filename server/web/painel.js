@@ -2512,6 +2512,8 @@ function conectarTempoReal() {
         !document.querySelector('dialog[open]') && !document.querySelector('#encontros-materiais form'))) {
       // Com um encontro aberto, atualiza a página dele em vez de voltar para a lista.
       if (abaAtual === 'encontros' && typeof atualizarEncontrosAoVivo === 'function') atualizarEncontrosAoVivo();
+      // Com uma ata aberta no passo a passo, só a lista se atualiza: a página e o que está sendo escrito ficam.
+      else if (abaAtual === 'atas' && typeof atualizarAtas === 'function') atualizarAtas();
       else carregar[abaAtual]();
     }
     if (abaAtual === 'inicio') carregarInicio();

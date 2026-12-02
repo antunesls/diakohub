@@ -53,6 +53,12 @@ void main() {
     expect(() => RepertorioMusica.fromJson({...m.toJson(), 'tomSelecionado': 'H'}), throwsFormatException);
   });
 
+  test('música sem pendência antiga não grava campos de biografia vazios', () {
+    final dados = RepertorioMusica(titulo: 'Canção', cantor: 'Ana').toJson();
+    expect(dados.containsKey('biografiaCantor'), isFalse);
+    expect(dados.containsKey('biografiaCompositor'), isFalse);
+  });
+
   test('importa CSV do Google Sheets com vírgulas, aspas e quebras de linha', () {
     const csv = 'Solicitado por,Link Versão,Louvor,Cantor,Compositor,Ano,Observações,Status,Tom Original,Tom Diakonia,Bpm,Resumo Biografia Cantor,Resumo Biografia Compositor\r\n'
         'Repertório,https://youtu.be/abc,"Santo, Santo",Marine Friesen,Autora,2024,"Nota ""especial""",Ok,E,"G\nComeça com D",120,"Biografia\nlonga",Outra\r\n'

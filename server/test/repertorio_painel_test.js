@@ -114,6 +114,8 @@ test('ficha vincula vários artistas por função e preserva os textos antigos',
   a.botaoCom('Editar').props.onclick();
   await new Promise(setImmediate);
   assert.match(a.tela().textContent, /Biografia compartilhada/);
+  assert.match(a.tela().textContent, /Biografias antigas · aguardando revisão/);
+  assert.match(a.tela().textContent, /Texto antigo/);
   const selecionar = a.nos['rep-artistas-cantorIds'];
   selecionar.value = 'bia'; selecionar.events.change();
   const compor = a.nos['rep-artistas-compositorIds'];
@@ -122,7 +124,8 @@ test('ficha vincula vários artistas por função e preserva os textos antigos',
   const corpo = a.chamadas.find((c) => c.metodo === 'PUT').corpo;
   assert.deepEqual(corpo.cantorIds, ['ana', 'bia']);
   assert.deepEqual(corpo.compositorIds, ['ana']);
-  assert.equal(corpo.biografiaCantor, 'Texto antigo');
+  assert.equal(corpo.biografiaCantor, undefined);
+  assert.equal(a.nos['rep-biografiaCantor'], undefined);
 });
 
 test('ficha cadastra artista, vincula à música e permite editar o perfil compartilhado', async () => {
@@ -420,9 +423,13 @@ test('exportar CSV: mesmas colunas que a importação lê, vírgula, aspas e pro
   const cabecalho = linhas[0].split(',');
   // Toda coluna que o servidor lê na importação precisa sair com o mesmo nome.
   const dart = fs.readFileSync(path.join(__dirname, '../lib/repertorio.dart'), 'utf8');
-  for (const [, nome] of dart.matchAll(/ler\(linha, '([^']+)'\)/g)) assert.ok(cabecalho.includes(nome), `coluna ${nome}`);
+  for (const [, nome] of dart.matchAll(/ler\(linha, '([^']+)'\)/g)) {
+    if (nome.startsWith('Resumo Biografia')) continue; // Compatibilidade de entrada, não exportação.
+    assert.ok(cabecalho.includes(nome), `coluna ${nome}`);
+  }
+  assert.equal(cabecalho.some(c => c.includes('Biografia')), false);
   assert.match(linhas[1], /^Bondade de Deus,Isaias Saad,/);
-  assert.match(linhas[1], /,OK,,,G maior,D,68,29\/11\/2026,4,/);
+  assert.match(linhas[1], /,OK,,,G maior,D,68,29\/11\/2026,4$/);
   assert.ok(csv.includes('"Ele vem, ""aleluia""",\'=Fórmula,'));
   assert.ok(csv.includes('"Em\n(Intro: C)"'));
 });
@@ -430,7 +437,7 @@ test('exportar CSV: mesmas colunas que a importação lê, vírgula, aspas e pro
 test('CSV do repertório neutraliza prefixos perigosos em todas as colunas textuais', () => {
   const { contexto, run } = ambiente();
   const campos = ['titulo', 'cantor', 'compositor', 'referencia', 'solicitadoPor', 'observacoes',
-    'observacoesInternas', 'status', 'tomOriginal', 'tomDiakonia', 'biografiaCantor', 'biografiaCompositor'];
+    'observacoesInternas', 'status', 'tomOriginal', 'tomDiakonia'];
   for (const prefixo of ['=', '+', '-', '@', '\t', '\r', '  =', ' \u0000\u001f+', '\n -', '\u00a0@', ' \ttexto', ' \rtexto']) {
     const texto = prefixo + '1+1';
     contexto.musicaCsv = Object.fromEntries(campos.map((campo) => [campo, texto]));
@@ -448,7 +455,7 @@ test('CSV do repertório preserva negativos numéricos, protege textos negativos
   assert.ok(csv.startsWith('\uFEFFLouvor,Cantor,Compositor,Ano,'));
   assert.ok(csv.endsWith('\r\n'));
   assert.ok(csv.includes('\r\n\'-123,"Voz, ""ação""\r\nNova",,-2026,'));
-  assert.ok(csv.includes(',-72,,0,'));
+  assert.ok(csv.includes(',-72,,0\r\n'));
   for (const texto of ['-1+1', ' =1+1', '\t-72']) {
     contexto.musicaCsv = { ano: texto, bpm: texto };
     const saida = run('gerarCsvRepertorio([musicaCsv])');

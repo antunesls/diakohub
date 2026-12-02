@@ -16,7 +16,7 @@ test('a aba Ministérios existe no painel e carrega o script com versão nova', 
   const html = web('painel.html');
   assert.match(html, /<section data-painel="ministerios" hidden>/);
   assert.match(html, /<script src="\/ministerios\.js\?v=\d+"><\/script>/);
-  assert.match(html, /<script src="\/atas\.js\?v=2"><\/script>/);
+  assert.match(html, /<script src="\/atas\.js\?v=3"><\/script>/);
   assert.match(html, /<script src="\/menu-lateral\.js\?v=19"><\/script>/);
   const js = web('ministerios.js');
   assert.match(js, /carregar\.ministerios = carregarMinisterios;/);

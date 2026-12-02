@@ -240,6 +240,26 @@
   .ata-item { margin:10px 0; }
   .ata-acoes { flex-wrap:wrap; }
   @media (max-width:520px) { .ata-encaminhamento { grid-template-columns:1fr; } }
+  .ata-progresso { display:flex; gap:2px; margin-top:6px; }
+  .ata-progresso i { width:12px; height:4px; border-radius:2px; background:var(--linha); }
+  .ata-progresso i.feito, .ata-progresso i.na { background:var(--ok); }
+  .ata-progresso i.na { opacity:.4; }
+  .ata-progresso i.anda { background:#b07a1e; }
+  .bz-pa.na .bz-bola, .bz-pa.opcional .bz-bola, .bz-pa.espera .bz-bola { border-style:dashed; }
+  .bz-pa.na .bz-pa-nome { color:var(--suave); }
+  #ata-passo-corpo { display:flex; flex-direction:column; gap:12px; }
+  #ata-passo-corpo h3 { margin:8px 0 0; font-size:18px; }
+  #ata-passo-resultado:empty { display:none; }
+  #ata-voltar { padding:0; margin-bottom:6px; }
+  .ata-presenca { display:flex; flex-wrap:wrap; gap:8px; }
+  .ata-chip-toque { min-height:44px; padding:8px 14px; border-radius:999px; border:2px solid var(--borda); background:var(--superficie); font:inherit; font-size:15px; cursor:pointer; color:var(--texto); }
+  .ata-chip-toque.sim { background:#e1f0e6; border-color:var(--ok); color:#1d5b2e; font-weight:600; }
+  .ata-chip-toque:focus-visible { outline:3px solid var(--primaria); outline-offset:2px; }
+  .ata-ausentes { display:flex; flex-direction:column; gap:6px; }
+  .ata-ausente { display:grid !important; grid-template-columns:minmax(120px,220px) minmax(0,1fr); gap:10px; align-items:center; font-weight:400 !important; }
+  .ata-leitura { border:1px solid var(--linha); border-radius:10px; padding:14px 16px; background:var(--fundo, transparent); }
+  .ata-historico summary { cursor:pointer; font-weight:600; }
+  @media (max-width:520px) { .ata-ausente { grid-template-columns:1fr; gap:2px; } }
   /* Status: fundo claro + texto escuro (contraste ≥ 4,5:1); --cor é o tom da barra de composição. */
   .st-visitante { --st-fundo: #dbeafb; --st-texto: #1c4f86; --st-cor: #3b82c4; }
   .st-congregado { --st-fundo: #d6f0ec; --st-texto: #17594f; --st-cor: #2a9d8f; }
@@ -1384,23 +1404,48 @@
     </section>
 
     <section data-painel="atas" hidden>
-      <div class="casa-topo">
-        <div><h1>Atas de reunião</h1><p class="dica">Livro de atas do conselho, diretoria, assembleia e das reuniões dos ministérios. <a href="/ajuda/atas" target="_blank">Como funciona</a></p></div>
-        <div class="acoes-lista">
-          <button type="button" class="botao pequeno" id="atas-nova">+ Nova ata</button>
+      <div id="atas-livro">
+        <div class="casa-topo">
+          <div><h1>Atas de reunião</h1><p class="dica">Livro de atas do conselho, diretoria, assembleia e das reuniões dos ministérios. <a href="/ajuda/atas" target="_blank">Como funciona</a></p></div>
+          <div class="acoes-lista">
+            <button type="button" class="botao pequeno" id="atas-nova">+ Nova ata</button>
+          </div>
         </div>
+        <div class="casa-filtros">
+          <label>Buscar<input id="atas-busca" type="search" placeholder="Título, assunto da pauta ou local"></label>
+          <label>Tipo<select id="atas-tipo"><option value="">Todos</option><option value="conselho">Conselho</option><option value="diretoria">Diretoria</option><option value="assembleia">Assembleia</option><option value="ministerio">Ministério / equipe</option><option value="outra">Outra reunião</option></select></label>
+          <label>Situação<select id="atas-status"><option value="">Todas</option><option value="rascunho">Rascunho</option><option value="finalizada">Finalizada</option><option value="aprovada">Aprovada</option></select></label>
+          <label>Ano<select id="atas-ano"><option value="">Todos</option></select></label>
+        </div>
+        <p id="atas-resultado" role="status"></p>
+        <div class="casa-lista" id="atas-lista"></div>
+        <h2>Encaminhamentos pendentes</h2>
+        <p class="dica">Tudo o que foi decidido nas atas finalizadas e ainda não foi feito, do prazo mais próximo ao mais distante.</p>
+        <div id="atas-pendentes" class="lista"></div>
       </div>
-      <div class="casa-filtros">
-        <label>Buscar<input id="atas-busca" type="search" placeholder="Título, assunto da pauta ou local"></label>
-        <label>Tipo<select id="atas-tipo"><option value="">Todos</option><option value="conselho">Conselho</option><option value="diretoria">Diretoria</option><option value="assembleia">Assembleia</option><option value="ministerio">Ministério / equipe</option><option value="outra">Outra reunião</option></select></label>
-        <label>Situação<select id="atas-status"><option value="">Todas</option><option value="rascunho">Rascunho</option><option value="finalizada">Finalizada</option><option value="aprovada">Aprovada</option></select></label>
-        <label>Ano<select id="atas-ano"><option value="">Todos</option></select></label>
+      <div id="ata-pagina" hidden>
+        <div class="bz-topo">
+          <div><button type="button" class="link" id="ata-voltar">← Livro de atas</button>
+            <p class="bz-sobretitulo" id="ata-p-estado"></p><h1 id="ata-p-titulo">Ata</h1><p class="dica" id="ata-p-sub"></p></div>
+          <div class="acoes-lista"><button type="button" class="botao secundario pequeno" id="ata-p-nova">+ Nova ata</button></div>
+        </div>
+        <ol class="bz-trilha" id="ata-trilha" aria-label="Passos da ata"></ol>
+        <div class="bz-fases" aria-hidden="true"><span>Escrever</span><span>Oficializar</span><span>Divulgar</span></div>
+        <section class="bz-passo" id="ata-passo" aria-labelledby="ata-passo-titulo">
+          <div class="bz-passo-cab">
+            <div><h2 id="ata-passo-titulo"></h2><p class="dica" id="ata-passo-texto"></p></div>
+            <span id="ata-passo-pill"></span>
+          </div>
+          <ul class="bz-falta" id="ata-passo-falta"></ul>
+          <p id="ata-passo-resultado" role="status"></p>
+          <div id="ata-passo-corpo"></div>
+          <div class="bz-passo-rod">
+            <button type="button" class="botao secundario" id="ata-passo-voltar"></button>
+            <span class="dica">O que você escreveu é gravado ao trocar de passo.</span>
+            <button type="button" class="botao" id="ata-passo-proximo"></button>
+          </div>
+        </section>
       </div>
-      <p id="atas-resultado" role="status"></p>
-      <div class="casa-lista" id="atas-lista"></div>
-      <h2>Encaminhamentos pendentes</h2>
-      <p class="dica">Tudo o que foi decidido nas atas finalizadas e ainda não foi feito, do prazo mais próximo ao mais distante.</p>
-      <div id="atas-pendentes" class="lista"></div>
     </section>
 
     <section data-painel="membros" hidden>
@@ -2020,20 +2065,20 @@
 <script src="/form-visitante.js?v=2"></script>
 <script src="/menu-lateral.js?v=19"></script>
 <script src="/gestao-casa.js?v=3"></script>
-<script src="/atas.js?v=2"></script>
+<script src="/atas.js?v=3"></script>
 <script src="/encontros.js?v=7"></script>
 <script src="/materiais.js?v=1"></script>
 <script src="/casais.js?v=9"></script>
 <script src="/devocionais.js?v=4"></script>
 <script src="/aniversarios-inicio.js?v=1"></script>
-<script src="/painel.js?v=44"></script>
+<script src="/painel.js?v=45"></script>
 <script src="/certificado.js?v=1"></script>
 <script src="/acessos-escala.js?v=4"></script>
 <script src="/ministerios.js?v=3"></script>
 <script src="/repertorio-busca.js?v=2"></script>
 <script src="/musica-youtube.js?v=1"></script>
 <script src="/musicas-culto.js?v=3"></script>
-<script src="/repertorio.js?v=13"></script>
+<script src="/repertorio.js?v=14"></script>
 <script src="/roteiros.js?v=1"></script>
 <script src="/palavras-pdf.js?v=1"></script>
 <script src="/palavras-ensaio.js?v=1"></script>

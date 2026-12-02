@@ -61,6 +61,7 @@ import 'devocionais.dart';
 import 'email_devocionais.dart';
 import 'permissoes.dart';
 import 'repertorio.dart';
+import 'migracao_biografias.dart';
 import 'usuarios.dart';
 import 'qr_oracao.dart';
 import 'store.dart';
@@ -614,6 +615,12 @@ class Servidor {
       ..get('/api/atas', (Request req) => _json(atas.listar(acesso: _acessoAtas(req))))
       ..get('/api/atas/encaminhamentos', (Request req) => _json(atas.pendentes(acesso: _acessoAtas(req))))
       ..get('/api/atas/pessoas', _pessoasAtas)
+      // Quem participa do conselho, da diretoria, da assembleia ou do ministério: a lista de presença
+      // da ata. Só para quem pode registrar atas dele (410: o Cascade engole a mensagem do 404).
+      ..get('/api/atas/participantes/<id>', (Request req, String id) =>
+          id.isEmpty || atas.ministerios.buscar(id) == null || !_acessoAtas(req).podeMinisterio(id)
+              ? _erro(410, 'Ministério não encontrado.')
+              : _json(atas.ministerios.pessoas(id)))
       ..get('/api/atas/anexos/<nome>', _verAnexoAta)
       ..post('/api/atas', _criarAta)
       // Ministérios: a lista (nomes) para quem escolhe um; quem participa e as alterações só com
@@ -4257,7 +4264,10 @@ class Servidor {
   Future<Response> _criarArtistaRepertorio(Request req) => _salvarArtistaRepertorio(req, novoId(), novo: true);
   Future<Response> _editarArtistaRepertorio(Request req, String id) => _salvarArtistaRepertorio(req, id, novo: false);
 
-  Future<Response> _salvarArtistaRepertorio(Request req, String id, {required bool novo}) async {
+  Future<Response> _salvarArtistaRepertorio(Request req, String id, {required bool novo}) =>
+      store.serializarRepertorio(() => _salvarArtistaRepertorioSerializado(req, id, novo: novo));
+
+  Future<Response> _salvarArtistaRepertorioSerializado(Request req, String id, {required bool novo}) async {
     if (!_podeEditarRepertorio(req)) return _semPermissaoEscala(TipoEscala.louvor);
     final anterior = store.buscar('artistasRepertorio', id);
     if (!novo && anterior == null) return _erro(404, 'Artista não encontrado.');
@@ -4409,10 +4419,18 @@ class Servidor {
 
   Future<Response> _criarMusicaRepertorio(Request req) => store.serializarRepertorio(() => _criarMusicaRepertorioSerializada(req));
 
+  void _recusarBiografiasNaMusica(Map<String, dynamic> corpo) {
+    if (corpo.containsKey('biografiaCantor') || corpo.containsKey('biografiaCompositor')) {
+      throw const FormatException('Edite a biografia no cadastro de Cantores e compositores, não na música. Atualize a página.');
+    }
+  }
+
   Future<Response> _criarMusicaRepertorioSerializada(Request req) async {
     if (!_podeEditarRepertorio(req)) return _semPermissaoEscala(TipoEscala.louvor);
     try {
-      final musica = RepertorioMusica.fromJson({..._statusEditadoRepertorio(await _corpo(req)), 'id': novoId(), 'sugestao': null});
+      final corpo = _statusEditadoRepertorio(await _corpo(req));
+      _recusarBiografiasNaMusica(corpo);
+      final musica = RepertorioMusica.fromJson({...corpo, 'id': novoId(), 'sugestao': null});
       _validarArtistasDaMusica(musica);
       final chave = chaveRepertorio(musica.titulo, musica.cantor);
       if (store.listar('repertorio').any((m) => chaveRepertorio(m['titulo'] as String, m['cantor'] as String) == chave)) {
@@ -4458,6 +4476,7 @@ class Servidor {
     if (atual == null) return _erro(404, 'Música não encontrada.');
     try {
       final corpo = _statusEditadoRepertorio(await _corpo(req), anterior: atual);
+      _recusarBiografiasNaMusica(corpo);
       final musica = RepertorioMusica.fromJson({...atual, ...corpo, 'id': id,
         if (atual['sugestao'] != null) 'ativo': (corpo['status'] ?? atual['status']) == 'OK',
         'sugestao': _analiseSugestao(req, atual, corpo)});
@@ -4482,7 +4501,10 @@ class Servidor {
   /// Prévia e importação usam a mesma identificação (título + cantor), sem sobrescrever registros existentes;
   /// a única exceção é preencher o link de uma música já cadastrada sem link (ou só com o título do vídeo,
   /// que é o que sobra da coluna "Link Versão" quando a planilha é exportada).
-  Future<Response> _processarImportacaoRepertorio(Request req, {required bool salvar}) async {
+  Future<Response> _processarImportacaoRepertorio(Request req, {required bool salvar}) =>
+      store.serializarRepertorio(() => _processarImportacaoRepertorioSerializada(req, salvar: salvar));
+
+  Future<Response> _processarImportacaoRepertorioSerializada(Request req, {required bool salvar}) async {
     if (!_podeEditarRepertorio(req)) return _semPermissaoEscala(TipoEscala.louvor);
     final csv = (await _corpo(req))['csv'];
     if (csv is! String || csv.length > 2 * 1024 * 1024) return _erro(400, 'CSV inválido ou grande demais.');
@@ -4514,11 +4536,13 @@ class Servidor {
             detalhe: '${novas.length} música(s) nova(s), ${comLink.length} link(s) preenchido(s), '
                 '$repetidas já no repertório');
       }
+      // Também retoma uma migração interrompida quando o CSV só contém músicas repetidas.
+      if (salvar) await migrarBiografiasSerializadas(store);
       return _json({
         if (salvar) 'importadas': novas.length else 'novas': novas.length,
         'links': comLink.length,
         'repetidas': repetidas,
-        'musicas': [for (final m in novas) m.toJson()],
+        'musicas': [for (final m in novas) salvar ? store.buscar('repertorio', m.id)! : m.toJson()],
       });
     } on FormatException catch (e) {
       return _erro(400, e.message);

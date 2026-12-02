@@ -476,6 +476,10 @@ class Restauracao {
               if (RepertorioMusica.fromJson(doc).id.isEmpty) throw const FormatException('Música sem id.');
             case 'artistasRepertorio':
               if ((validarArtistaRepertorio(doc)['id'] as String).isEmpty) throw const FormatException('Artista sem id.');
+            case 'migracoesBiografias':
+              if (doc['id'] is! String || !{'preparado', 'concluido'}.contains(doc['estado'])) {
+                throw const FormatException('Registro de migração inválido.');
+              }
             case Bazar.colEdicoes || Bazar.colItens || Bazar.colDoacoes || Bazar.colCaixas || Bazar.colVendas || Bazar.colFundo:
               Bazar.validarBackup(nome, doc);
             case 'gestaoCasa':

@@ -338,7 +338,7 @@ function cartaoVideoRepertorio(d, aoMudar, { compacto = false } = {}) {
 // ---------- Ficha em página ----------
 
 const camposRepertorio = ['titulo', 'cantor', 'compositor', 'ano', 'bpm', 'tomOriginal', 'tomDiakonia',
-  'referencia', 'solicitadoPor', 'observacoes', 'observacoesInternas', 'biografiaCantor', 'biografiaCompositor'];
+  'referencia', 'solicitadoPor', 'observacoes', 'observacoesInternas'];
 
 /** Perfis compartilhados; os vínculos só são gravados quando a música é salva. */
 function artistasDaMusica(d, { cadastro = false } = {}) {
@@ -550,6 +550,11 @@ function fichaRepertorio() {
           el('div', { class: 'rep-grade' }, campo('titulo', 'Título', { largo: true }), el('div', { class: 'rep-largo' }, aviso), dicaYoutube,
             campo('cantor', 'Cantor / intérprete', { dica: '(nome exibido na escala)' }), campo('compositor', 'Compositor', { max: 400 }))),
         pode('escalaLouvor') ? artistasDaMusica(d) : null,
+        pode('escalaLouvor') && (m?.biografiaCantor || m?.biografiaCompositor) ?
+          el('details', { class: 'rep-bloco rep-interna' }, el('summary', {}, 'Biografias antigas · aguardando revisão'),
+            el('p', { class: 'dica' }, 'O nome tem múltiplos artistas ou precisa de confirmação. Estes textos foram preservados; revise e mantenha a biografia no cadastro correto de Cantores e compositores.'),
+            m.biografiaCantor ? el('div', {}, el('strong', {}, 'Texto antigo do intérprete'), el('p', { class: 'rep-artista-bio' }, m.biografiaCantor)) : null,
+            m.biografiaCompositor ? el('div', {}, el('strong', {}, 'Texto antigo do compositor'), el('p', { class: 'rep-artista-bio' }, m.biografiaCompositor)) : null) : null,
         el('section', { class: 'rep-bloco' }, el('h2', {}, '2 · Como a Diakonia toca'),
           el('div', { class: 'rep-grade3' }, el('div', { class: 'campo' }, el('label', { for: 'rep-tomSelecionado' }, 'Tom Diakonia'), tom),
             campo('bpm', 'BPM', { max: 40, numerico: true }), campo('tomOriginal', 'Tom original', { dica: '(da gravação)' })),
@@ -557,9 +562,7 @@ function fichaRepertorio() {
           campo('observacoes', 'Observações para a banda', { area: 2, max: 4000, largo: true })),
         el('details', { class: 'rep-bloco' }, el('summary', {}, '3 · Sobre a música (opcional)'),
           el('div', { class: 'rep-grade' }, campo('ano', 'Ano', { max: 40 }), campo('solicitadoPor', 'Pedida por'),
-            campo('tomDiakonia', 'Anotações antigas do tom', { area: 2, max: 500, largo: true, dica: '(preservadas; não mudam o tom)' }),
-            campo('biografiaCantor', 'Biografia do cantor', { area: 3, max: 10000, largo: true, dica: '(texto anterior preservado; os perfis ficam em Artistas)' }),
-            campo('biografiaCompositor', 'Biografia do compositor', { area: 3, max: 10000, largo: true, dica: '(texto anterior preservado)' })))),
+            campo('tomDiakonia', 'Anotações antigas do tom', { area: 2, max: 500, largo: true, dica: '(preservadas; não mudam o tom)' })))),
       el('aside', { class: 'rep-lado' },
         el('section', { class: 'rep-bloco' }, el('h2', {}, 'Situação'),
           el('div', { class: 'rep-situacoes', role: 'radiogroup', 'aria-label': 'Situação' }, ...situacoes.map(([v, t]) => {
@@ -644,7 +647,6 @@ const COLUNAS_CSV_REP = [
   ['Bpm', (m) => m.bpm],
   ['Última vez na escala', (m) => { const u = usoRep(m)?.ultima; return u ? `${u.slice(8, 10)}/${u.slice(5, 7)}/${u.slice(0, 4)}` : ''; }],
   ['Vezes em 12 meses', (m) => String(usoRep(m)?.vezes || 0)],
-  ['Resumo Biografia Cantor', (m) => m.biografiaCantor], ['Resumo Biografia Compositor', (m) => m.biografiaCompositor],
 ];
 
 function gerarCsvRepertorio(lista) {

@@ -351,8 +351,11 @@ void main() {
       final id = artista['id'];
       final (_, outro) = await chamar('POST', '/api/repertorio/artistas', token: admin, json: {'nome': 'Bia'});
       final musicaId = await musica('Com artistas');
+      expect((await chamar('PUT', '/api/repertorio/$musicaId', token: admin,
+          json: {'biografiaCantor': 'Texto novo no lugar errado'})).$1, 400);
+      await store.salvar('repertorio', {...store.buscar('repertorio', musicaId)!, 'biografiaCantor': 'Texto antigo'});
       final (st, vinculada) = await chamar('PUT', '/api/repertorio/$musicaId', token: admin,
-          json: {'cantorIds': [id, outro['id']], 'compositorIds': [id], 'biografiaCantor': 'Texto antigo'});
+          json: {'cantorIds': [id, outro['id']], 'compositorIds': [id]});
       expect(st, 200);
       expect(vinculada['cantorIds'], [id, outro['id']]);
       expect(vinculada['compositorIds'], [id]);
@@ -376,6 +379,22 @@ void main() {
         expect(semDadosInternos.containsKey(campo), isFalse, reason: campo);
       }
       expect((await chamar('GET', '/api/repertorio/artistas')).$1, 401);
+    });
+
+    test('CSV antigo carrega biografias no artista, sem reintroduzir os campos na música', () async {
+      const csv = 'Louvor,Cantor,Compositor,Resumo Biografia Cantor,Resumo Biografia Compositor\n'
+          'Carga de biografias,Ana,Ana,História da Ana,História da Ana';
+      final (st, carga) = await chamar('POST', '/api/repertorio/importar', token: admin, json: {'csv': csv});
+      expect(st, 200); expect(carga['importadas'], 1);
+      final m = store.listar('repertorio').singleWhere((m) => m['titulo'] == 'Carga de biografias');
+      expect(m.containsKey('biografiaCantor'), isFalse);
+      expect(m.containsKey('biografiaCompositor'), isFalse);
+      expect(m['cantorIds'], m['compositorIds']);
+      expect(store.listar('artistasRepertorio').single['biografia'], 'História da Ana');
+      await chamar('POST', '/api/repertorio/importar', token: admin, json: {'csv': csv});
+      expect(store.listar('artistasRepertorio'), hasLength(1));
+      expect((await chamar('POST', '/api/repertorio', token: admin,
+          json: {'titulo': 'Nova', 'cantor': 'Ana', 'biografiaCompositor': 'Lugar errado'})).$1, 400);
     });
 
     test('ficha da música sugere título e cantor pelo link do YouTube, só para quem edita o louvor', () async {
