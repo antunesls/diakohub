@@ -6,6 +6,7 @@ import 'package:mailer/mailer.dart';
 import 'package:mailer/smtp_server.dart';
 
 import 'configuracoes.dart';
+import 'repertorio.dart';
 
 SmtpServer _servidor(Configuracoes cfg) => SmtpServer(
       cfg.smtpHost,
@@ -46,15 +47,26 @@ Future<void> enviarEmailTeste(Configuracoes cfg) async {
 
 /// Aviso interno: destinatários em cópia oculta e link exige autenticação no painel.
 Future<void> enviarEmailSugestaoLouvor(Configuracoes cfg, Map<String, dynamic> resumo,
-    List<String> destinatarios, String urlRevisar) async {
-  await send(Message()
-    ..from = Address(cfg.smtpRemetente, 'DiakoHub')
+    List<String> destinatarios, String urlRevisar, {String? arquivoLogo}) async {
+  await send(montarEmailSugestaoLouvor(resumo, igreja: cfg.nomeIgreja, remetente: cfg.smtpRemetente,
+      destinatarios: destinatarios, urlRevisar: urlRevisar, arquivoLogo: arquivoLogo), _servidor(cfg));
+}
+
+Message montarEmailSugestaoLouvor(Map<String, dynamic> resumo, {required String igreja,
+    required String remetente, required List<String> destinatarios, required String urlRevisar, String? arquivoLogo}) {
+  final logo = arquivoLogo != null && File(arquivoLogo).existsSync() ? File(arquivoLogo) : null;
+  final mensagem = Message()
+    ..from = Address(remetente, 'DiakoHub')
     ..bccRecipients.addAll(destinatarios)
     ..subject = 'DiakoHub: nova sugestão de louvor'
-    ..text = 'Uma nova sugestão de louvor aguarda análise.\n\n'
-        'Música: ${resumo['titulo']}\nIntérprete: ${resumo['cantor']}\n'
-        'Sugerida por: ${resumo['nome']}\nRecebida em: ${resumo['enviadaEm']}\n'
-        'Vídeo: ${resumo['referencia']}\n\nRevisar no painel: $urlRevisar', _servidor(cfg));
+    ..text = textoAvisoSugestaoLouvor(resumo, igreja: igreja, urlRevisar: urlRevisar)
+    ..html = htmlAvisoSugestaoLouvor(resumo, igreja: igreja, urlRevisar: urlRevisar, comLogo: logo != null);
+  if (logo != null) {
+    mensagem.attachments.add(FileAttachment(logo, contentType: 'image/png')
+      ..location = Location.inline
+      ..cid = '<$_cidLogo>');
+  }
+  return mensagem;
 }
 
 /// Aviso de que o backup automático falhou. Sem detalhes do erro nem caminhos: só o link do /admin.
@@ -135,10 +147,9 @@ String htmlAvisoCadastro(ResumoCadastro r,
   // Escapa < > & " ' (texto e atributos), mas mantém a barra de datas e links legível.
   const esc = HtmlEscape(HtmlEscapeMode(escapeLtGt: true, escapeQuot: true, escapeApos: true));
   String e(String s) => esc.convert(s);
-  const fundo = '#f7f5f0', superficie = '#ffffff', texto = '#2e2d2a', suave = '#5f5c55';
-  const linha = '#e4e0d6', primaria = '#1f5f5b', primariaSuave = '#dceae7';
+  const texto = '#2e2d2a', suave = '#5f5c55';
+  const linha = '#e4e0d6';
   const fonte = "Inter,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif";
-  const titulo = "Fraunces,Georgia,'Times New Roman',serif";
 
   final linhas = <(String, String)>[
     if (r.whatsapp != null) ('WhatsApp', _telefoneBr(r.whatsapp!)),
@@ -162,6 +173,27 @@ String htmlAvisoCadastro(ResumoCadastro r,
       ? '<tr><td style="padding:10px 24px;background:#fdf3e1;color:#7a4b00;font-size:13px;text-align:center;font-family:$fonte">'
           'Este é um e-mail de <strong>exemplo</strong>, enviado pela administração. Nenhuma ficha foi recebida.</td></tr>'
       : '';
+  return _htmlAvisoDiakoHub(igreja: igreja, urlRevisar: urlRevisar, comLogo: comLogo,
+    rotulo: 'Novo cadastro de membro', destaque: r.nome,
+    previa: '${r.nome} preencheu a ficha de cadastro. Revise e confirme no painel.',
+    descricaoHtml: 'Esta pessoa preencheu a ficha pelo link de cadastro e autorizou o uso dos dados (LGPD). A ficha fica <strong style="color:$texto">pendente</strong> até alguém da equipe revisar e confirmar.',
+    conteudoHtml: '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="font-family:$fonte">$tabela</table>$avisoMenor',
+    botao: 'Revisar e confirmar cadastro',
+    notaHtml: 'Confira a identidade antes de juntar com uma ficha que já existe.<br>CPF, RG e endereço completo ficam só no painel.',
+    faixaHtml: faixaExemplo);
+}
+
+/// Estrutura compartilhada: mantém os avisos de membro e louvor na mesma identidade.
+/// Os fragmentos HTML são exclusivamente do servidor; valores externos devem ser escapados antes.
+String _htmlAvisoDiakoHub({required String igreja, required String urlRevisar, required bool comLogo,
+    required String rotulo, required String destaque, required String previa, required String descricaoHtml,
+    required String conteudoHtml, required String botao, required String notaHtml, String faixaHtml = ''}) {
+  const esc = HtmlEscape(HtmlEscapeMode(escapeLtGt: true, escapeQuot: true, escapeApos: true));
+  String e(String s) => esc.convert(s);
+  const fundo = '#f7f5f0', superficie = '#ffffff', texto = '#2e2d2a', suave = '#5f5c55';
+  const linha = '#e4e0d6', primaria = '#1f5f5b', primariaSuave = '#dceae7';
+  const fonte = "Inter,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif";
+  const titulo = "Fraunces,Georgia,'Times New Roman',serif";
   final logo = comLogo
       ? '<img src="cid:$_cidLogo" alt="${e(igreja)}" width="220" style="display:block;margin:0 auto;width:220px;max-width:70%;height:auto;border:0">'
       : '<div style="font-family:$titulo;font-size:22px;font-weight:600;color:$primaria;text-align:center">${e(igreja)}</div>';
@@ -169,28 +201,27 @@ String htmlAvisoCadastro(ResumoCadastro r,
   return '''<!doctype html>
 <html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="color-scheme" content="light"><meta name="supported-color-schemes" content="light">
-<title>Novo cadastro de membro</title></head>
+<title>${e(rotulo)}</title></head>
 <body style="margin:0;padding:0;background:$fundo;-webkit-text-size-adjust:100%">
-<div style="display:none;max-height:0;overflow:hidden;opacity:0">${e(r.nome)} preencheu a ficha de cadastro. Revise e confirme no painel.</div>
+<div style="display:none;max-height:0;overflow:hidden;opacity:0">${e(previa)}</div>
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background:$fundo">
 <tr><td align="center" style="padding:28px 12px">
   <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width:560px;background:$superficie;border:1px solid $linha;border-radius:20px;overflow:hidden">
-    $faixaExemplo
+    $faixaHtml
     <tr><td style="padding:28px 24px 20px;border-bottom:1px solid $linha">$logo</td></tr>
     <tr><td style="padding:28px 28px 8px;font-family:$fonte;color:$texto">
-      <p style="margin:0 0 6px;font-size:12px;font-weight:600;letter-spacing:.12em;text-transform:uppercase;color:$primaria">Novo cadastro de membro</p>
-      <h1 style="margin:0 0 10px;font-family:$titulo;font-size:28px;line-height:1.2;font-weight:600;color:$texto">${e(r.nome)}</h1>
-      <p style="margin:0 0 20px;font-size:15px;line-height:1.5;color:$suave">Esta pessoa preencheu a ficha pelo link de cadastro e autorizou o uso dos dados (LGPD). A ficha fica <strong style="color:$texto">pendente</strong> até alguém da equipe revisar e confirmar.</p>
-      <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="font-family:$fonte">$tabela</table>
-      $avisoMenor
+      <p style="margin:0 0 6px;font-size:12px;font-weight:600;letter-spacing:.12em;text-transform:uppercase;color:$primaria">${e(rotulo)}</p>
+      <h1 style="margin:0 0 10px;font-family:$titulo;font-size:28px;line-height:1.2;font-weight:600;color:$texto">${e(destaque)}</h1>
+      <p style="margin:0 0 20px;font-size:15px;line-height:1.5;color:$suave">$descricaoHtml</p>
+      $conteudoHtml
     </td></tr>
     <tr><td align="center" style="padding:24px 28px 8px">
       <table role="presentation" cellpadding="0" cellspacing="0" border="0"><tr><td align="center" bgcolor="$primaria" style="border-radius:27px">
-        <a href="${e(urlRevisar)}" target="_blank" style="display:inline-block;padding:15px 34px;font-family:$fonte;font-size:16px;font-weight:600;color:#ffffff;text-decoration:none;border-radius:27px">Revisar e confirmar cadastro</a>
+        <a href="${e(urlRevisar)}" target="_blank" style="display:inline-block;padding:15px 34px;font-family:$fonte;font-size:16px;font-weight:600;color:#ffffff;text-decoration:none;border-radius:27px">${e(botao)}</a>
       </td></tr></table>
     </td></tr>
     <tr><td style="padding:8px 28px 28px;font-family:$fonte;font-size:13px;line-height:1.5;color:$suave;text-align:center">
-      Confira a identidade antes de juntar com uma ficha que já existe.<br>CPF, RG e endereço completo ficam só no painel.
+      $notaHtml
     </td></tr>
     <tr><td style="padding:16px 24px;background:$primariaSuave;font-family:$fonte;font-size:12px;color:$primaria;text-align:center">
       Aviso automático do DiakoHub · ${e(igreja)}
@@ -199,6 +230,46 @@ String htmlAvisoCadastro(ResumoCadastro r,
 </td></tr></table>
 </body></html>''';
 }
+
+String _dataSugestaoLouvor(Map<String, dynamic> resumo) {
+  final data = DateTime.tryParse(resumo['enviadaEm'] as String? ?? '');
+  return data == null ? 'Não informada' : _dataHoraBr(data);
+}
+
+/// Mesmo cartão do aviso de membro, sem carregar conteúdo externo nem incluir anotações internas.
+String htmlAvisoSugestaoLouvor(Map<String, dynamic> resumo,
+    {required String igreja, required String urlRevisar, bool comLogo = true}) {
+  final uri = Uri.tryParse(urlRevisar);
+  if (uri == null || !{'http', 'https'}.contains(uri.scheme) || uri.host.isEmpty || uri.userInfo.isNotEmpty) {
+    throw const FormatException('Link de revisão inválido.');
+  }
+  const esc = HtmlEscape(HtmlEscapeMode(escapeLtGt: true, escapeQuot: true, escapeApos: true));
+  String e(String s) => esc.convert(s);
+  final video = idVideoYoutube(resumo['referencia'] as String? ?? '');
+  final linhas = <(String, String)>[
+    ('Intérprete', resumo['cantor'] as String? ?? ''),
+    ('Sugerida por', resumo['nome'] as String? ?? ''),
+    ('Recebida em', _dataSugestaoLouvor(resumo)), ('Situação', 'Em análise'),
+  ];
+  final tabela = linhas.map((l) => '<tr>'
+      '<td style="padding:10px 0;border-top:1px solid #e4e0d6;color:#5f5c55;font-size:14px;width:44%;vertical-align:top">${e(l.$1)}</td>'
+      '<td style="padding:10px 0;border-top:1px solid #e4e0d6;color:#2e2d2a;font-size:15px;font-weight:600;vertical-align:top">${e(l.$2)}</td></tr>').join();
+  final linkVideo = video == null ? '' : '<p style="margin:16px 0 0;font-size:14px">'
+      '<a href="https://www.youtube.com/watch?v=${e(video)}" target="_blank" style="color:#1f5f5b;font-weight:600">Ver vídeo no YouTube</a></p>';
+  const fonte = "Inter,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif";
+  return _htmlAvisoDiakoHub(igreja: igreja, urlRevisar: urlRevisar, comLogo: comLogo,
+    rotulo: 'Nova sugestão de louvor', destaque: resumo['titulo'] as String? ?? '',
+    previa: '${resumo['nome']} sugeriu ${resumo['titulo']}. Revise a sugestão no painel.',
+    descricaoHtml: 'Uma nova música foi sugerida por um integrante do louvor. Ela está <strong style="color:#2e2d2a">Em análise</strong> e só poderá entrar nas escalas após a aprovação da comissão.',
+    conteudoHtml: '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="font-family:$fonte">$tabela</table>$linkVideo',
+    botao: 'Revisar sugestão', notaHtml: 'Acesse o painel com sua conta para revisar a música.<br>Os destinatários deste aviso recebem em cópia oculta.');
+}
+
+String textoAvisoSugestaoLouvor(Map<String, dynamic> resumo, {required String igreja, required String urlRevisar}) =>
+    'Nova sugestão de louvor - $igreja\n\nUma nova sugestão de louvor aguarda análise.\n\n'
+    'Música: ${resumo['titulo']}\nIntérprete: ${resumo['cantor']}\n'
+    'Sugerida por: ${resumo['nome']}\nRecebida em: ${_dataSugestaoLouvor(resumo)}\n'
+    'Situação: Em análise\nVídeo: ${resumo['referencia']}\n\nRevisar no painel: $urlRevisar';
 
 String textoAvisoCadastro(ResumoCadastro r, {required String igreja, required String urlRevisar}) {
   final contatos = [

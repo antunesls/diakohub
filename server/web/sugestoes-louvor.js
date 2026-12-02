@@ -21,9 +21,11 @@ globalThis.SugestoesLouvor = (() => {
     if (!ativo()) return;
     fechar();
     const versao = geracao, foco = document.activeElement;
-    const dlg = janela = el('dialog', { className: 'tela-cheia', 'aria-labelledby': 'sug-louvor-cabecalho' });
+    const dlg = janela = el('dialog', { className: 'tela-cheia sugestoes-louvor', 'aria-labelledby': 'sug-louvor-cabecalho' });
     const valido = () => geracao === versao && janela === dlg && ativo();
-    let leitura = 0;
+    let leitura = 0, etapa = 0, enviando = false;
+    let campos = {}, rascunho = {}, listaAtual = [], filtro = 'Todas', busca = '';
+    const capturar = () => { for (const [chave, input] of Object.entries(campos)) rascunho[chave] = input.value; };
     const titulo = el('h2', { id: 'sug-louvor-cabecalho' }), corpo = el('div', { className: 'culto-corpo' });
     dlg.append(el('div', { className: 'topo-tela' }, botao('Fechar', fechar), titulo), corpo);
     dlg.addEventListener('close', () => {
@@ -35,66 +37,139 @@ globalThis.SugestoesLouvor = (() => {
       const rodada = ++leitura;
       titulo.textContent = 'Minhas sugestões';
       const carregando = el('p', { role: 'status' }, 'Carregando suas sugestões…');
+      capturar(); campos = {};
       const acoes = el('div', { className: 'acoes' }, podeSugerir ? botao('Sugerir louvor', formulario) : null,
         botao('Atualizar status', () => minhas()));
-      corpo.replaceChildren(...[acoes, aviso ? el('p', { role: 'status' }, aviso) : null, carregando].filter(Boolean));
+      const estado = el('div', { className: 'sug-historico' }, acoes, aviso ? el('p', { className: 'sug-sucesso', role: 'status' }, aviso) : null, carregando);
+      corpo.replaceChildren(estado);
       try {
         const lista = await chamar('/api/minha-escala/sugestoes');
         if (!valido() || rodada !== leitura) return;
         carregando.remove();
-        if (!lista.length) { corpo.append(el('p', {}, 'Você ainda não enviou sugestões de louvor.')); return; }
-        for (const m of lista) {
-          const video = videoYoutube(m.referencia);
-          corpo.append(el('article', { className: 'cartao' }, el('h3', {}, m.titulo), el('p', {}, m.cantor),
-            el('span', { className: 'chip' + (m.situacao === 'Em análise' ? ' elaboracao' : '') }, m.situacao),
-            el('p', { className: 'dica' }, 'Enviada em ', new Date(m.enviadaEm).toLocaleString('pt-BR')),
-            m.justificativa ? el('p', { className: 'obs-escala' }, el('strong', {}, 'Resposta da comissão'), m.justificativa) : null,
-            video ? el('a', { href: 'https://www.youtube.com/watch?v=' + encodeURIComponent(video), target: '_blank', rel: 'noopener noreferrer' }, 'Ver vídeo no YouTube ↗') : null));
-        }
+        if (!lista.length) { estado.append(el('p', {}, 'Você ainda não enviou sugestões de louvor.')); return; }
+        listaAtual = lista; historico(aviso);
       } catch (err) {
         if (!valido() || rodada !== leitura) return;
         carregando.textContent = err.message;
-        corpo.append(botao('Tentar novamente', () => minhas()));
+        estado.append(botao('Tentar novamente', () => minhas()));
       }
     }
+    function situacao(m) {
+      return el('span', { className: 'sug-status ' + (m.situacao === 'Aprovada' ? 'aprovada' : m.situacao === 'Não aprovada' ? 'recusada' : 'analise') }, m.situacao);
+    }
+    function historico(aviso = '') {
+      const resultados = el('div', { className: 'sug-resultados' });
+      const pesquisa = el('input', { id: 'sug-louvor-busca', type: 'search', value: busca, placeholder: 'Buscar uma música…', oninput: () => { busca = pesquisa.value; filtrar(); } });
+      const filtros = el('div', { className: 'sug-filtros', 'aria-label': 'Filtrar sugestões' });
+      const botoes = [];
+      for (const [valor, texto] of [['Todas', 'Todas'], ['Em análise', 'Em análise'], ['Aprovada', 'Aprovadas'], ['Não aprovada', 'Não aprovadas']]) {
+        const b = botao(texto, () => { filtro = valor; filtrar(); });
+        botoes.push([b, valor]); filtros.append(b);
+      }
+      function filtrar() {
+        for (const [b, valor] of botoes) b.setAttribute('aria-pressed', String(filtro === valor));
+        const termo = busca.trim().toLocaleLowerCase('pt-BR');
+        const lista = listaAtual.filter(m => (filtro === 'Todas' || m.situacao === filtro) && (m.titulo + ' ' + m.cantor).toLocaleLowerCase('pt-BR').includes(termo));
+        resultados.replaceChildren();
+        for (const m of lista) {
+          const abrirDetalhe = botao(m.titulo + ' — ' + m.cantor, () => detalhe(m));
+          abrirDetalhe.className = 'sug-abrir';
+          resultados.append(el('article', { className: 'sug-item' }, abrirDetalhe, situacao(m), el('small', {}, new Date(m.enviadaEm).toLocaleDateString('pt-BR'))));
+        }
+        if (!lista.length) resultados.append(el('p', { role: 'status' }, 'Nenhuma sugestão encontrada. Tente outro nome ou altere o filtro.'));
+      }
+      corpo.replaceChildren(el('div', { className: 'sug-historico' },
+        el('div', { className: 'acoes' }, podeSugerir ? botao('Sugerir louvor', formulario) : null, botao('Atualizar status', () => minhas())),
+        aviso ? el('p', { className: 'sug-sucesso', role: 'status' }, aviso) : null,
+        el('h3', {}, 'Acompanhe suas sugestões'), el('label', { htmlFor: pesquisa.id }, 'Buscar suas sugestões'), pesquisa, filtros, resultados,
+        el('p', { className: 'dica' }, 'Aqui aparecem apenas as suas sugestões.')));
+      filtrar();
+    }
+    function detalhe(m) {
+      const video = videoYoutube(m.referencia);
+      const cabecalho = el('h3', { tabIndex: -1 }, m.titulo);
+      corpo.replaceChildren(el('section', { className: 'sug-detalhe' }, botao('Voltar à lista', () => historico()),
+        cabecalho, el('p', {}, m.cantor), situacao(m),
+        el('p', { className: 'dica' }, 'Enviada em ', new Date(m.enviadaEm).toLocaleString('pt-BR')),
+        el('ol', { className: 'sug-linha-tempo' }, el('li', {}, 'Sugestão recebida'), el('li', {}, m.situacao === 'Em análise' ? 'Com a comissão do louvor' : 'Análise concluída')),
+        m.justificativa ? el('div', { className: 'sug-resposta' }, el('strong', {}, 'Resposta da comissão'), el('p', {}, m.justificativa)) :
+          el('p', { className: 'sug-nota' }, m.situacao === 'Em análise' ? 'Ainda não há uma resposta. A comissão vai avaliar a música antes de incluí-la no repertório.' : 'Acompanhe a situação da sugestão por aqui.'),
+        m.compositor ? el('p', {}, 'Compositor(es): ', m.compositor) : null,
+        m.tomOriginal ? el('p', {}, 'Tom original: ', m.tomOriginal) : null,
+        m.observacoes ? el('p', { className: 'sug-observacoes' }, 'Sua observação: ', m.observacoes) : null,
+        video ? el('a', { href: 'https://www.youtube.com/watch?v=' + encodeURIComponent(video), target: '_blank', rel: 'noopener noreferrer' }, 'Ver vídeo no YouTube ↗') : null));
+      cabecalho.focus();
+    }
     function formulario() {
-      if (!valido() || !podeSugerir) return;
+      if (!valido() || !podeSugerir || enviando) return;
+      capturar(); campos = {};
       leitura++;
-      titulo.textContent = 'Sugerir louvor';
-      const form = el('form', { noValidate: true }), campos = {};
+      titulo.textContent = 'Sugestões de louvor';
+      const form = el('form', { noValidate: true, className: 'sug-wizard-corpo' });
       const campo = (chave, rotulo, limite, obrigatorio = false, linhas = 0) => {
-        const input = el(linhas ? 'textarea' : 'input', { id: 'sug-louvor-' + chave, maxLength: limite, required: obrigatorio });
+        const input = el(linhas ? 'textarea' : 'input', { id: 'sug-louvor-' + chave, type: 'text', value: rascunho[chave] || '', maxLength: limite, required: obrigatorio });
         if (linhas) input.rows = linhas;
         campos[chave] = input;
         return el('div', { className: 'campo' }, el('label', { htmlFor: input.id }, rotulo + (obrigatorio ? ' *' : ' (opcional)')), input);
       };
-      const erro = el('p', { className: 'erro', role: 'alert' });
-      const enviar = el('button', { type: 'submit', className: 'botao' }, 'Enviar sugestão');
-      let enviando = false;
-      form.append(el('p', { className: 'dica' }, 'Sua sugestão ficará Em análise. Somente depois da aprovação poderá entrar nas escalas. Campos com * são obrigatórios.'),
-        campo('titulo', 'Nome da música', 120, true), campo('cantor', 'Cantor / intérprete', 120, true),
-        campo('referencia', 'Link do vídeo no YouTube', 500, true), campo('compositor', 'Compositor(es)', 400),
-        campo('tomOriginal', 'Tom original', 120), campo('observacoes', 'Observações / motivo da sugestão', 4000, false, 3),
-        erro, el('div', { className: 'acoes' }, enviar, botao('Minhas sugestões', () => { if (!enviando) minhas(); })));
-      campos.referencia.inputMode = 'url'; campos.referencia.placeholder = 'https://youtu.be/…';
-      form.addEventListener('submit', async (evento) => {
+      const erro = el('p', { id: 'sug-louvor-erro', className: 'erro', role: 'alert' });
+      const enviar = el('button', { type: 'submit', className: 'botao' }, etapa === 2 ? 'Enviar sugestão' : 'Continuar');
+      const etapas = ['A música', 'Seu contexto', 'Conferir e enviar'];
+      const passos = el('ol');
+      etapas.forEach((texto, i) => passos.append(el('li', { className: i === etapa ? 'atual' : i < etapa ? 'concluida' : '', ...(i === etapa ? { 'aria-current': 'step' } : {}) }, el('span', {}, i < etapa ? '✓' : String(i + 1)), texto)));
+      const lateral = el('aside', { className: 'sug-wizard-lateral', 'aria-label': 'Etapas da sugestão' }, el('span', { className: 'sug-simbolo', 'aria-hidden': 'true' }, '♫'),
+        el('h3', {}, 'Uma nova voz no repertório.'), el('p', {}, 'Uma sugestão bem apresentada ajuda a comissão a conhecer a sua ideia.'), passos,
+        el('small', {}, 'A análise é feita pela comissão.'));
+      const heading = el('h3', { tabIndex: -1 }, ['Vamos conhecer a música', 'Conte um pouco mais', 'Tudo certo para enviar?'][etapa]);
+      const historicoBotao = botao('Minhas sugestões', () => { if (!enviando) minhas(); });
+      form.append(el('div', { className: 'sug-wizard-topo' }, el('span', { className: 'sug-etapa' }, `ETAPA ${etapa + 1} DE 3`), historicoBotao), heading,
+        el('p', { className: 'dica' }, ['Comece pelo nome, intérprete e vídeo da versão. Campos com * são obrigatórios.', 'Estas informações são opcionais. Pode continuar sem preencher, se preferir.', 'Confira os dados antes de enviar para análise.'][etapa]));
+      if (etapa === 0) {
+        form.append(campo('titulo', 'Nome da música', 120, true), campo('cantor', 'Cantor / intérprete', 120, true), campo('referencia', 'Link do vídeo no YouTube', 500, true));
+        campos.referencia.inputMode = 'url'; campos.referencia.placeholder = 'https://youtu.be/…';
+      } else if (etapa === 1) {
+        form.append(campo('compositor', 'Compositor(es)', 400), campo('tomOriginal', 'Tom original', 120), campo('observacoes', 'Observações / motivo da sugestão', 4000, false, 3));
+      } else {
+        const resumo = el('div', { className: 'sug-revisao' }, el('h4', {}, rascunho.titulo), el('p', {}, rascunho.cantor));
+        for (const [chave, rotulo] of [['referencia', 'Vídeo do YouTube'], ['compositor', 'Compositor(es)'], ['tomOriginal', 'Tom original'], ['observacoes', 'Observações']]) {
+          resumo.append(el('div', {}, el('strong', {}, rotulo), el('p', {}, rascunho[chave] || 'Não informado')));
+        }
+        form.append(resumo, el('p', { className: 'sug-nota' }, 'Sua sugestão ficará Em análise. Somente depois da aprovação poderá entrar nas escalas.'));
+      }
+      const voltar = etapa ? botao('Voltar', () => { if (!enviando) { capturar(); etapa--; formulario(); } }) : null;
+      form.append(erro, el('div', { className: 'sug-wizard-acoes' }, voltar, enviar));
+      function validar(dados) {
+        let chave = !dados.titulo ? 'titulo' : !dados.cantor ? 'cantor' : '';
+        if (chave) erro.textContent = 'Informe o nome da música e o intérprete.';
+        else {
+          const link = /^https:\/\//i.test(dados.referencia) ? dados.referencia : 'https://' + dados.referencia;
+          const video = videoYoutube(link);
+          if (!video) { chave = 'referencia'; erro.textContent = 'Informe um link válido de vídeo do YouTube.'; }
+          else dados.referencia = 'https://www.youtube.com/watch?v=' + encodeURIComponent(video);
+        }
+        if (!chave) return true;
+        campos[chave]?.setAttribute('aria-invalid', 'true'); campos[chave]?.setAttribute('aria-describedby', erro.id); campos[chave]?.focus();
+        return false;
+      }
+      async function avancar(evento) {
         evento.preventDefault();
         if (enviando || !valido()) return;
-        const dados = Object.fromEntries(Object.entries(campos).map(([c, input]) => [c, input.value.trim()]));
-        if (!dados.titulo || !dados.cantor) { erro.textContent = 'Informe o nome da música e o intérprete.'; return; }
-        const link = /^https:\/\//i.test(dados.referencia) ? dados.referencia : 'https://' + dados.referencia;
-        const video = videoYoutube(link);
-        if (!video) { erro.textContent = 'Informe um link válido de vídeo do YouTube.'; return; }
-        dados.referencia = 'https://www.youtube.com/watch?v=' + encodeURIComponent(video);
+        capturar();
+        const dados = Object.fromEntries(['titulo', 'cantor', 'referencia', 'compositor', 'tomOriginal', 'observacoes'].map(c => [c, (rascunho[c] || '').trim()]));
+        if (etapa !== 1 && !validar(dados)) return;
+        if (etapa < 2) { etapa++; formulario(); return; }
         enviando = enviar.disabled = true; erro.textContent = '';
+        enviar.textContent = 'Enviando…'; historicoBotao.disabled = true; if (voltar) voltar.disabled = true;
         try {
           await chamar('/api/minha-escala/sugestoes', dados);
-          if (valido()) await minhas('Sugestão recebida! Acompanhe o status abaixo.');
+          if (valido()) { campos = {}; rascunho = {}; etapa = 0; enviando = false; await minhas('Sugestão recebida! Acompanhe o status abaixo.'); }
         } catch (err) {
-          if (valido()) { erro.textContent = err.message; enviando = enviar.disabled = false; }
+          if (valido()) { erro.textContent = err.message; enviando = enviar.disabled = false; enviar.textContent = 'Enviar sugestão'; historicoBotao.disabled = false; if (voltar) voltar.disabled = false; }
         }
-      });
-      corpo.replaceChildren(form); campos.titulo.focus();
+      }
+      form.addEventListener('submit', avancar);
+      // O submit nativo também atende Enter; o botão não recebe um segundo handler.
+      corpo.replaceChildren(el('div', { className: 'sug-wizard' }, lateral, form)); heading.focus();
     }
     if (modo === 'nova' && podeSugerir) formulario(); else minhas();
   }

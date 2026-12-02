@@ -74,6 +74,38 @@ const MUSICAS = [
   { id: 'c', titulo: 'Me Atraiu', cantor: 'Gabriela Rocha', status: 'Em análise', ativo: false },
 ];
 
+test('botão no topo abre o cadastro central de artistas sem vincular a uma música', async () => {
+  let artistas = [{ id: 'ana', nome: 'Ana', biografia: 'Biografia de Ana' }, { id: 'bia', nome: 'Bia' }];
+  const a = ambiente({ musicas: MUSICAS, responder: async (metodo, url, corpo) => {
+    if (url === '/api/repertorio/artistas' && metodo === 'GET') return artistas;
+    if (url === '/api/repertorio/artistas' && metodo === 'POST') return { id: 'nova', ...corpo };
+    if (url === '/api/repertorio/artistas/ana' && metodo === 'PUT') return { ...artistas[0], ...corpo };
+  } });
+  await a.run('carregarRepertorio()');
+  assert.ok(a.botaoCom('Cantores e compositores'));
+  a.botaoCom('Cantores e compositores').props.onclick(); await new Promise(setImmediate);
+  assert.match(a.tela().textContent, /Biografia de Ana/);
+  assert.equal(a.botaoCom('Desvincular'), undefined);
+  a.nos['rep-artistas-busca'].value = 'Ana'; a.nos['rep-artistas-busca'].events.input();
+  assert.doesNotMatch(a.tela().textContent, /Bia/);
+  a.botaoCom('Editar perfil').props.onclick();
+  a.nos['rep-artista-biografia'].value = 'Biografia revisada';
+  await a.botaoCom('Salvar artista').events.click();
+  assert.match(a.tela().textContent, /Biografia revisada/);
+  a.botaoCom('Novo artista').props.onclick(); a.nos['rep-artista-nome'].value = 'Nova pessoa';
+  await a.botaoCom('Salvar artista').events.click();
+  assert.ok(a.chamadas.some((c) => c.metodo === 'POST' && c.url === '/api/repertorio/artistas'));
+  assert.ok(!a.chamadas.some((c) => c.metodo === 'PUT' && /^\/api\/repertorio\/[abc]$/.test(c.url)));
+  a.botaoCom('‹ Repertório').props.onclick(); assert.ok(a.botaoCom('+ Música'));
+});
+
+test('cadastro central de artistas não aparece para quem só consulta', async () => {
+  const a = ambiente({ gestao: false, musicas: MUSICAS }); await a.run('carregarRepertorio()');
+  assert.equal(a.botaoCom('Cantores e compositores'), undefined);
+  a.run("rep.tela = 'artistas'; desenharRepertorio()");
+  assert.ok(!a.chamadas.some((c) => c.url === '/api/repertorio/artistas'));
+});
+
 test('ficha vincula vários artistas por função e preserva os textos antigos', async () => {
   const artistas = [{ id: 'ana', nome: 'Ana', biografia: 'Biografia compartilhada' }, { id: 'bia', nome: 'Bia' }];
   const a = ambiente({ musicas: [{ ...MUSICAS[0], biografiaCantor: 'Texto antigo', cantorIds: ['ana'] }],

@@ -5243,7 +5243,8 @@ class Servidor {
         final url = '$_urlBase/painel?aba=repertorio&musica=${Uri.encodeQueryComponent(musica.id)}';
         final enviar = enviarAvisoSugestaoLouvor;
         await (enviar != null ? enviar(resumo, destinatarios, url)
-            : enviarEmailSugestaoLouvor(configuracao!, resumo, destinatarios, url)).timeout(const Duration(seconds: 20));
+            : enviarEmailSugestaoLouvor(configuracao!, resumo, destinatarios, url,
+                arquivoLogo: p.join(pastaWeb, 'logo.png'))).timeout(const Duration(seconds: 20));
         estado = 'enviado';
       } catch (_) {
         // SMTP pode ter aceitado antes de uma desconexão: não repetir automaticamente.

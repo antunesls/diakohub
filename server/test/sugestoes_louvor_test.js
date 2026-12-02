@@ -42,6 +42,12 @@ test('formulário valida obrigatórios e vídeo, envia somente os campos da mús
   await enviar(); assert.equal(a.chamadas.length, 0);
   a.campo('referencia').value = 'youtu.be/AbCdEfGhIjK';
   await enviar();
+  assert.match(a.documento.body.textContent, /ETAPA 2 DE 3/);
+  assert.equal(a.chamadas.length, 0);
+  await enviar();
+  assert.match(a.documento.body.textContent, /Tudo certo para enviar/);
+  assert.equal(a.chamadas.length, 0);
+  await enviar();
   assert.equal(a.chamadas[0].corpo.referencia, 'https://www.youtube.com/watch?v=AbCdEfGhIjK');
   assert.equal(a.chamadas[0].corpo.status, undefined);
   assert.equal(a.chamadas[0].corpo.usuarioId, undefined);
@@ -53,6 +59,7 @@ test('acompanhamento mostra situação e resposta como texto, sem null nem links
   const a = ambiente(async () => [{ titulo: '<script>malicioso</script>', cantor: 'Cantor', enviadaEm: '2026-10-28T10:00:00',
     situacao: 'Não aprovada', justificativa: 'Outro momento', referencia: 'javascript:alert(1)' }]);
   a.abrir(); await tick();
+  a.botao('<script>malicioso</script> — Cantor').events.click();
   assert.match(a.documento.body.textContent, /Não aprovada/);
   assert.match(a.documento.body.textContent, /Outro momento/);
   assert.doesNotMatch(a.documento.body.textContent, /null/);
@@ -66,14 +73,47 @@ test('enviar bloqueia clique duplo e mantém os campos quando o servidor recusa 
   const a = ambiente(() => new Promise((resolve, reject) => { recusar = reject; }));
   a.abrir({ modo: 'nova', podeSugerir: true });
   a.campo('titulo').value = 'Canção'; a.campo('cantor').value = 'Cantor'; a.campo('referencia').value = 'https://youtu.be/AbCdEfGhIjK';
+  await a.achar((n) => n.tag === 'form').events.submit({ preventDefault() {} });
+  await a.achar((n) => n.tag === 'form').events.submit({ preventDefault() {} });
   const form = a.achar((n) => n.tag === 'form');
   const primeiro = form.events.submit({ preventDefault() {} });
   await form.events.submit({ preventDefault() {} });
   assert.equal(a.chamadas.length, 1);
   recusar(new Error('Esta música já está no repertório.')); await primeiro;
   assert.match(a.documento.body.textContent, /já está no repertório/);
-  assert.equal(a.campo('titulo').value, 'Canção');
   assert.equal(a.botao('Enviar sugestão').disabled, false);
+  a.botao('Voltar').events.click(); a.botao('Voltar').events.click();
+  assert.equal(a.campo('titulo').value, 'Canção');
+});
+
+test('voltar e alternar histórico preservam o rascunho e a etapa, sem enviar', async () => {
+  const a = ambiente();
+  a.abrir({ modo: 'nova', podeSugerir: true });
+  a.campo('titulo').value = 'Minha canção'; a.campo('cantor').value = 'Meu cantor'; a.campo('referencia').value = 'youtu.be/AbCdEfGhIjK';
+  await a.achar((n) => n.tag === 'form').events.submit({ preventDefault() {} });
+  a.campo('observacoes').value = 'Contexto pessoal';
+  a.botao('Minhas sugestões').events.click(); await tick();
+  a.botao('Sugerir louvor').events.click();
+  assert.equal(a.campo('observacoes').value, 'Contexto pessoal');
+  a.botao('Voltar').events.click();
+  assert.equal(a.campo('titulo').value, 'Minha canção');
+  assert.equal(a.chamadas.filter(c => c.corpo).length, 0);
+});
+
+test('histórico permite buscar, filtrar e abrir a resposta da comissão', async () => {
+  const a = ambiente(async () => [
+    { titulo: 'Bondade', cantor: 'Cantor', situacao: 'Aprovada', justificativa: 'Disponível no repertório', enviadaEm: '2026-12-01' },
+    { titulo: 'Santo', cantor: 'Outro', situacao: 'Em análise', enviadaEm: '2026-12-02' }
+  ]);
+  a.abrir(); await tick();
+  a.botao('Aprovadas').events.click();
+  assert.equal(a.botao('Santo — Outro'), undefined);
+  a.botao('Bondade — Cantor').events.click();
+  assert.match(a.documento.body.textContent, /Disponível no repertório/);
+  a.botao('Voltar à lista').events.click();
+  const busca = a.campo('busca'); busca.value = 'inexistente'; busca.events.input();
+  assert.match(a.documento.body.textContent, /Nenhuma sugestão encontrada/);
+  assert.equal(a.chamadas.length, 1);
 });
 
 test('fechar descarta respostas tardias e pode ser chamado repetidamente', async () => {
@@ -93,4 +133,27 @@ test('resposta antiga do acompanhamento não substitui o formulário novo', asyn
   responder([]); await tick();
   assert.equal(a.campo('titulo')?.value, 'Edição em andamento');
   assert.doesNotMatch(a.documento.body.textContent, /Você ainda não enviou/);
+});
+
+test('resultado de envio de uma janela fechada não altera uma nova janela', async () => {
+  let concluir;
+  const a = ambiente((url, corpo) => corpo ? new Promise(resolve => { concluir = resolve; }) : []);
+  a.abrir({ modo: 'nova', podeSugerir: true });
+  a.campo('titulo').value = 'Anterior'; a.campo('cantor').value = 'Cantor'; a.campo('referencia').value = 'youtu.be/AbCdEfGhIjK';
+  const submeter = () => a.achar(n => n.tag === 'form').events.submit({ preventDefault() {} });
+  await submeter(); await submeter(); const pendente = submeter();
+  a.fechar(); a.abrir({ modo: 'nova', podeSugerir: true });
+  a.campo('titulo').value = 'Novo rascunho'; concluir({ id: 'anterior' }); await pendente;
+  assert.equal(a.campo('titulo').value, 'Novo rascunho');
+  assert.equal(a.chamadas.length, 1);
+  assert.doesNotMatch(a.documento.body.textContent, /Sugestão recebida/);
+});
+
+test('sessão inativa impede abertura e ignora retorno do acompanhamento', async () => {
+  let ativa = false, concluir;
+  const a = ambiente(() => new Promise(resolve => { concluir = resolve; }));
+  a.abrir({ ativo: () => ativa }); assert.equal(a.documento.body.children.length, 0);
+  ativa = true; a.abrir({ ativo: () => ativa }); ativa = false;
+  concluir([{ titulo: 'Privada', cantor: 'Cantor', situacao: 'Em análise', enviadaEm: '2026-12-02' }]); await tick();
+  assert.doesNotMatch(a.documento.body.textContent, /Privada/);
 });
