@@ -9,7 +9,7 @@
 <link rel="stylesheet" href="/casais.css?v=9">
 <link rel="stylesheet" href="/repertorio.css?v=4">
 <link rel="stylesheet" href="/musicas-culto.css?v=3">
-<link rel="stylesheet" href="/bazar.css?v=7">
+<link rel="stylesheet" href="/bazar.css?v=8">
 <link rel="stylesheet" href="/patrimonio.css?v=4">
 <style>
   .topo {
@@ -1087,22 +1087,84 @@
       </div>
     </section>
 
-    <section data-painel="bazarResumo" hidden>
+    <section data-painel="bazarPassos" hidden>
       <div class="bz-topo">
-        <div><p class="bz-sobretitulo" id="bz-res-estado"></p><h1 id="bz-res-titulo">Bazar</h1><p class="dica" id="bz-res-sub"></p></div>
+        <div><p class="bz-sobretitulo" id="bz-p-estado"></p><h1 id="bz-p-titulo">Bazar</h1><p class="dica" id="bz-p-sub"></p></div>
         <div class="acoes-lista">
-          <button type="button" class="botao secundario pequeno" id="bz-res-caixa" data-permissao="bazarCaixa">Ver caixa</button>
-          <a class="botao pequeno" href="/bazar/pdv" target="_blank" rel="noopener">Abrir o PDV</a>
+          <label class="bz-rel-escolha">Edição <select id="bz-p-edicao"></select></label>
+          <button type="button" class="botao secundario pequeno" id="bz-p-nova" data-permissao="bazarGerenciar">+ Nova edição</button>
         </div>
       </div>
-      <p id="bz-res-resultado" role="status"></p>
-      <div class="bz-tiles" id="bz-res-tiles"></div>
-      <div class="bz-duas">
-        <div class="bz-cartao" id="bz-res-horas-cartao"><h2>Vendas de hoje por hora</h2><div class="bz-barras" id="bz-res-horas"></div></div>
-        <div class="bz-cartao"><h2>Precisa de atenção</h2><div class="bz-atencao" id="bz-res-atencao"></div></div>
-      </div>
-      <div class="bz-cartao"><h2>Equipe de hoje</h2><div class="bz-rolagem" id="bz-res-equipe"></div>
-        <p class="dica">Os turnos vêm da aba Equipe. A coluna de vendas conta as vendas feitas dentro do horário de cada turno.</p></div>
+      <ol class="bz-trilha" id="bz-trilha" aria-label="Passos da edição"></ol>
+      <div class="bz-fases" aria-hidden="true"><span>Antes</span><span>No dia</span><span>Depois</span></div>
+      <section class="bz-passo" id="bz-passo" aria-labelledby="bz-passo-titulo">
+        <div class="bz-passo-cab">
+          <div><h2 id="bz-passo-titulo"></h2><p class="dica" id="bz-passo-texto"></p></div>
+          <span id="bz-passo-pill"></span>
+        </div>
+        <ul class="bz-falta" id="bz-passo-falta"></ul>
+        <div class="bz-passo-acoes" id="bz-passo-acoes"></div>
+        <p id="bz-passo-resultado" role="status"></p>
+        <div id="bz-passo-corpo">
+          <div data-corpo="preparar" hidden><dl class="bz-dados" id="bz-p-dados"></dl></div>
+          <div data-corpo="doacoes" hidden>
+            <div id="bz-vaga-cadastro"></div>
+            <div class="bz-titulo-linha"><h3 class="bz-subtitulo">Doações recebidas</h3>
+              <button type="button" class="botao pequeno" id="bz-nova-doacao" data-permissao="bazarGerenciar">+ Registrar doação</button></div>
+            <p id="bz-doacoes-resultado" role="status"></p>
+            <div class="bz-rolagem"><table class="bz-tabela">
+              <thead><tr><th class="dir">Data</th><th>Doador</th><th>O que chegou</th><th class="dir">Itens</th><th class="dir">No estoque</th><th class="dir">Já vendido</th><th>Agradecimento</th><th></th></tr></thead>
+              <tbody id="bz-doacoes-lista"></tbody>
+            </table></div>
+          </div>
+          <div data-corpo="etiquetas" hidden>
+            <div class="bz-passo-acoes">
+              <button type="button" class="botao pequeno" id="bz-etq-gerar">Baixar PDF</button>
+              <button type="button" class="botao pequeno" id="bz-etq-confirmar" hidden>Já imprimi: tirar da fila</button>
+              <button type="button" class="botao secundario pequeno" id="bz-etq-pendentes">Marcar as que faltam</button>
+              <button type="button" class="botao secundario pequeno" id="bz-etq-nenhuma">Desmarcar todas</button>
+            </div>
+            <div class="bz-resumo"><span id="bz-etq-contagem"></span></div>
+            <p id="bz-etq-resultado" role="status"></p>
+            <div class="bz-rolagem"><table class="bz-tabela">
+              <thead><tr><th></th><th>Código</th><th>Descrição</th><th class="dir">Preço</th><th>Etiqueta</th></tr></thead>
+              <tbody id="bz-etq-lista"></tbody>
+            </table></div>
+          </div>
+          <div data-corpo="equipe" hidden>
+            <select id="bz-eq-edicao" hidden aria-hidden="true"></select>
+            <div class="bz-passo-acoes">
+              <button type="button" class="botao pequeno" id="bz-eq-novo">+ Turno</button>
+              <button type="button" class="botao secundario pequeno" id="bz-eq-copiar">Copiar texto</button>
+              <a class="botao secundario pequeno" id="bz-eq-whatsapp" target="_blank" rel="noopener" hidden>Enviar no WhatsApp</a>
+            </div>
+            <p id="bz-eq-resultado" role="status"></p>
+            <div id="bz-eq-conteudo"><div id="bz-eq-lista"></div></div>
+          </div>
+          <div data-corpo="abrir" hidden></div>
+          <div data-corpo="vender" hidden>
+            <div class="bz-passo-acoes">
+              <a class="botao pequeno" href="/bazar/pdv" target="_blank" rel="noopener">Abrir o PDV</a>
+              <button type="button" class="botao secundario pequeno" id="bz-res-caixa" data-permissao="bazarCaixa">Ver o caixa</button>
+            </div>
+            <p id="bz-res-resultado" role="status"></p>
+            <div class="bz-tiles" id="bz-res-tiles"></div>
+            <div class="bz-duas">
+              <div class="bz-cartao" id="bz-res-horas-cartao"><h2>Vendas de hoje por hora</h2><div class="bz-barras" id="bz-res-horas"></div></div>
+              <div class="bz-cartao"><h2>Precisa de atenção</h2><div class="bz-atencao" id="bz-res-atencao"></div></div>
+            </div>
+            <div class="bz-cartao"><h2>Equipe de hoje</h2><div class="bz-rolagem" id="bz-res-equipe"></div>
+              <p class="dica">A coluna de vendas conta as vendas feitas dentro do horário de cada turno.</p></div>
+          </div>
+          <div data-corpo="fechar" hidden><div id="bz-vaga-caixas"></div></div>
+          <div data-corpo="contas" hidden><div id="bz-vaga-relatorio"></div></div>
+        </div>
+        <div class="bz-passo-rod">
+          <button type="button" class="botao secundario" id="bz-passo-voltar"></button>
+          <span class="dica">Pode pular: nenhum passo trava o seguinte.</span>
+          <button type="button" class="botao" id="bz-passo-proximo"></button>
+        </div>
+      </section>
     </section>
 
     <section data-painel="bazar" hidden>
@@ -1114,6 +1176,7 @@
         </div>
       </div>
       <div class="bz-resumo" id="bz-resumo" role="status"></div>
+      <div id="bz-bloco-cadastro">
       <div class="bz-cartao" data-permissao="bazarGerenciar">
         <h2>Cadastro rápido</h2>
         <p class="dica">Pensado para a triagem das doações: o formulário continua aberto e o código da etiqueta sai sozinho.</p>
@@ -1129,6 +1192,7 @@
         <datalist id="bz-categorias"></datalist>
       </div>
       <p id="bz-resultado" role="status"></p>
+      </div>
       <div class="bz-filtros">
         <label>Buscar<input id="bz-busca" type="search" placeholder="Código, descrição ou categoria"></label>
         <label>Situação<select id="bz-situacao"><option value="disponiveis">Disponíveis</option><option value="esgotado">Esgotados</option><option value="vendido">Vendidos</option><option value="baixado">Baixados</option><option value="todos">Todos</option></select></label>
@@ -1151,8 +1215,10 @@
           <button type="button" class="botao pequeno" id="bz-abrir-caixa">+ Abrir caixa</button>
         </div>
       </div>
-      <p id="bz-caixa-resultado" role="status"></p>
-      <div class="bz-edicoes" id="bz-caixas-abertos"></div>
+      <div id="bz-bloco-caixas">
+        <p id="bz-caixa-resultado" role="status"></p>
+        <div class="bz-edicoes" id="bz-caixas-abertos"></div>
+      </div>
       <h2>Caixas fechados</h2>
       <div class="bz-rolagem"><table class="bz-tabela">
         <thead><tr><th>Caixa</th><th>Aberto</th><th>Fechado</th><th class="dir">Vendido</th><th class="dir">Dinheiro contado</th><th>Conferência</th><th></th></tr></thead>
@@ -1185,6 +1251,7 @@
           <button type="button" class="botao pequeno" id="bz-rel-pdf">PDF</button>
         </div>
       </div>
+      <div id="bz-bloco-relatorio">
       <p id="bz-rel-resultado" role="status"></p>
       <div id="bz-rel-conteudo" class="bz-relatorio" hidden>
         <div><h2 id="bz-rel-titulo"></h2><p class="dica" id="bz-rel-periodo"></p></div>
@@ -1203,33 +1270,10 @@
         </div>
         <p class="dica" id="bz-rel-rodape"></p>
       </div>
+      </div>
     </section>
 
-    <section data-painel="bazarEquipe" hidden>
-      <div class="bz-topo">
-        <div><h1>Equipe do Bazar</h1><p class="dica">Os turnos de voluntários de cada edição: quem fica no caixa, na arrumação e na triagem. <a href="/ajuda/bazar#equipe" target="_blank" rel="noopener">Como funciona</a></p></div>
-        <div class="acoes-lista">
-          <label class="bz-rel-escolha">Edição <select id="bz-eq-edicao"></select></label>
-          <button type="button" class="botao secundario pequeno" id="bz-eq-copiar">Copiar texto</button>
-          <a class="botao secundario pequeno" id="bz-eq-whatsapp" target="_blank" rel="noopener" hidden>Enviar no WhatsApp</a>
-          <button type="button" class="botao pequeno" id="bz-eq-novo">+ Turno</button>
-        </div>
-      </div>
-      <p id="bz-eq-resultado" role="status"></p>
-      <div id="bz-eq-conteudo"><div id="bz-eq-lista"></div></div>
-    </section>
 
-    <section data-painel="bazarDoacoes" hidden>
-      <div class="bz-topo">
-        <div><h1>Doações do Bazar</h1><p class="dica">Quem doou e o que chegou. Os itens cadastrados a partir da doação ficam ligados a ela.</p></div>
-        <div class="acoes-lista"><button type="button" class="botao pequeno" id="bz-nova-doacao" data-permissao="bazarGerenciar">+ Registrar doação</button></div>
-      </div>
-      <p id="bz-doacoes-resultado" role="status"></p>
-      <div class="bz-rolagem"><table class="bz-tabela">
-        <thead><tr><th class="dir">Data</th><th>Doador</th><th>O que chegou</th><th class="dir">Itens</th><th class="dir">No estoque</th><th class="dir">Já vendido</th><th>Agradecimento</th><th></th></tr></thead>
-        <tbody id="bz-doacoes-lista"></tbody>
-      </table></div>
-    </section>
 
     <section data-painel="bazarEdicoes" hidden>
       <div class="bz-topo">
@@ -1240,23 +1284,6 @@
       <div class="bz-edicoes" id="bz-edicoes-lista"></div>
     </section>
 
-    <section data-painel="bazarEtiquetas" hidden>
-      <div class="bz-topo">
-        <div><h1>Etiquetas do Bazar</h1><p class="dica">PDF em folha A4 comum, 24 etiquetas por folha, com QR do código, nome e preço. Imprima e recorte nas linhas tracejadas.</p></div>
-        <div class="acoes-lista">
-          <button type="button" class="botao secundario pequeno" id="bz-etq-pendentes">Marcar as que faltam</button>
-          <button type="button" class="botao secundario pequeno" id="bz-etq-nenhuma">Desmarcar todas</button>
-          <button type="button" class="botao pequeno" id="bz-etq-gerar">Baixar PDF</button>
-        </div>
-      </div>
-      <div class="bz-resumo"><span id="bz-etq-contagem"></span></div>
-      <p id="bz-etq-resultado" role="status"></p>
-      <p><button type="button" class="botao pequeno" id="bz-etq-confirmar" hidden>Já imprimi: tirar da fila</button></p>
-      <div class="bz-rolagem"><table class="bz-tabela">
-        <thead><tr><th></th><th>Código</th><th>Descrição</th><th class="dir">Preço</th><th>Etiqueta</th></tr></thead>
-        <tbody id="bz-etq-lista"></tbody>
-      </table></div>
-    </section>
 
     <section data-painel="casais" hidden>
       <h1>Casais e Família</h1>
@@ -1991,7 +2018,7 @@
 <script src="/comum.js?v=7"></script>
 <script src="/primeiro-acesso.js?v=1"></script>
 <script src="/form-visitante.js?v=2"></script>
-<script src="/menu-lateral.js?v=18"></script>
+<script src="/menu-lateral.js?v=19"></script>
 <script src="/gestao-casa.js?v=3"></script>
 <script src="/atas.js?v=2"></script>
 <script src="/encontros.js?v=7"></script>
@@ -2016,7 +2043,7 @@
 <script src="/horarios-escalas.js?v=2"></script>
 <script src="/aviso-whatsapp.js?v=5"></script>
 <script src="/escalas.js?v=26"></script>
-<script src="/bazar.js?v=8"></script>
+<script src="/bazar.js?v=9"></script>
 <script src="/patrimonio.js?v=6"></script>
 </body>
 </html>

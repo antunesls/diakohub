@@ -29,15 +29,13 @@ const MENU_GRUPOS = [
     { id: 'resumo', titulo: 'Resumo da semana', permissao: 'resumo' },
   ] },
   { nome: 'Bazar', itens: [
+    // Doações, etiquetas, equipe e o resumo do dia ficam dentro do Passo a passo da edição.
+    { id: 'bazarPassos', titulo: 'Passo a passo', permissao: 'bazar' },
     { id: 'bazarPdv', titulo: 'Vender (celular)', permissao: 'bazar', href: '/bazar/pdv' },
-    { id: 'bazarResumo', titulo: 'Resumo da edição', permissao: 'bazar' },
-    { id: 'bazar', titulo: 'Estoque', permissao: 'bazar' },
+    { id: 'bazar', titulo: 'Estoque geral', permissao: 'bazar' },
     { id: 'bazarCaixa', titulo: 'Caixa', permissao: 'bazarCaixa' },
     { id: 'bazarRelatorios', titulo: 'Relatórios', permissao: 'bazarRelatorios' },
-    { id: 'bazarEquipe', titulo: 'Equipe', permissao: 'bazar' },
-    { id: 'bazarDoacoes', titulo: 'Doações', permissao: 'bazar' },
-    { id: 'bazarEdicoes', titulo: 'Edições', permissao: 'bazar' },
-    { id: 'bazarEtiquetas', titulo: 'Etiquetas', permissao: 'bazar' },
+    { id: 'bazarEdicoes', titulo: 'Todas as edições', permissao: 'bazar' },
   ] },
   { nome: 'Patrimônio', itens: [
     { id: 'patrimonioCelular', titulo: 'Conferir no celular', permissao: 'patrimonio', href: '/patrimonio/celular' },

@@ -45,11 +45,13 @@ test('CSV do estoque mantém BOM, colunas, CRLF, aspas e números negativos sem 
 
 test('Bazar tem suas páginas no painel, no grupo próprio do menu, só para quem tem a permissão', () => {
   const html = ler('painel.html');
-  for (const id of ['bazarResumo', 'bazar', 'bazarCaixa', 'bazarDoacoes', 'bazarEdicoes', 'bazarEtiquetas']) assert.match(html, new RegExp(`data-painel="${id}"`));
+  for (const id of ['bazarPassos', 'bazar', 'bazarCaixa', 'bazarEdicoes']) assert.match(html, new RegExp(`data-painel="${id}"`));
   const grupos = menu.gruposPermitidos(['bazar']);
   assert.deepEqual(grupos.map((g) => g.nome), ['Bazar']);
-  assert.deepEqual(grupos[0].itens.map((i) => i.id), ['bazarPdv', 'bazarResumo', 'bazar', 'bazarEquipe', 'bazarDoacoes', 'bazarEdicoes', 'bazarEtiquetas']);
-  assert.equal(grupos[0].itens[0].href, '/bazar/pdv');
+  assert.deepEqual(grupos[0].itens.map((i) => i.id), ['bazarPassos', 'bazarPdv', 'bazar', 'bazarEdicoes']);
+  assert.equal(grupos[0].itens[1].href, '/bazar/pdv');
+  // Doações, etiquetas, equipe e o resumo do dia viraram passos, não páginas soltas.
+  for (const id of ['bazarResumo', 'bazarDoacoes', 'bazarEtiquetas', 'bazarEquipe']) assert.doesNotMatch(html, new RegExp(`data-painel="${id}"`));
   // O caixa só aparece para quem abre e fecha caixa.
   assert.ok(menu.gruposPermitidos(['bazar', 'bazarCaixa'])[0].itens.some((i) => i.id === 'bazarCaixa'));
   // Relatórios: permissão própria (tesouraria pode ver sem mexer no estoque).
@@ -67,7 +69,7 @@ test('bazar.js carrega depois de painel.js (usa carregar) e registra as abas', (
   assert.ok(scripts.indexOf('bazar.js') > scripts.indexOf('painel.js'));
   assert.match(html, /<link rel="stylesheet" href="\/bazar\.css\?v=\d+">/);
   const js = ler('bazar.js');
-  for (const aba of ['bazar', 'bazarCaixa', 'bazarDoacoes', 'bazarEdicoes', 'bazarEtiquetas']) assert.ok(js.includes(`carregar.${aba} = carregarBazar`), aba);
+  for (const aba of ['bazar', 'bazarCaixa', 'bazarEdicoes', 'bazarPassos', 'bazarRelatorios']) assert.ok(js.includes(`carregar.${aba} = `), aba);
   for (const rota of ['/api/bazar/itens', '/baixa', '/ajuste', '/entrada', '/api/bazar/doacoes', '/api/bazar/edicoes',
     '/api/bazar/etiquetas.pdf', '/api/bazar/etiquetas/impressas', '/api/bazar/caixas', '/movimentos', '/fechar', '/cancelar',
     '/api/bazar/relatorio?edicao=', '/api/bazar/resumo', '/api/bazar/relatorio.pdf', '/api/bazar/relatorio.csv', '/promocoes']) {
@@ -121,8 +123,8 @@ test('etapa 4: vitrine pública, equipe, foto da peça e ajuda', () => {
   const js = ler('bazar.js');
   const vitrine = ler('bazar.html');
   const ajuda = ler('ajuda-bazar.html');
-  assert.match(html, /data-painel="bazarEquipe"/);
-  assert.ok(js.includes('carregar.bazarEquipe = carregarEquipeBazar'));
+  assert.match(html, /data-corpo="equipe"/);
+  assert.ok(js.includes('carregarEquipeBazar(e.id)'));
   for (const rota of ['/api/bazar/pessoas', '/turnos', '/foto', '/api/bazar/fotos/']) assert.ok(js.includes(rota), rota);
   // O texto da escala não leva link (avisos a membros só levam o da Minha Escala).
   const texto = js.slice(js.indexOf('function textoEquipeBazar'), js.indexOf("$('bz-eq-copiar')"));
@@ -131,4 +133,74 @@ test('etapa 4: vitrine pública, equipe, foto da peça e ajuda', () => {
   assert.match(vitrine, /name="viewport"/);
   for (const ancora of ['id="estoque"', 'id="caixa"', 'id="pdv"', 'id="equipe"', 'id="edicoes"', 'id="relatorios"']) assert.ok(ajuda.includes(ancora), ancora);
   assert.match(html, /href="\/ajuda\/bazar/);
+});
+
+function passosBazar() {
+  const js = ler('bazar.js');
+  const trecho = js.slice(js.indexOf('const PASSOS_BAZAR'), js.indexOf('function edicaoPassosBazar'));
+  const ctx = {
+    dataBazar: (iso) => iso.split('-').reverse().join('/'),
+    periodoBazar: (e) => `${e.inicio} a ${e.fim}`,
+  };
+  vm.runInNewContext(`${trecho}; this.situacao = situacaoPassosBazar; this.sugerido = passoSugeridoBazar; this.passos = PASSOS_BAZAR;`, ctx);
+  return ctx;
+}
+const edicaoTeste = (mais = {}) => ({ id: 'e1', nome: 'Natal', estado: 'planejada', inicio: '2026-12-13', fim: '2026-12-14',
+  horario: '9h às 17h', local: 'Salão', assinaturas: { pastor1: 'A', pastor2: 'B', lider1: 'C', lider2: 'D' }, turnos: [], ...mais });
+const vazioBazar = { itens: [], doacoes: [], caixas: [] };
+
+test('passo a passo: 8 passos na ordem do trabalho, sem edição abre em Preparar', () => {
+  const { situacao, sugerido, passos } = passosBazar();
+  assert.equal(passos.map((p) => p.id).join(' '), 'preparar doacoes etiquetas equipe abrir vender fechar contas');
+  const s = situacao(undefined, vazioBazar, '2026-12-02');
+  assert.equal(s.preparar.st, 'falta');
+  assert.equal(sugerido(undefined, s, '2026-12-02'), 'preparar');
+});
+
+test('passo a passo: antes do bazar abre no primeiro passo que falta', () => {
+  const { situacao, sugerido } = passosBazar();
+  const dados = {
+    itens: [{ quantidade: 1, etiquetaImpressa: true }, { quantidade: 2, etiquetaImpressa: false }, { quantidade: 0, etiquetaImpressa: false }],
+    doacoes: [{ agradecido: true }], caixas: [],
+  };
+  const e = edicaoTeste({ turnos: [{ pessoas: ['Ana'] }, { pessoas: [] }] });
+  const s = situacao(e, dados, '2026-12-02');
+  assert.equal(s.preparar.st, 'feito');
+  assert.equal(s.doacoes.st, 'feito');
+  assert.equal(s.etiquetas.st, 'anda');
+  assert.equal(s.etiquetas.resumo, '1 peça sem etiqueta');
+  assert.equal(s.equipe.st, 'anda');
+  assert.equal(s.abrir.st, 'espera');
+  assert.equal(sugerido(e, s, '2026-12-02'), 'etiquetas');
+  // Falta de assinatura deixa Preparar pela metade e é ele que abre.
+  const sem = edicaoTeste({ assinaturas: { pastor1: 'A' } });
+  const s2 = situacao(sem, dados, '2026-12-02');
+  assert.equal(s2.preparar.st, 'anda');
+  assert.equal(sugerido(sem, s2, '2026-12-02'), 'preparar');
+});
+
+test('passo a passo: no dia abre em Abrir e depois em Vender; após o último dia, em Fechar', () => {
+  const { situacao, sugerido } = passosBazar();
+  const e = edicaoTeste({ estado: 'aberta' });
+  let s = situacao(e, vazioBazar, '2026-12-13');
+  assert.equal(s.abrir.st, 'anda');
+  assert.equal(sugerido(e, s, '2026-12-13'), 'abrir');
+  const comCaixa = { ...vazioBazar, caixas: [{ edicaoId: 'e1', estado: 'aberto' }, { edicaoId: 'outra', estado: 'aberto' }] };
+  s = situacao(e, comCaixa, '2026-12-13');
+  assert.equal(s.abrir.st, 'feito');
+  assert.equal(s.vender.resumo, '1 caixa aberto');
+  assert.equal(sugerido(e, s, '2026-12-13'), 'vender');
+  assert.equal(sugerido(e, s, '2026-12-15'), 'fechar');
+});
+
+test('passo a passo: encerrada com caixa aberto fica em Fechar; tudo fechado vai para Prestar contas', () => {
+  const { situacao, sugerido } = passosBazar();
+  const e = edicaoTeste({ estado: 'encerrada' });
+  let s = situacao(e, { ...vazioBazar, caixas: [{ edicaoId: 'e1', estado: 'aberto' }] }, '2026-12-20');
+  assert.equal(s.fechar.st, 'anda');
+  assert.equal(sugerido(e, s, '2026-12-20'), 'fechar');
+  s = situacao(e, { ...vazioBazar, caixas: [{ edicaoId: 'e1', estado: 'fechado' }] }, '2026-12-20');
+  assert.equal(s.fechar.st, 'feito');
+  assert.equal(s.contas.st, 'pronto');
+  assert.equal(sugerido(e, s, '2026-12-20'), 'contas');
 });

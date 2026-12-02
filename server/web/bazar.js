@@ -32,18 +32,17 @@ async function carregarBazar() {
   try {
     dadosBazar = await api('GET', '/api/bazar');
     renderEstoqueBazar(); renderDoacoesBazar(); renderEdicoesBazar(); renderEtiquetasBazar(); renderCaixaBazar();
+    if (abaAtual === 'bazarPassos') renderPassosBazar();
   } catch (e) {
     for (const id of ['bz-resultado', 'bz-doacoes-resultado', 'bz-edicoes-resultado', 'bz-etq-resultado', 'bz-caixa-resultado']) mensagem($(id), e.message, false);
   }
 }
-carregar.bazar = carregarBazar;
-carregar.bazarDoacoes = carregarBazar;
+// Estoque, caixa e relatórios emprestam pedaços para o Passo a passo: ao abrir a página própria, eles voltam.
+carregar.bazar = () => { devolverBlocosBazar(); return carregarBazar(); };
 carregar.bazarEdicoes = carregarBazar;
-carregar.bazarEtiquetas = carregarBazar;
-carregar.bazarCaixa = carregarBazar;
-carregar.bazarRelatorios = carregarRelatorioBazar;
-carregar.bazarEquipe = carregarEquipeBazar;
-carregar.bazarResumo = carregarResumoBazar;
+carregar.bazarCaixa = () => { devolverBlocosBazar(); return carregarBazar(); };
+carregar.bazarRelatorios = () => { devolverBlocosBazar(); return carregarRelatorioBazar(); };
+carregar.bazarPassos = () => { passoBazar = null; return carregarBazar(); };
 
 function categoriasBazar() {
   const usadas = dadosBazar.itens.map((i) => i.categoria);
@@ -339,7 +338,7 @@ function renderDoacoesBazar() {
           onclick: () => setTimeout(() => marcarAgradecidoBazar(d), 500) }, 'Agradecer no WhatsApp') : null,
         gerir && !d.agradecido ? botao('Marcar agradecido', () => marcarAgradecidoBazar(d)) : null,
         gerir ? botao('Cadastrar itens', () => {
-          mostrarAba('bazar');
+          if (abaAtual !== 'bazarPassos') mostrarAba('bazar');
           $('bz-novo-doacao').value = d.id; $('bz-novo-nome').focus();
         }) : null,
         gerir ? botao('Editar', () => formDoacaoBazar(d)) : null,
@@ -535,7 +534,7 @@ function renderCaixaBazar() {
   const aberta = dadosBazar.edicoes.find((e) => e.estado === 'aberta');
   const caixas = dadosBazar.caixas || [];
   const gerir = pode('bazarCaixa');
-  $('bz-caixa-sub').textContent = aberta ? `Edição aberta: ${aberta.nome}` : 'Nenhuma edição aberta: abra uma em Bazar › Edições antes de abrir o caixa.';
+  $('bz-caixa-sub').textContent = aberta ? `Edição aberta: ${aberta.nome}` : 'Nenhuma edição aberta: abra no Passo a passo (Abrir o bazar) antes de abrir o caixa.';
   $('bz-abrir-caixa').disabled = !aberta;
   const abertos = caixas.filter((c) => c.estado === 'aberto');
   $('bz-caixas-abertos').replaceChildren(...(abertos.length ? abertos.map((c) => el('article', { class: 'bz-edicao aberta' },
@@ -873,7 +872,7 @@ function promocoesBazar(e) {
 
 let relatorioBazar = null;
 
-async function carregarRelatorioBazar() {
+async function carregarRelatorioBazar(preferida) {
   try {
     if (!dadosBazar.edicoes.length) dadosBazar = await api('GET', '/api/bazar');
     const select = $('bz-rel-edicao');
@@ -885,7 +884,8 @@ async function carregarRelatorioBazar() {
       mensagem($('bz-rel-resultado'), 'Nenhuma edição do Bazar cadastrada ainda.', false);
       return;
     }
-    select.value = ordenadas.some((e) => e.id === atual) ? atual
+    const escolhida = typeof preferida === 'string' ? preferida : atual;
+    select.value = ordenadas.some((e) => e.id === escolhida) ? escolhida
       : (ordenadas.find((e) => e.estado === 'aberta') || ordenadas[0]).id;
     relatorioBazar = await api('GET', `/api/bazar/relatorio?edicao=${encodeURIComponent(select.value)}`);
     $('bz-rel-resultado').textContent = '';
@@ -967,12 +967,11 @@ function edicaoEquipeBazar() {
   return dadosBazar.edicoes.find((e) => e.id === $('bz-eq-edicao').value);
 }
 
-async function carregarEquipeBazar() {
+async function carregarEquipeBazar(edicaoId) {
   try {
     if (!pessoasBazar) pessoasBazar = await api('GET', '/api/bazar/pessoas').catch(() => []);
-    dadosBazar = await api('GET', '/api/bazar');
     const select = $('bz-eq-edicao');
-    const atual = select.value;
+    const atual = edicaoId || select.value;
     const edicoes = [...dadosBazar.edicoes].sort((a, b) => b.inicio.localeCompare(a.inicio));
     select.replaceChildren(...edicoes.map((e) => el('option', { value: e.id }, `${e.nome}${e.estado === 'aberta' ? ' (aberta)' : e.estado === 'encerrada' ? ' (encerrada)' : ''}`)));
     if (!edicoes.length) { $('bz-eq-conteudo').hidden = true; mensagem($('bz-eq-resultado'), 'Crie uma edição do Bazar antes de montar a equipe.', false); return; }
@@ -1016,6 +1015,7 @@ async function salvarTurnosBazar(e, turnos) {
     const salvo = await api('PUT', `/api/bazar/edicoes/${e.id}/turnos`, { turnos });
     Object.assign(e, salvo);
     renderEquipeBazar();
+    if (abaAtual === 'bazarPassos') renderTrilhaBazar();
   } catch (ex) { mensagem($('bz-eq-resultado'), ex.message, false); throw ex; }
 }
 
@@ -1073,7 +1073,8 @@ $('bz-eq-copiar').addEventListener('click', async () => {
 // ---------- Resumo da edição ----------
 
 const ROTULOS_ATENCAO = { estoque: 'Estoque', etiquetas: 'Etiquetas', doacoes: 'Doações', caixa: 'Caixa', equipe: 'Equipe', promocao: 'Promoção' };
-const ACOES_ATENCAO = { estoque: 'bazar', etiquetas: 'bazarEtiquetas', doacoes: 'bazarDoacoes', caixa: 'bazarCaixa', equipe: 'bazarEquipe', promocao: 'bazarEdicoes' };
+// Para onde cada aviso leva: um passo da edição ou, no caso do estoque, a página do estoque geral.
+const ACOES_ATENCAO = { estoque: 'aba:bazar', etiquetas: 'etiquetas', doacoes: 'doacoes', caixa: 'fechar', equipe: 'equipe', promocao: 'preparar' };
 
 async function carregarResumoBazar() {
   try {
@@ -1084,11 +1085,6 @@ async function carregarResumoBazar() {
 
 function renderResumoBazar(r) {
   const e = r.edicao;
-  $('bz-res-estado').textContent = !e ? '' : e.estado === 'aberta' ? 'Edição aberta' : 'Próxima edição';
-  $('bz-res-titulo').textContent = e ? e.nome : 'Bazar';
-  $('bz-res-sub').textContent = e
-    ? [periodoBazar(e), e.horario, e.local].filter(Boolean).join(' · ')
-    : 'Nenhuma edição aberta ou planejada. Crie uma na aba Edições.';
 
   const tile = (rotulo, valor, detalhe) => el('div', { class: 'bz-cartao bz-tile' }, el('span', {}, rotulo), el('strong', {}, valor), el('small', {}, detalhe));
   const v = r.vendasHoje;
@@ -1114,12 +1110,11 @@ function renderResumoBazar(r) {
   }
 
   $('bz-res-atencao').replaceChildren(...(r.atencao.length ? r.atencao.map((a) => {
-    const aba = ACOES_ATENCAO[a.tipo];
+    const destino = ACOES_ATENCAO[a.tipo];
+    const ir = !destino ? null : destino.startsWith('aba:') ? () => mostrarAba(destino.slice(4)) : () => irPassoBazar(destino);
     return el('div', {},
       el('span', {}, a.texto),
-      // Atalho só para a página que a pessoa pode abrir; senão fica só a etiqueta.
-      $('menu-lateral').querySelector(`button[data-aba="${aba}"]`)
-        ? el('button', { type: 'button', class: `bz-pill ${a.nivel}`, onclick: () => mostrarAba(aba), title: 'Abrir' }, ROTULOS_ATENCAO[a.tipo] || a.tipo)
+      ir ? el('button', { type: 'button', class: `bz-pill ${a.nivel}`, onclick: ir, title: 'Abrir' }, ROTULOS_ATENCAO[a.tipo] || a.tipo)
         : el('span', { class: `bz-pill ${a.nivel}` }, ROTULOS_ATENCAO[a.tipo] || a.tipo));
   }) : [el('p', { class: 'bz-vazio' }, 'Tudo em ordem.')]));
 
@@ -1135,3 +1130,264 @@ function renderResumoBazar(r) {
 }
 
 $('bz-res-caixa').addEventListener('click', () => mostrarAba('bazarCaixa'));
+
+// ---------- Passo a passo da edição ----------
+// Uma página por edição com os 8 passos do trabalho, do preparo à prestação de contas.
+// Nenhum passo trava o seguinte; a situação de cada um sai dos dados, ninguém marca à mão.
+
+const PASSOS_BAZAR = [
+  { id: 'preparar', nome: 'Preparar', texto: 'Nome, datas, horário, local, a parte que fica para o caixa do Bazar e quem assina a prestação de contas.' },
+  { id: 'doacoes', nome: 'Doações e peças', texto: 'Registre quem doou e cadastre as peças na triagem. O formulário continua aberto e o código da etiqueta sai sozinho.' },
+  { id: 'etiquetas', nome: 'Etiquetas', texto: 'PDF em folha A4 comum, 24 etiquetas por folha, com QR, nome e preço. Depois de imprimir, confirme para tirar as peças da fila.' },
+  { id: 'equipe', nome: 'Equipe', texto: 'Os turnos de voluntários: quem fica no caixa, na arrumação e na triagem. O texto pronto vai para o grupo.' },
+  { id: 'abrir', nome: 'Abrir o bazar', texto: 'No dia, abra a edição e o caixa com o troco contado. A vitrine passa a dizer "Acontecendo agora".' },
+  { id: 'vender', nome: 'Vender', texto: 'As vendas acontecem no PDV do celular. Aqui fica o acompanhamento do dia.' },
+  { id: 'fechar', nome: 'Fechar', texto: 'Conte as cédulas de cada caixa e encerre a edição. O que sobrou continua no estoque para a próxima.' },
+  { id: 'contas', nome: 'Prestar contas', texto: 'O relatório da edição e o PDF da prestação de contas para os pastores e a liderança assinarem.' },
+];
+const ROTULO_SITUACAO_PASSO = { feito: ['ok', 'feito'], anda: ['aviso', 'em andamento'], falta: ['', 'a fazer'], pronto: ['primaria', 'pronto'], espera: ['', 'mais tarde'] };
+
+let passoBazar = null;      // passo aberto; null = o que a situação sugere
+let edicaoPassosId = '';    // edição mostrada no Passo a passo
+
+/** "2026-12-13" → "13/12". */
+const diaMesBazar = (iso) => `${iso.slice(8, 10)}/${iso.slice(5, 7)}`;
+const pluralBazar = (n, um, varios) => `${n} ${n === 1 ? um : varios}`;
+
+/** Aberta primeiro, depois as planejadas (a mais próxima antes) e as encerradas (a mais recente antes). */
+function ordenarEdicoesBazar(edicoes) {
+  const ordem = { aberta: 0, planejada: 1, encerrada: 2 };
+  return [...edicoes].sort((a, b) => ordem[a.estado] - ordem[b.estado] ||
+    (a.estado === 'encerrada' ? b.inicio.localeCompare(a.inicio) : a.inicio.localeCompare(b.inicio)));
+}
+
+/** Situação de cada passo: { id: { st, resumo, falta: [[cumprido, texto]] } }. Função pura. */
+function situacaoPassosBazar(e, dados, hoje) {
+  const r = {};
+  const n = pluralBazar;
+  const itens = dados.itens.filter((i) => i.quantidade > 0);
+  const pecas = itens.reduce((s, i) => s + i.quantidade, 0);
+  const doacoes = dados.doacoes;
+  const semAgradecer = doacoes.filter((d) => !d.agradecido).length;
+  if (!e) {
+    r.preparar = { st: 'falta', resumo: 'Crie a edição', falta: [[false, 'Criar a edição, com datas, horário e local']] };
+  } else {
+    const ass = e.assinaturas || {};
+    const assinaturas = ['pastor1', 'pastor2', 'lider1', 'lider2'].filter((k) => ass[k]).length;
+    const falta = [[true, `Datas: ${periodoBazar(e)}`], [!!(e.horario && e.local), 'Horário e local'],
+      [assinaturas === 4, assinaturas === 4 ? 'Quem assina a prestação de contas' : `Quem assina a prestação de contas (${assinaturas} de 4 nomes)`]];
+    r.preparar = { st: falta.every((f) => f[0]) ? 'feito' : 'anda', resumo: e.inicio === e.fim ? diaMesBazar(e.inicio) : `${diaMesBazar(e.inicio)} a ${diaMesBazar(e.fim)}`, falta };
+  }
+  {
+    const falta = [[doacoes.length > 0, doacoes.length ? n(doacoes.length, 'doação registrada', 'doações registradas') : 'Nenhuma doação registrada'],
+      [pecas > 0, pecas ? n(pecas, 'peça no estoque', 'peças no estoque') : 'Nenhuma peça no estoque'],
+      [semAgradecer === 0, semAgradecer ? `${n(semAgradecer, 'doação espera', 'doações esperam')} o agradecimento` : 'Doadores agradecidos']];
+    const st = !doacoes.length && !pecas ? 'falta' : falta.every((f) => f[0]) ? 'feito' : 'anda';
+    r.doacoes = { st, resumo: `${n(doacoes.length, 'doação', 'doações')} · ${n(pecas, 'peça', 'peças')}`, falta };
+  }
+  {
+    const sem = itens.filter((i) => !i.etiquetaImpressa).length;
+    const com = itens.length - sem;
+    r.etiquetas = !itens.length ? { st: 'falta', resumo: 'Nenhuma peça ainda', falta: [[false, 'Cadastrar as peças antes']] }
+      : { st: !sem ? 'feito' : com ? 'anda' : 'falta', resumo: sem ? `${n(sem, 'peça', 'peças')} sem etiqueta` : 'Todas etiquetadas',
+        falta: [[com > 0, n(com, 'peça etiquetada', 'peças etiquetadas')], [!sem, sem ? `${n(sem, 'peça', 'peças')} sem etiqueta` : 'Nenhuma peça na fila']] };
+  }
+  const turnos = e?.turnos || [];
+  const vazios = turnos.filter((t) => !t.pessoas.length).length;
+  r.equipe = !turnos.length ? { st: 'falta', resumo: 'Nenhum turno', falta: [[false, 'Criar os turnos de cada dia']] }
+    : { st: vazios ? 'anda' : 'feito', resumo: `${n(turnos.length, 'turno', 'turnos')}${vazios ? ` · ${vazios} sem ninguém` : ''}`,
+      falta: [[true, n(turnos.length, 'turno criado', 'turnos criados')], [!vazios, vazios ? `${n(vazios, 'turno', 'turnos')} sem ninguém` : 'Todos os turnos com gente']] };
+  const caixas = (dados.caixas || []).filter((c) => e && c.edicaoId === e.id);
+  const abertos = caixas.filter((c) => c.estado === 'aberto').length;
+  const aberta = e?.estado === 'aberta', encerrada = e?.estado === 'encerrada';
+  {
+    const falta = [[aberta || encerrada, 'Abrir a edição'], [caixas.length > 0, 'Abrir o caixa com o troco contado']];
+    const feitos = falta.filter((f) => f[0]).length;
+    r.abrir = { st: feitos === 2 ? 'feito' : feitos ? 'anda' : e && hoje < e.inicio ? 'espera' : 'falta',
+      resumo: !e ? 'Depois de preparar' : e.estado === 'planejada' ? `Começa em ${diaMesBazar(e.inicio)}` : 'Edição aberta', falta };
+  }
+  r.vender = encerrada ? { st: 'feito', resumo: 'Edição encerrada', falta: [[true, 'Vendas encerradas']] }
+    : aberta ? { st: abertos ? 'anda' : 'falta', resumo: abertos ? n(abertos, 'caixa aberto', 'caixas abertos') : 'Nenhum caixa aberto', falta: [[abertos > 0, 'Caixa aberto para vender']] }
+      : { st: 'espera', resumo: 'Quando a edição abrir', falta: [[false, 'Abrir a edição e o caixa']] };
+  {
+    const falta = [[caixas.length > 0 && !abertos, abertos ? n(abertos, 'caixa ainda aberto', 'caixas ainda abertos') : 'Caixas fechados e conferidos'],
+      [encerrada, 'Encerrar a edição']];
+    r.fechar = { st: encerrada && !abertos ? 'feito' : encerrada || caixas.some((c) => c.estado === 'fechado') ? 'anda' : aberta ? 'falta' : 'espera',
+      resumo: encerrada ? (abertos ? 'Falta fechar caixa' : 'Edição encerrada') : aberta ? 'Depois do último dia' : 'Quando a edição abrir', falta };
+  }
+  r.contas = encerrada ? { st: 'pronto', resumo: 'Pronto para gerar', falta: [[true, 'Edição encerrada'], [false, 'Gerar o PDF e colher as assinaturas']] }
+    : { st: 'espera', resumo: 'Depois de fechar', falta: [[false, 'Encerrar a edição antes']] };
+  return r;
+}
+
+/** Passo que a página abre sozinha: o que importa agora. Função pura. */
+function passoSugeridoBazar(e, situacao, hoje) {
+  if (!e) return 'preparar';
+  if (e.estado === 'encerrada') return situacao.fechar.st === 'feito' ? 'contas' : 'fechar';
+  if (e.estado === 'aberta') {
+    if (hoje > e.fim) return 'fechar';
+    return situacao.abrir.st === 'feito' ? 'vender' : 'abrir';
+  }
+  return ['preparar', 'doacoes', 'etiquetas', 'equipe'].find((id) => situacao[id].st !== 'feito') || 'abrir';
+}
+
+function edicaoPassosBazar() { return dadosBazar.edicoes.find((e) => e.id === edicaoPassosId); }
+
+// Pedaços de outras páginas (cadastro rápido, caixas abertos, relatório) que o Passo a passo usa emprestados.
+const casasBlocosBazar = new Map();
+function emprestarBlocoBazar(bloco, vaga) {
+  const b = $(bloco);
+  if (!casasBlocosBazar.has(bloco)) { const marca = document.createComment(bloco); b.before(marca); casasBlocosBazar.set(bloco, marca); }
+  if (b.parentNode !== $(vaga)) $(vaga).append(b);
+}
+function devolverBlocosBazar() {
+  for (const [bloco, marca] of casasBlocosBazar) if (marca.nextSibling !== $(bloco)) marca.after($(bloco));
+}
+
+function irPassoBazar(id) {
+  passoBazar = id;
+  renderPassosBazar();
+  $('bz-passo').scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+
+/** Cabeçalho, trilha e o topo do passo (sem recarregar o corpo). */
+function renderTrilhaBazar() {
+  const ordenadas = ordenarEdicoesBazar(dadosBazar.edicoes);
+  if (!ordenadas.some((e) => e.id === edicaoPassosId)) edicaoPassosId = ordenadas[0]?.id || '';
+  const select = $('bz-p-edicao');
+  select.replaceChildren(...ordenadas.map((e) => el('option', { value: e.id },
+    `${e.nome}${e.estado === 'aberta' ? ' (aberta)' : e.estado === 'encerrada' ? ' (encerrada)' : ''}`)));
+  select.value = edicaoPassosId;
+  select.closest('label').hidden = ordenadas.length < 2;
+  const e = edicaoPassosBazar();
+  const hoje = diaIso(new Date());
+  $('bz-p-estado').textContent = !e ? '' : { aberta: 'Edição aberta', planejada: 'Próxima edição', encerrada: 'Edição encerrada' }[e.estado];
+  $('bz-p-titulo').textContent = e ? e.nome : 'Bazar';
+  $('bz-p-sub').textContent = e ? [periodoBazar(e), e.horario, e.local].filter(Boolean).join(' · ')
+    : 'Nenhuma edição ainda. Comece pelo primeiro passo.';
+
+  const situacao = situacaoPassosBazar(e, dadosBazar, hoje);
+  if (!passoBazar) passoBazar = passoSugeridoBazar(e, situacao, hoje);
+  const indice = PASSOS_BAZAR.findIndex((p) => p.id === passoBazar);
+  $('bz-trilha').replaceChildren(...PASSOS_BAZAR.map((p, i) => {
+    const s = situacao[p.id];
+    const b = el('button', { type: 'button', class: `bz-pa ${s.st}${i === indice ? ' atual' : ''}`, 'aria-current': i === indice ? 'step' : null },
+      el('span', { class: 'bz-bola', 'aria-hidden': 'true' }, s.st === 'feito' ? '✓' : String(i + 1)),
+      el('span', { class: 'bz-pa-nome' }, p.nome),
+      el('span', { class: 'bz-pa-st' }, s.resumo));
+    b.addEventListener('click', () => irPassoBazar(p.id));
+    return el('li', {}, b);
+  }));
+
+  const p = PASSOS_BAZAR[indice], s = situacao[p.id];
+  const [classe, rotulo] = ROTULO_SITUACAO_PASSO[s.st];
+  $('bz-passo-titulo').textContent = `${indice + 1}. ${p.nome}`;
+  $('bz-passo-texto').textContent = p.texto;
+  $('bz-passo-pill').replaceChildren(el('span', { class: `bz-pill ${classe}` }, rotulo));
+  $('bz-passo-falta').replaceChildren(...s.falta.map(([ok, texto]) => el('li', { class: ok ? 'ok' : '' },
+    el('span', { class: 'bz-chk', 'aria-hidden': 'true' }, ok ? '✓' : ''), el('span', {}, texto))));
+  const anterior = PASSOS_BAZAR[indice - 1], proximo = PASSOS_BAZAR[indice + 1];
+  $('bz-passo-voltar').hidden = !anterior;
+  $('bz-passo-voltar').textContent = anterior ? `← ${anterior.nome}` : '';
+  $('bz-passo-proximo').hidden = !proximo;
+  $('bz-passo-proximo').textContent = proximo ? `Próximo: ${proximo.nome} →` : '';
+  return { e, p };
+}
+
+function renderPassosBazar() {
+  devolverBlocosBazar();
+  const { e, p } = renderTrilhaBazar();
+  document.querySelectorAll('#bz-passo-corpo [data-corpo]').forEach((c) => (c.hidden = c.dataset.corpo !== p.id));
+  $('bz-passo-resultado').textContent = '';
+  const gerir = podeGerirBazar();
+  const acoes = [];
+  const aviso = (texto) => acoes.push(el('p', { class: 'dica' }, texto));
+  const vitrine = () => el('a', { class: 'botao secundario pequeno', href: '/bazar', target: '_blank', rel: 'noopener' }, 'Ver a vitrine');
+
+  if (p.id === 'preparar') {
+    if (!e) {
+      if (gerir) acoes.push(botao('Criar a edição', () => formEdicaoBazar(null), 'pequeno'));
+      else aviso('A coordenação do Bazar cria a edição.');
+    } else {
+      if (gerir) acoes.push(botao('Editar os dados', () => formEdicaoBazar(e), 'pequeno'));
+      if (gerir && e.estado !== 'encerrada') acoes.push(botao('Promoções', () => promocoesBazar(e)));
+      acoes.push(vitrine());
+      const ass = e.assinaturas || {};
+      const linha = (rotulo, valor) => [el('dt', {}, rotulo), el('dd', {}, valor || '—')];
+      $('bz-p-dados').replaceChildren(
+        ...linha('Datas', periodoBazar(e)), ...linha('Horário', e.horario), ...linha('Local', e.local),
+        ...linha('Parte do Bazar', `${e.partePercentual ?? 10}% ${e.parteBase === 'lucro' ? 'do lucro líquido' : 'do faturamento'}`),
+        ...linha('Divulgação', [e.mostrarNoSite === false ? 'fora do site' : 'no site /bazar', e.mostrarNaTv === false ? 'fora da TV' : 'na TV'].join(' · ')),
+        ...linha('Promoções', (e.promocoes || []).map((x) => x.nome).join(', ') || 'nenhuma'),
+        ...linha('Assinaturas', [ass.pastor1, ass.pastor2, ass.lider1, ass.lider2].filter(Boolean).join(', ')));
+    }
+    $('bz-p-dados').hidden = !e;
+  } else if (p.id === 'doacoes') {
+    emprestarBlocoBazar('bz-bloco-cadastro', 'bz-vaga-cadastro');
+  } else if (p.id === 'equipe') {
+    if (e) carregarEquipeBazar(e.id); else aviso('Crie a edição antes de montar a equipe.');
+    $('bz-eq-conteudo').hidden = !e;
+  } else if (p.id === 'abrir') {
+    if (!e) aviso('Crie a edição primeiro.');
+    else if (e.estado === 'planejada') {
+      if (gerir) {
+        acoes.push(botao('Abrir a edição', () => {
+          if (confirm(`Abrir ${e.nome}? A vitrine passa a dizer "Acontecendo agora" e o PDV libera as vendas.`)) estadoPassoBazar(e, 'aberta');
+        }, 'pequeno'));
+      } else aviso('A coordenação do Bazar abre a edição no dia.');
+    } else if (e.estado === 'aberta') {
+      if (pode('bazarCaixa')) acoes.push(botao('+ Abrir caixa', abrirCaixaFormBazar, 'pequeno'));
+      else aviso('Quem cuida do caixa abre o caixa com o troco.');
+    } else aviso('Esta edição já foi encerrada.');
+    acoes.push(vitrine());
+  } else if (p.id === 'vender') {
+    $('bz-passo-corpo').querySelector('[data-corpo="vender"]').hidden = e?.estado !== 'aberta';
+    if (e?.estado === 'aberta') carregarResumoBazar();
+    else aviso(e?.estado === 'encerrada' ? 'A edição está encerrada. O resultado fica em Prestar contas.' : 'O acompanhamento aparece quando a edição abrir.');
+  } else if (p.id === 'fechar') {
+    if (pode('bazarCaixa') && e && e.estado !== 'planejada') emprestarBlocoBazar('bz-bloco-caixas', 'bz-vaga-caixas');
+    if (e?.estado === 'aberta' && gerir) {
+      acoes.push(botao('Encerrar a edição', () => {
+        const abertos = (dadosBazar.caixas || []).filter((c) => c.edicaoId === e.id && c.estado === 'aberto').length;
+        const aviso = abertos ? ` Ainda há ${pluralBazar(abertos, 'caixa aberto', 'caixas abertos')}.` : '';
+        if (confirm(`Encerrar ${e.nome}?${aviso} O que sobrou continua no estoque para a próxima edição.`)) estadoPassoBazar(e, 'encerrada');
+      }, 'pequeno'));
+      acoes.push(botao('Promoção de última hora', () => promocoesBazar(e)));
+    }
+    if (e?.estado === 'encerrada' && gerir) acoes.push(botao('Reabrir a edição', () => estadoPassoBazar(e, 'aberta')));
+    if (!e || e.estado === 'planejada') aviso('Disponível depois que a edição abrir.');
+    else if (!pode('bazarCaixa')) aviso('Os caixas são fechados por quem cuida do caixa.');
+  } else if (p.id === 'contas') {
+    if (!e) aviso('Crie a edição primeiro.');
+    else if (pode('bazarRelatorios')) {
+      const baixar = (caminho, nome) => async () => {
+        try { await baixarArquivo(`${caminho}?edicao=${encodeURIComponent(e.id)}`, nome); }
+        catch (ex) { mensagem($('bz-passo-resultado'), ex.message, false); }
+      };
+      acoes.push(botao('Prestação de contas (PDF)', baixar('/api/bazar/relatorio/prestacao.pdf', 'prestacao-bazar.pdf'), 'pequeno'),
+        botao('Relatório (PDF)', baixar('/api/bazar/relatorio.pdf', 'relatorio-bazar.pdf')),
+        botao('Planilha (CSV)', baixar('/api/bazar/relatorio.csv', 'vendas-bazar.csv')));
+      if (pode('bazarCaixa')) acoes.push(botao('Caixa próprio do Bazar', () => mostrarAba('bazarCaixa')));
+      emprestarBlocoBazar('bz-bloco-relatorio', 'bz-vaga-relatorio');
+      carregarRelatorioBazar(e.id);
+    } else aviso('O relatório e a prestação de contas ficam com quem tem acesso aos relatórios do Bazar.');
+  }
+  $('bz-passo-acoes').replaceChildren(...acoes);
+  $('bz-passo-acoes').hidden = !acoes.length;
+}
+
+async function estadoPassoBazar(e, estado) {
+  try { await api('PUT', `/api/bazar/edicoes/${e.id}`, { estado }); passoBazar = null; await carregarBazar(); }
+  catch (ex) { mensagem($('bz-passo-resultado'), ex.message, false); }
+}
+
+$('bz-p-edicao').addEventListener('change', () => { edicaoPassosId = $('bz-p-edicao').value; passoBazar = null; renderPassosBazar(); });
+$('bz-p-nova').addEventListener('click', () => formEdicaoBazar(null));
+$('bz-passo-voltar').addEventListener('click', () => {
+  const i = PASSOS_BAZAR.findIndex((p) => p.id === passoBazar);
+  if (i > 0) irPassoBazar(PASSOS_BAZAR[i - 1].id);
+});
+$('bz-passo-proximo').addEventListener('click', () => {
+  const i = PASSOS_BAZAR.findIndex((p) => p.id === passoBazar);
+  if (i < PASSOS_BAZAR.length - 1) irPassoBazar(PASSOS_BAZAR[i + 1].id);
+});

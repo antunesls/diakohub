@@ -1,0 +1,277 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bazar passo a passo</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600&family=Inter:wght@400;500;600;700&display=swap">
+<style>
+/* VOICE work: proposta de tela para o painel DiakoHub, calma e prática
+   IDEA a ficha de uma edição do bazar que vai sendo cumprida, passo a passo, como a lista na porta do depósito
+   PICTURE o próprio painel do Bazar redesenhado, com a trilha de passos e o passo aberto
+   COLOUR tokens do site: fundo #f7f5f0, verde-petróleo #1f5f5b, ok #2e7d4f, aviso âmbar, perigo #b3261e
+   TYPE Fraunces nos títulos + Inter no texto, como estilo.css
+   LAYOUT seletor das 3 opções no topo; cada opção numa moldura de painel (menu + conteúdo); no celular o menu some */
+:root{color-scheme:light dark;
+--fundo:light-dark(#f7f5f0,#151917);--sup:light-dark(#fff,#1e2321);--neutro:light-dark(#f1eee6,#262c29);
+--texto:light-dark(#2e2d2a,#ecebe6);--suave:light-dark(#5f5c55,#a9aca6);--borda:light-dark(#cfcabd,#3d4440);--linha:light-dark(#e4e0d6,#2f3532);
+--pri:light-dark(#1f5f5b,#6fb5ad);--pri-txt:light-dark(#fff,#0f1a18);--pri-suave:light-dark(#dceae7,#20332f);
+--ok:light-dark(#2e7d4f,#7cc79a);--ok-suave:light-dark(#e1f0e6,#1d3326);--av:light-dark(#8a5a12,#e0b86a);--av-suave:light-dark(#f7ecd8,#3a2f1b);
+--perigo:light-dark(#b3261e,#f08b84);--perigo-suave:light-dark(#f9e3e1,#3d2220);--raio:16px}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--fundo);color:var(--texto);font:16px/1.55 Inter,system-ui,"Segoe UI",sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:Fraunces,Georgia,serif;font-weight:600;line-height:1.1;letter-spacing:-.01em;margin:0}
+.wrap{max-width:1240px;margin:0 auto;padding:28px max(3vw,16px) 64px}
+.cab h1{font-size:clamp(30px,4.5vw,44px);text-wrap:balance}
+.cab p{max-width:68ch;color:var(--suave);margin:10px 0 0}
+.opcoes{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:10px;margin:22px 0 18px}
+.op{all:unset;cursor:pointer;background:var(--sup);border:1.5px solid var(--linha);border-radius:14px;padding:12px 14px;display:flex;flex-direction:column;gap:2px}
+.op b{font-size:16px}.op span{font-size:14px;color:var(--suave)}
+.op[aria-pressed=true]{border-color:var(--pri);box-shadow:0 0 0 2px var(--pri) inset}
+.op:focus-visible,button:focus-visible,a:focus-visible{outline:3px solid var(--pri);outline-offset:2px}
+.moldura{display:grid;grid-template-columns:210px minmax(0,1fr);background:var(--sup);border:1px solid var(--linha);border-radius:18px;overflow:hidden;min-height:640px}
+.menu{background:var(--neutro);padding:16px 10px;border-right:1px solid var(--linha);font-size:14px}
+.menu h4{margin:14px 8px 6px;font-size:13px;color:var(--suave);font-weight:600}
+.menu a{display:flex;justify-content:space-between;gap:6px;padding:8px 10px;border-radius:10px;color:var(--texto);text-decoration:none}
+.menu a.at{background:var(--pri);color:var(--pri-txt);font-weight:600}
+.menu a small{opacity:.75}
+.menu .sai{color:var(--suave);text-decoration:line-through;font-size:13px;padding:3px 10px}
+.main{padding:22px clamp(14px,2.4vw,28px);display:flex;flex-direction:column;gap:18px}
+.topo{display:flex;flex-wrap:wrap;gap:10px 16px;align-items:flex-end;justify-content:space-between}
+.topo h2{font-size:30px}.topo p{margin:4px 0 0;color:var(--suave);font-size:15px}
+.sel{font-size:14px;color:var(--suave)}.sel select{display:block;margin-top:4px}
+.btn{display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:0 16px;border-radius:12px;border:1.5px solid var(--pri);background:var(--pri);color:var(--pri-txt);font:600 15px Inter,sans-serif;cursor:pointer;text-decoration:none;white-space:nowrap}
+.btn.sec{background:transparent;color:var(--pri)}.btn.peq{min-height:36px;padding:0 12px;font-size:14px;border-radius:10px}
+.btn.fant{border-color:transparent;background:transparent;color:var(--suave)}
+input,select{font:16px Inter,sans-serif;color:var(--texto);background:var(--sup);border:1.5px solid var(--borda);border-radius:10px;padding:9px 11px;min-height:44px;width:100%}
+label{font-size:14px;font-weight:500;display:flex;flex-direction:column;gap:4px}
+.pill{display:inline-block;font-size:12.5px;font-weight:600;padding:2px 10px;border-radius:12px;white-space:nowrap;background:var(--neutro);color:var(--suave)}
+.pill.ok{background:var(--ok-suave);color:var(--ok)}.pill.av{background:var(--av-suave);color:var(--av)}.pill.al{background:var(--perigo-suave);color:var(--perigo)}.pill.pri{background:var(--pri-suave);color:var(--pri)}
+/* trilha horizontal (A) */
+.trilha{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:4px;position:relative}
+.trilha::before{content:"";position:absolute;left:6%;right:6%;top:19px;height:3px;background:var(--linha);z-index:0}
+.pa{all:unset;cursor:pointer;display:flex;flex-direction:column;align-items:center;gap:6px;text-align:center;position:relative;z-index:1;padding:0 2px 6px;border-radius:10px}
+.bola{width:40px;height:40px;border-radius:50%;display:grid;place-items:center;font-weight:700;font-size:15px;background:var(--sup);border:2.5px solid var(--borda);color:var(--suave)}
+.pa .nm{font-size:13px;font-weight:600;line-height:1.2}.pa .st{font-size:12px;color:var(--suave);line-height:1.2}
+.pa.feito .bola{background:var(--ok);border-color:var(--ok);color:#fff}
+.pa.anda .bola{border-color:var(--av);color:var(--av);background:var(--av-suave)}
+.pa.at .bola{box-shadow:0 0 0 5px var(--pri-suave);border-color:var(--pri);color:var(--pri)}
+.pa.at .nm{color:var(--pri)}
+.fase{display:grid;grid-template-columns:4fr 3fr 1fr;gap:4px;font-size:12.5px;color:var(--suave);font-weight:600;text-align:center;margin-top:-4px}
+.fase span{border-top:2px solid var(--linha);padding-top:4px}
+/* painel do passo */
+.passo{border:1px solid var(--linha);border-radius:var(--raio);padding:20px;display:flex;flex-direction:column;gap:16px;background:var(--sup)}
+.passo-cab{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:baseline;justify-content:space-between}
+.passo-cab h3{font-size:24px}.passo-cab p{margin:4px 0 0;color:var(--suave);font-size:15px;max-width:64ch}
+.falta{display:flex;flex-direction:column;gap:6px;margin:0;padding:0;list-style:none}
+.falta li{display:flex;gap:10px;align-items:flex-start;font-size:15px}
+.chk{flex:none;width:22px;height:22px;border-radius:6px;border:2px solid var(--borda);display:grid;place-items:center;font-size:13px;font-weight:700;margin-top:1px}
+.chk.s{background:var(--ok);border-color:var(--ok);color:#fff}
+.grade{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}
+.tile{background:var(--neutro);border-radius:12px;padding:10px 14px}.tile span{font-size:13px;color:var(--suave)}.tile strong{display:block;font-size:22px;font-variant-numeric:tabular-nums}
+.form{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;align-items:end}
+.form .lg{grid-column:span 2}
+.scroll{overflow-x:auto}
+table{width:100%;border-collapse:collapse;font-size:14px}
+th{text-align:left;font-size:12.5px;color:var(--suave);font-weight:600;padding:6px 8px;border-bottom:2px solid var(--pri)}
+td{padding:8px;border-bottom:1px solid var(--linha);vertical-align:middle}
+td.d,th.d{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.acoes{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}
+.rod{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;border-top:1px solid var(--linha);padding-top:14px}
+.rod .dica{font-size:14px;color:var(--suave)}
+.cod{font-family:ui-monospace,Consolas,monospace;font-size:13px;color:var(--suave)}
+/* checklist vertical (B) */
+.prog{display:flex;align-items:center;gap:12px;font-size:15px;color:var(--suave)}
+.barra{flex:1;height:10px;border-radius:6px;background:var(--neutro);overflow:hidden}.barra i{display:block;height:100%;background:var(--ok);border-radius:6px}
+.lista{display:flex;flex-direction:column;gap:8px}
+.item{border:1px solid var(--linha);border-radius:14px;background:var(--sup)}
+.item>button{all:unset;cursor:pointer;display:grid;grid-template-columns:40px minmax(0,1fr) auto;gap:12px;align-items:center;padding:12px 14px;width:100%;box-sizing:border-box}
+.item .nm{font-weight:600}.item .res{font-size:14px;color:var(--suave)}
+.item.at{border-color:var(--pri);box-shadow:0 0 0 1px var(--pri)}
+.item .corpo{padding:0 16px 16px 66px;display:flex;flex-direction:column;gap:14px}
+.grupo{font-size:13px;font-weight:600;color:var(--suave);margin:8px 2px 0}
+/* fases (C) */
+.abas{display:flex;gap:6px;flex-wrap:wrap;border-bottom:1px solid var(--linha)}
+.aba{all:unset;cursor:pointer;padding:10px 16px;font-weight:600;border-bottom:3px solid transparent;margin-bottom:-1px;display:flex;gap:8px;align-items:center}
+.aba[aria-selected=true]{border-color:var(--pri);color:var(--pri)}
+.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px}
+.card{border:1px solid var(--linha);border-radius:14px;padding:16px;display:flex;flex-direction:column;gap:10px;background:var(--sup)}
+.card h3{font-size:19px}.card p{margin:0;font-size:14px;color:var(--suave)}
+.card .btn{align-self:flex-start;margin-top:auto}
+.dlg{position:fixed;inset:0;background:rgb(0 0 0/.45);display:grid;place-items:center;padding:16px;z-index:9}
+.dlg>div{background:var(--sup);border-radius:18px;max-width:760px;width:100%;max-height:90vh;overflow:auto;padding:20px;display:flex;flex-direction:column;gap:14px}
+.mini{display:flex;gap:6px;align-items:center;font-size:13px;color:var(--suave)}.mini i{width:28px;height:5px;border-radius:3px;background:var(--linha)}.mini i.s{background:var(--pri)}
+.nota{background:var(--pri-suave);border-radius:14px;padding:14px 18px;margin-top:18px;font-size:15px}
+.nota h3{font-size:19px;margin-bottom:6px}.nota ul{margin:6px 0 0;padding-left:20px}
+.pc{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:12px;margin-top:12px}
+.pc div{background:var(--sup);border:1px solid var(--linha);border-radius:14px;padding:14px 16px;font-size:14.5px}
+.pc b{display:block;margin-bottom:4px;font-size:15.5px}
+.amostra{font-size:13px;color:var(--suave);margin:8px 2px 0}
+@media(max-width:900px){.trilha{grid-template-columns:repeat(4,minmax(0,1fr));row-gap:14px}.trilha::before,.fase{display:none}}
+@media(max-width:720px){.moldura{grid-template-columns:minmax(0,1fr)}.menu{display:none}.item .corpo{padding-left:16px}.form .lg{grid-column:auto}}
+@media(prefers-reduced-motion:no-preference){.passo,.item .corpo,.dlg>div{animation:ent .22s ease-out}@keyframes ent{from{opacity:0;transform:translateY(6px)}}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="cab">
+    <h1>Bazar como um passo a passo da edição</h1>
+    <p>Hoje o Bazar ocupa 9 itens soltos no menu, e quem chega não sabe por onde começar. A proposta junta tudo numa página da edição que segue a ordem real do trabalho: preparar, receber doações, etiquetar, escalar, abrir, vender, fechar e prestar contas. Escolha uma das três formas abaixo; todas usam as telas que já existem, só mudam a arrumação.</p>
+  </header>
+  <div class="opcoes" role="group" aria-label="Opções">
+    <button class="op" data-op="A" aria-pressed="true"><b>A · Trilha no topo</b><span>Assistente clássico: 8 bolinhas, um passo aberto por vez, Voltar e Próximo.</span></button>
+    <button class="op" data-op="B" aria-pressed="false"><b>B · Lista de tarefas</b><span>Os passos em coluna, como checklist; o atual fica aberto, os feitos resumidos.</span></button>
+    <button class="op" data-op="C" aria-pressed="false"><b>C · Antes, no dia, depois</b><span>Três fases em abas; cada tarefa abre um assistente curto por cima.</span></button>
+  </div>
+  <div id="palco"></div>
+  <p class="amostra">Dados de exemplo: Bazar de Natal 2026, faltando 11 dias.</p>
+
+  <section class="nota">
+    <h3>O que vale para as três opções</h3>
+    <ul>
+      <li><b>Nenhum passo trava.</b> Dá para pular para qualquer um: doação chega até no dia do bazar, e etiqueta se imprime a qualquer hora.</li>
+      <li><b>O status vem dos dados</b>, ninguém marca à mão: "12 peças sem etiqueta", "2 turnos sem ninguém", "caixa 1 aberto".</li>
+      <li><b>O passo certo abre sozinho</b>: antes do bazar, o primeiro que falta; no dia, Vender; depois de fechar, Prestar contas.</li>
+      <li><b>O menu encolhe de 9 para 5 itens.</b> Ficam fora da trilha só o que não pertence a uma edição: estoque geral, caixa próprio e edições anteriores.</li>
+      <li>Ações de cada linha seguem como botões à vista, sem menu ⋯. Permissões continuam iguais: quem não tem bazarCaixa não vê os passos de dinheiro.</li>
+    </ul>
+    <div class="pc">
+      <div><b>A · Trilha no topo</b>É o "wizard" de verdade: mais guiado, ótimo para quem organiza o bazar pela primeira vez. Ocupa mais altura e esconde os outros passos.</div>
+      <div><b>B · Lista de tarefas</b>Vê-se a edição inteira de uma vez e o que falta em cada passo. Parecido com a Gestão da Casa. Minha recomendação.</div>
+      <div><b>C · Antes, no dia, depois</b>Mais enxuto no celular e separa bem o dia do bazar. O assistente por cima atrapalha quando se quer ver a lista de peças ao lado.</div>
+    </div>
+  </section>
+</div>
+
+<script>
+{
+const PASSOS = [
+  {id:'preparar', nm:'Preparar', fase:0, st:'feito', res:'13 e 14/12 · Salão social · 10% para o caixa do Bazar',
+   txt:'Nome, datas, horário, local e quanto fica para o caixa próprio do Bazar. A vitrine pública já mostra a data.',
+   falta:[[1,'Datas e horário definidos'],[1,'Parte do Bazar: 10% do faturamento'],[1,'Vitrine publicada']],
+   corpo:()=>`<div class="form"><label class="lg">Nome<input value="Bazar de Natal 2026"></label><label>Início<input value="13/12/2026"></label><label>Fim<input value="14/12/2026"></label><label>Horário<input value="9h às 17h"></label><label>Local<input value="Salão social"></label><label>Parte do Bazar<select><option>10% do faturamento</option><option>% do lucro</option></select></label></div>
+   <div class="acoes" style="justify-content:flex-start"><button class="btn peq">Salvar</button><a class="btn peq sec" href="#">Ver a vitrine</a></div>`},
+  {id:'doacoes', nm:'Doações e peças', fase:0, st:'anda', res:'6 doações · 38 peças · R$ 1.240 em etiqueta',
+   txt:'Registre quem doou e cadastre as peças na triagem. O formulário fica aberto e o código sai sozinho.',
+   falta:[[1,'6 doações registradas'],[0,'2 doações sem agradecimento enviado'],[0,'Peças da doação de Marta ainda não cadastradas']],
+   corpo:()=>`<div class="grade"><div class="tile"><span>Doações</span><strong>6</strong></div><div class="tile"><span>Peças</span><strong>38</strong></div><div class="tile"><span>Em etiqueta</span><strong>R$ 1.240</strong></div></div>
+   <div class="form"><label class="lg">Descrição<input placeholder="Casaco de lã cinza, M"></label><label>Categoria<input placeholder="Roupas"></label><label>Preço (R$)<input placeholder="15,00" inputmode="decimal"></label><label>Doação<select><option>Marta (28/11)</option><option>Família Rocha</option></select></label><button class="btn">Adicionar</button></div>
+   <div class="scroll"><table><thead><tr><th>Código</th><th>Peça</th><th class="d">Preço</th><th></th></tr></thead><tbody>
+   ${[['BZ-0412','Jogo de xícaras, 6 peças','R$ 35,00'],['BZ-0411','Vestido floral, P','R$ 20,00'],['BZ-0410','Livro: O peregrino','R$ 8,00']].map(r=>`<tr><td class="cod">${r[0]}</td><td>${r[1]}</td><td class="d">${r[2]}</td><td><div class="acoes"><button class="btn peq sec">Editar</button><button class="btn peq sec">Foto</button></div></td></tr>`).join('')}
+   </tbody></table></div>
+   <div class="acoes" style="justify-content:flex-start"><button class="btn peq">+ Registrar doação</button><button class="btn peq sec">Ver as 6 doações</button></div>`},
+  {id:'etiquetas', nm:'Etiquetas', fase:0, st:'falta', res:'12 peças sem etiqueta',
+   txt:'PDF em A4 comum, 24 por folha. Depois de imprimir, confirme para tirar as peças da fila.',
+   falta:[[1,'26 peças etiquetadas'],[0,'12 peças sem etiqueta']],
+   corpo:()=>`<div class="scroll"><table><thead><tr><th></th><th>Código</th><th>Peça</th><th class="d">Preço</th></tr></thead><tbody>
+   ${[['BZ-0412','Jogo de xícaras, 6 peças','R$ 35,00'],['BZ-0411','Vestido floral, P','R$ 20,00'],['BZ-0410','Livro: O peregrino','R$ 8,00'],['BZ-0409','Panela de pressão 4,5 L','R$ 40,00']].map(r=>`<tr><td><input type="checkbox" checked style="width:20px;min-height:20px"></td><td class="cod">${r[0]}</td><td>${r[1]}</td><td class="d">${r[2]}</td></tr>`).join('')}
+   <tr><td></td><td colspan="3" style="color:var(--suave)">e mais 8 peças</td></tr></tbody></table></div>
+   <div class="acoes" style="justify-content:flex-start"><button class="btn peq">Baixar PDF (12)</button><button class="btn peq sec">Já imprimi: tirar da fila</button></div>`},
+  {id:'equipe', nm:'Equipe', fase:0, st:'anda', res:'6 turnos · 2 sem ninguém',
+   txt:'Quem fica no caixa, na arrumação e na triagem em cada dia. O texto pronto vai para o grupo.',
+   falta:[[1,'6 turnos criados'],[0,'Sábado 13h–17h, caixa: ninguém'],[0,'Domingo 9h–13h, arrumação: ninguém']],
+   corpo:()=>`<div class="scroll"><table><thead><tr><th>Dia</th><th>Horário</th><th>Função</th><th>Pessoas</th><th></th></tr></thead><tbody>
+   ${[['Sáb 13/12','9h–13h','Caixa','Ana, Paulo'],['Sáb 13/12','13h–17h','Caixa',''],['Dom 14/12','9h–13h','Arrumação','']].map(r=>`<tr><td>${r[0]}</td><td style="white-space:nowrap">${r[1]}</td><td>${r[2]}</td><td>${r[3]||'<span class="pill al">ninguém escalado</span>'}</td><td><div class="acoes"><button class="btn peq sec">Editar</button></div></td></tr>`).join('')}
+   </tbody></table></div>
+   <div class="acoes" style="justify-content:flex-start"><button class="btn peq">+ Turno</button><button class="btn peq sec">Copiar texto</button><button class="btn peq sec">Enviar no WhatsApp</button></div>`},
+  {id:'abrir', nm:'Abrir o bazar', fase:1, st:'falta', res:'Libera no dia 13/12',
+   txt:'No dia, abra a edição e o caixa com o troco. A vitrine passa a dizer "Acontecendo agora".',
+   falta:[[0,'Abrir a edição'],[0,'Abrir o caixa 1 com o troco contado']],
+   corpo:()=>`<div class="form"><label>Caixa<input value="Caixa 1"></label><label>Troco inicial (R$)<input value="150,00"></label><label>Quem abre<input value="Ana"></label></div>
+   <div class="acoes" style="justify-content:flex-start"><button class="btn peq">Abrir edição e caixa</button><button class="btn peq sec">Só abrir a edição</button></div>`},
+  {id:'vender', nm:'Vender', fase:1, st:'falta', res:'PDV no celular',
+   txt:'As vendas acontecem no PDV do celular. Aqui fica o acompanhamento do dia.',
+   falta:[[0,'Caixa aberto para vender']],
+   corpo:()=>`<div class="grade"><div class="tile"><span>Vendido hoje</span><strong>R$ 0,00</strong></div><div class="tile"><span>Vendas</span><strong>0</strong></div><div class="tile"><span>Peças no estoque</span><strong>38</strong></div></div>
+   <div class="acoes" style="justify-content:flex-start"><a class="btn" href="#">Abrir o PDV</a><button class="btn peq sec">Vale de despesa</button><button class="btn peq sec">Ver o caixa</button></div>`},
+  {id:'fechar', nm:'Fechar', fase:1, st:'falta', res:'Depois do último dia',
+   txt:'Conte as cédulas de cada caixa, decida o que fazer com as sobras e feche a edição.',
+   falta:[[0,'Fechar os caixas abertos'],[0,'Sobras: passar para a próxima edição ou dar baixa'],[0,'Fechar a edição']],
+   corpo:()=>`<div class="acoes" style="justify-content:flex-start"><button class="btn peq">Fechar caixa 1</button><button class="btn peq sec">Promoção de última hora</button><button class="btn peq sec">Fechar a edição</button></div>`},
+  {id:'contas', nm:'Prestar contas', fase:2, st:'falta', res:'PDF com assinaturas',
+   txt:'Relatório da edição, a parte que vai para o caixa do Bazar e o PDF para os pastores e líderes assinarem.',
+   falta:[[0,'Parte do Bazar lançada no caixa próprio'],[0,'Prestação de contas (PDF) gerada']],
+   corpo:()=>`<div class="acoes" style="justify-content:flex-start"><button class="btn peq">Prestação de contas (PDF)</button><button class="btn peq sec">Relatório completo</button><button class="btn peq sec">Planilha (CSV)</button></div>`},
+];
+const FASES = ['Antes', 'No dia', 'Depois'];
+const PILL = {feito:['ok','feito'], anda:['av','em andamento'], falta:['','a fazer']};
+const pill = (p) => `<span class="pill ${PILL[p.st][0]}">${p.st==='anda'?'falta pouco':PILL[p.st][1]}</span>`;
+const bola = (p, i) => p.st === 'feito' ? '✓' : String(i + 1);
+const faltaHtml = (p) => `<ul class="falta">${p.falta.map(([s, t]) => `<li><span class="chk ${s?'s':''}">${s?'✓':''}</span><span>${t}</span></li>`).join('')}</ul>`;
+const feitos = PASSOS.filter(p => p.st === 'feito').length;
+
+const menu = (atual) => `<nav class="menu" aria-label="Menu do painel (Bazar)">
+  <h4>Bazar</h4>
+  <a href="#" class="at">Bazar de Natal 2026 <small>${feitos}/8</small></a>
+  <a href="#">Vender (celular)</a>
+  <a href="#">Estoque geral</a>
+  <a href="#">Caixa próprio</a>
+  <a href="#">Edições anteriores</a>
+  <h4>Saem do menu</h4>
+  ${['Resumo da edição','Estoque','Caixa','Relatórios','Equipe','Doações','Edições','Etiquetas'].map(t=>`<div class="sai">${t}</div>`).join('')}
+</nav>`;
+const topo = (extra='') => `<div class="topo"><div><h2>Bazar de Natal 2026</h2><p>Próxima edição · 13 e 14/12 · 9h às 17h · Salão social</p></div>
+  <div class="acoes"><label class="sel">Edição<select><option>Bazar de Natal 2026</option><option>Bazar de Inverno 2026</option></select></label>${extra}</div></div>`;
+
+let op = 'A', atual = 1, aberto = 1, fase = 0, dlg = -1;
+const palco = document.getElementById('palco');
+
+function vA() {
+  const p = PASSOS[atual], ant = PASSOS[atual - 1], prox = PASSOS[atual + 1];
+  return topo() + `<div><div class="trilha">${PASSOS.map((q, i) => `<button class="pa ${q.st} ${i===atual?'at':''}" data-i="${i}" aria-current="${i===atual?'step':'false'}"><span class="bola">${bola(q,i)}</span><span class="nm">${q.nm}</span><span class="st">${q.st==='feito'?'feito':q.st==='anda'?'falta pouco':''}</span></button>`).join('')}</div>
+  <div class="fase"><span>Antes</span><span>No dia</span><span>Depois</span></div></div>
+  <section class="passo"><div class="passo-cab"><div><h3>${atual+1}. ${p.nm}</h3><p>${p.txt}</p></div>${pill(p)}</div>
+  ${faltaHtml(p)}${p.corpo()}
+  <div class="rod">${ant?`<button class="btn sec" data-ir="${atual-1}">← ${ant.nm}</button>`:'<span></span>'}<span class="dica">Pode pular: nenhum passo trava o próximo.</span>${prox?`<button class="btn" data-ir="${atual+1}">Próximo: ${prox.nm} →</button>`:'<span></span>'}</div></section>`;
+}
+function vB() {
+  let h = topo() + `<div class="prog"><span>${feitos} de 8 passos feitos</span><div class="barra"><i style="width:${feitos/8*100}%"></i></div></div><div class="lista">`;
+  PASSOS.forEach((p, i) => {
+    if (i === 0 || PASSOS[i-1].fase !== p.fase) h += `<div class="grupo">${FASES[p.fase]}</div>`;
+    const ab = i === aberto;
+    h += `<div class="item ${ab?'at':''}"><button data-ab="${i}" aria-expanded="${ab}"><span class="bola" style="${p.st==='feito'?'background:var(--ok);border-color:var(--ok);color:#fff':p.st==='anda'?'border-color:var(--av);color:var(--av);background:var(--av-suave)':''}">${bola(p,i)}</span>
+      <span><span class="nm">${p.nm}</span><br><span class="res">${p.res}</span></span>${pill(p)}</button>
+      ${ab ? `<div class="corpo"><p style="margin:0;color:var(--suave)">${p.txt}</p>${faltaHtml(p)}${p.corpo()}</div>` : ''}</div>`;
+  });
+  return h + '</div>';
+}
+function vC() {
+  const lista = PASSOS.map((p, i) => [p, i]).filter(([p]) => p.fase === fase);
+  const conta = (f) => PASSOS.filter(p => p.fase === f && p.st !== 'feito').length;
+  let h = topo() + `<div class="abas" role="tablist">${FASES.map((f, i) => `<button class="aba" role="tab" data-fase="${i}" aria-selected="${i===fase}">${f} <span class="pill ${conta(i)?'':'ok'}">${conta(i)?conta(i)+' a fazer':'tudo feito'}</span></button>`).join('')}</div>
+  <div class="cards">${lista.map(([p, i]) => `<article class="card"><div style="display:flex;justify-content:space-between;gap:8px;align-items:center"><h3>${p.nm}</h3>${pill(p)}</div><p>${p.res}</p><button class="btn peq ${p.st==='feito'?'sec':''}" data-dlg="${i}">${p.st==='feito'?'Rever':p.st==='anda'?'Continuar':'Começar'}</button></article>`).join('')}</div>`;
+  if (fase === 1) h += `<p class="amostra">No dia do bazar esta aba vira o Resumo: vendas por hora, caixas abertos e equipe de agora.</p>`;
+  if (dlg >= 0) {
+    const p = PASSOS[dlg];
+    h += `<div class="dlg" data-fecha="1"><div role="dialog" aria-modal="true" aria-label="${p.nm}"><div class="passo-cab"><div><div class="mini">${[0,1,2].map(k=>`<i class="${k<=1?'s':''}"></i>`).join('')} Etapa 2 de 3</div><h3 style="margin-top:6px">${p.nm}</h3><p>${p.txt}</p></div><button class="btn fant" data-fecha="1">Fechar</button></div>${faltaHtml(p)}${p.corpo()}
+    <div class="rod"><button class="btn sec" data-fecha="1">Voltar</button><button class="btn" data-fecha="1">Concluir</button></div></div></div>`;
+  }
+  return h;
+}
+function render() {
+  document.querySelectorAll('.op').forEach(b => b.setAttribute('aria-pressed', b.dataset.op === op));
+  const v = op === 'A' ? vA() : op === 'B' ? vB() : vC();
+  palco.innerHTML = `<div class="moldura">${menu()}<div class="main">${v}</div></div>`;
+}
+document.querySelectorAll('.op').forEach(b => b.addEventListener('click', () => { op = b.dataset.op; dlg = -1; render(); }));
+palco.addEventListener('click', (e) => {
+  const t = e.target.closest('[data-i],[data-ir],[data-ab],[data-fase],[data-dlg],[data-fecha],a');
+  if (!t) return;
+  if (t.tagName === 'A') { e.preventDefault(); return; }
+  if (t.dataset.i) atual = +t.dataset.i;
+  else if (t.dataset.ir) atual = +t.dataset.ir;
+  else if (t.dataset.ab) aberto = aberto === +t.dataset.ab ? -1 : +t.dataset.ab;
+  else if (t.dataset.fase) fase = +t.dataset.fase;
+  else if (t.dataset.dlg) dlg = +t.dataset.dlg;
+  else if (t.dataset.fecha && (t === e.target || t.tagName === 'BUTTON')) dlg = -1;
+  else return;
+  render();
+});
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && dlg >= 0) { dlg = -1; render(); } });
+render();
+}
+</script>
+</body>
+</html>
