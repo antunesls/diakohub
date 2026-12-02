@@ -344,10 +344,14 @@ const camposRepertorio = ['titulo', 'cantor', 'compositor', 'ano', 'bpm', 'tomOr
 function artistasDaMusica(d, { cadastro = false } = {}) {
   const caixa = el('section', { class: 'rep-bloco rep-interna' });
   const lista = el('div'), editor = el('div'), erro = el('p', { class: 'erro', role: 'alert' });
-  const busca = el('input', { id: 'rep-artistas-busca', type: 'search', placeholder: 'Buscar artista pelo nome' });
+  const busca = el('input', { id: 'rep-artistas-busca', type: 'search', class: 'rep-art-busca', placeholder: 'Buscar por nome ou origem' });
   let artistas = [], carregando = true;
-  const funcoes = [['cantorIds', 'Intérpretes', 'Cadastrar intérprete'], ['compositorIds', 'Compositores', 'Cadastrar compositor']];
+  const funcoes = [['cantorIds', 'Intérpretes', 'Novo intérprete'], ['compositorIds', 'Compositores', 'Novo compositor']];
   const urlSegura = (url) => { try { const u = new URL(url); return u.protocol === 'https:' && !u.username && !u.password ? u.href : ''; } catch (_) { return ''; } };
+  const iniciaisArtista = (nome) => {
+    const partes = String(nome || '').trim().split(/\s+/).filter(Boolean);
+    return (((partes[0] || '?')[0] || '?') + (partes.length > 1 ? partes[partes.length - 1][0] : '')).toUpperCase();
+  };
 
   function editar(artista, funcao) {
     const controles = {};
@@ -367,7 +371,7 @@ function artistasDaMusica(d, { cadastro = false } = {}) {
       try {
         const salvo = await api(artista ? 'PUT' : 'POST', '/api/repertorio/artistas' + (artista ? '/' + encodeURIComponent(artista.id) : ''), corpo);
         artistas = [...artistas.filter((a) => a.id !== salvo.id), salvo];
-        if (!cadastro && !artista && !d[funcao].includes(salvo.id)) d[funcao].push(salvo.id);
+        if (!cadastro && !artista && funcao && !d[funcao].includes(salvo.id)) d[funcao].push(salvo.id);
         editor.replaceChildren(); desenhar();
       } catch (err) { mensagem(aviso, err.message, false); salvar.disabled = false; }
     });
@@ -382,7 +386,7 @@ function artistasDaMusica(d, { cadastro = false } = {}) {
     controles.nome.focus();
   }
 
-  function cartaoArtista(artista, chave, id = artista?.id) {
+  function cartaoArtista(artista) {
     return el('article', { class: 'rep-artista' },
       artista?.foto && urlSegura(artista.foto) ? el('img', { src: urlSegura(artista.foto), alt: 'Foto de ' + artista.nome, loading: 'lazy', referrerpolicy: 'no-referrer' }) : null,
       el('div', {}, el('strong', {}, artista?.nome || 'Artista não encontrado'),
@@ -390,8 +394,7 @@ function artistasDaMusica(d, { cadastro = false } = {}) {
         artista?.origem ? el('p', { class: 'dica' }, artista.origem) : null,
         artista?.biografia ? el('p', { class: 'rep-artista-bio' }, artista.biografia) : null,
         ...(artista?.links || []).filter(urlSegura).map((url) => el('a', { href: urlSegura(url), target: '_blank', rel: 'noopener noreferrer', class: 'rep-artista-link' }, url)),
-        el('div', { class: 'barra' }, artista ? botao('Editar perfil', () => editar(artista, chave)) : null,
-          !cadastro ? botao('Desvincular', () => { d[chave] = d[chave].filter((v) => v !== id); desenhar(); }) : null)));
+        el('div', { class: 'barra' }, artista ? botao('Editar perfil', () => editar(artista, null)) : null)));
   }
 
   function desenhar() {
@@ -401,23 +404,61 @@ function artistasDaMusica(d, { cadastro = false } = {}) {
         .sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR'));
       lista.replaceChildren(el('div', { class: 'barra' }, el('p', { class: 'dica', role: 'status' }, `${encontrados.length} artistas encontrados.`),
         botao('Novo artista', () => editar(null, null))),
-        ...encontrados.map((a) => cartaoArtista(a, null)),
+        ...encontrados.map((a) => cartaoArtista(a)),
         ...(!encontrados.length ? [el('p', { class: 'dica' }, filtro ? 'Nenhum artista encontrado nesta busca.' : 'Nenhum artista cadastrado. Comece em Novo artista.')] : []));
       return;
     }
-    lista.replaceChildren(...funcoes.map(([chave, titulo, cadastrar]) => {
-      const seletor = el('select', { id: 'rep-artistas-' + chave, 'aria-label': 'Adicionar em ' + titulo },
-        new Option('Selecione um artista…', ''), ...artistas.filter((a) => !d[chave].includes(a.id) && normalizarBusca(a.nome).includes(filtro))
-          .sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR')).map((a) => new Option(a.nome, a.id)));
-      seletor.addEventListener('change', () => {
-        if (seletor.value && !d[chave].includes(seletor.value)) d[chave].push(seletor.value);
+    if (filtro) {
+      const encontrados = artistas.filter((a) => normalizarBusca(a.nome + ' ' + (a.nomeCompleto || '') + ' ' + (a.origem || '')).includes(filtro))
+        .sort((a, b) => Number(d.compositorIds.includes(b.id)) + Number(d.cantorIds.includes(b.id)) -
+          Number(d.compositorIds.includes(a.id)) - Number(d.cantorIds.includes(a.id)) || a.nome.localeCompare(b.nome, 'pt-BR'));
+      lista.replaceChildren(el('div', { class: 'rep-art-resultados', role: 'region', 'aria-label': 'Resultados da busca de artistas' },
+        el('p', { class: 'dica', role: 'status' }, encontrados.length ? 'Ligue os papéis desta pessoa:' : 'Nenhum artista encontrado. Cadastre um novo artista.'),
+        ...encontrados.map((a) => resultadoArtista(a)),
+        el('div', { class: 'barra' }, botao('Cadastrar artista', () => editar(null, null)))));
+      return;
+    }
+    lista.replaceChildren(el('div', { class: 'rep-art-elenco' }, ...funcoes.map(([chave, titulo, cadastrar]) => {
+      const ids = d[chave];
+      return el('section', { class: 'rep-art-grupo' },
+        el('h3', {}, titulo, el('span', { class: 'rep-art-contagem' }, String(ids.length))),
+        ...ids.map((id) => linhaElenco(artistas.find((a) => a.id === id), chave, id)),
+        !ids.length ? el('p', { class: 'dica' }, 'Nenhum artista vinculado nesta função.') : null,
+        el('div', { class: 'barra' }, botao(cadastrar, () => editar(null, chave))));
+    })));
+  }
+
+  /** Compacto no elenco: a biografia inteira só aparece ao abrir o perfil. */
+  function linhaElenco(artista, chave, id) {
+    const nome = artista?.nome || 'Artista não encontrado';
+    return el('div', { class: 'rep-art-linha' },
+      el('span', { class: 'rep-art-inicial', 'aria-hidden': 'true' }, iniciaisArtista(nome)),
+      el('button', { type: 'button', class: 'rep-art-nome', onclick: () => { if (artista) editar(artista, chave); } },
+        el('strong', {}, nome),
+        el('small', {}, artista?.origem || artista?.nomeCompleto || 'Ver perfil e biografia')),
+      el('button', { type: 'button', class: 'rep-art-remover', 'aria-label': `Remover ${nome} de ${chave === 'cantorIds' ? 'intérpretes' : 'compositores'}`,
+        onclick: () => { d[chave] = d[chave].filter((v) => v !== id); desenhar(); } }, '×'));
+  }
+
+  function resultadoArtista(a) {
+    return el('div', { class: 'rep-art-resultado' },
+      el('span', { class: 'rep-art-inicial', 'aria-hidden': 'true' }, iniciaisArtista(a.nome)),
+      el('button', { type: 'button', class: 'rep-art-nome', onclick: () => editar(a, null) },
+        el('strong', {}, a.nome),
+        el('small', {}, a.origem || a.nomeCompleto || 'Perfil sem biografia')),
+      el('div', { class: 'rep-art-papeis' },
+        papelDe(a, 'cantorIds', 'Intérprete'),
+        papelDe(a, 'compositorIds', 'Compositor')));
+  }
+
+  function papelDe(a, chave, rotulo) {
+    const ativo = d[chave].includes(a.id);
+    return el('button', { type: 'button', class: 'rep-art-papel ' + (chave === 'cantorIds' ? 'cantor' : 'compositor'),
+      'aria-pressed': String(ativo), 'aria-label': `${a.nome} como ${rotulo.toLowerCase()}`,
+      onclick: () => {
+        d[chave] = ativo ? d[chave].filter((v) => v !== a.id) : [...d[chave], a.id];
         desenhar();
-      });
-      return el('div', { class: 'rep-artistas-grupo' }, el('h3', {}, titulo),
-        ...d[chave].map((id) => cartaoArtista(artistas.find((a) => a.id === id), chave, id)),
-        !d[chave].length ? el('p', { class: 'dica' }, 'Nenhum artista vinculado nesta função.') : null,
-        el('div', { class: 'barra' }, seletor, botao(cadastrar, () => editar(null, chave))));
-    }));
+      } }, ativo ? '✓ ' + rotulo : rotulo);
   }
   async function carregar() {
     carregando = true;
@@ -433,7 +474,7 @@ function artistasDaMusica(d, { cadastro = false } = {}) {
   caixa.append(el('h2', {}, cadastro ? 'Cadastro de artistas · interno' : 'Artistas e biografias · interno'),
     el('p', { class: 'dica' }, cadastro
       ? 'Cadastre e mantenha cantores, grupos e compositores. Os mesmos perfis podem ser reutilizados em várias músicas. Para vinculá-los, abra a ficha da música.'
-      : 'Vincule vários intérpretes e compositores. A mesma pessoa pode ter as duas funções. Perfis e biografias não aparecem na Minha escala.'),
+      : 'Ligue cada pessoa ao papel que ela exerce nesta música. A biografia fica no perfil do artista e vale para todas as músicas.'),
     el('label', { for: 'rep-artistas-busca' }, 'Buscar artista'), busca, erro, lista, editor);
   lista.append(el('p', { role: 'status', class: 'dica' }, 'Carregando artistas…'));
   carregar();

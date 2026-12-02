@@ -9,7 +9,7 @@
 <link rel="stylesheet" href="/estilo.css?v=5">
 <link rel="stylesheet" href="/musicas-culto.css?v=3">
 <link rel="stylesheet" href="/ensaio-player.css?v=2">
-<link rel="stylesheet" href="/sugestoes-louvor.css?v=1">
+<link rel="stylesheet" href="/sugestoes-louvor.css?v=2">
 <style>
   /* Opção A: próximo culto em destaque, os outros em lista curta, ações fixas no rodapé. */
   .cabeca-me { display: flex; align-items: flex-start; gap: 12px; margin-bottom: 16px; text-align: left; }
@@ -152,12 +152,17 @@
     <h2 class="secao-titulo" id="depois-titulo" hidden>Depois</h2>
     <div class="lista-compacta" id="depois" hidden></div>
     <div class="avisos-ind" id="avisos"></div>
-    <section class="cartao" id="sugestoes-louvor-acoes" hidden aria-label="Sugestões de louvor">
-      <h2>Repertório do louvor</h2>
-      <p class="dica">Tem uma música para indicar? Envie para a comissão e acompanhe a análise.</p>
-      <div class="acoes">
-        <button type="button" class="botao" id="abrir-sugerir-louvor" aria-haspopup="dialog">Sugerir louvor</button>
-        <button type="button" class="botao secundario" id="abrir-minhas-sugestoes" aria-haspopup="dialog">Minhas sugestões · acompanhar status</button>
+    <section class="sugestoes-louvor-bloco" id="sugestoes-louvor-acoes" hidden aria-label="Sugestões de louvor">
+      <span class="sugestoes-icone" aria-hidden="true">
+        <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>
+      </span>
+      <div class="sugestoes-conteudo">
+        <h2 id="sugestoes-louvor-titulo">Falta uma música no repertório?</h2>
+        <p id="sugestoes-louvor-texto">Sugira para a comissão. A música entra em análise e só vai para as escalas depois de aprovada.</p>
+        <div class="acoes">
+          <button type="button" class="botao" id="abrir-sugerir-louvor" aria-haspopup="dialog">Sugerir louvor</button>
+          <button type="button" class="sugestoes-link" id="abrir-minhas-sugestoes" aria-haspopup="dialog">Minhas sugestões · acompanhar status</button>
+        </div>
       </div>
     </section>
     <p id="resultado" role="status"></p>
@@ -457,6 +462,10 @@
     $('carregando').hidden = true;
     $('conteudo').hidden = false;
     $('sugestoes-louvor-acoes').hidden = !dados.podeSugerirLouvor && !dados.temSugestoesLouvor;
+    $('sugestoes-louvor-titulo').textContent = dados.podeSugerirLouvor ? 'Falta uma música no repertório?' : 'Suas sugestões de louvor';
+    $('sugestoes-louvor-texto').textContent = dados.podeSugerirLouvor
+      ? 'Sugira para a comissão. A música entra em análise e só vai para as escalas depois de aprovada.'
+      : 'Acompanhe aqui a análise das músicas que você já enviou.';
     $('abrir-sugerir-louvor').hidden = !dados.podeSugerirLouvor;
     $('ola').textContent = 'Olá, ' + dados.nome;
     $('abrir-conta').textContent = (dados.nome || '?').trim().charAt(0).toUpperCase();

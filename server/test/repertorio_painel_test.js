@@ -36,7 +36,10 @@ function ambiente({ gestao = true, musicas = [], uso = {}, responder } = {}) {
   const el = (tag, props = {}, ...filhos) => {
     const n = new No(tag, props, filhos);
     if (props.id) nos[props.id] = n;
-    for (const [k, v] of Object.entries(props)) if (k.startsWith('on') && typeof v === 'function') n.events[k.slice(2)] = v;
+    for (const [k, v] of Object.entries(props)) {
+      if (k.startsWith('on') && typeof v === 'function') n.events[k.slice(2)] = v;
+      else if (k.startsWith('aria-') || k === 'role') n.setAttribute(k, v);
+    }
     if ('value' in props) n.value = props.value;
     return n;
   };
@@ -113,13 +116,18 @@ test('ficha vincula vários artistas por função e preserva os textos antigos',
   await a.run('carregarRepertorio()');
   a.botaoCom('Editar').props.onclick();
   await new Promise(setImmediate);
-  assert.match(a.tela().textContent, /Biografia compartilhada/);
   assert.match(a.tela().textContent, /Biografias antigas · aguardando revisão/);
   assert.match(a.tela().textContent, /Texto antigo/);
-  const selecionar = a.nos['rep-artistas-cantorIds'];
-  selecionar.value = 'bia'; selecionar.events.change();
-  const compor = a.nos['rep-artistas-compositorIds'];
-  compor.value = 'ana'; compor.events.change();
+  assert.equal(a.nos['rep-artista-biografia'], undefined);
+  a.botaoCom('Ana').props.onclick();
+  assert.equal(a.nos['rep-artista-biografia'].value, 'Biografia compartilhada');
+  a.botaoCom('Cancelar edição do artista').props.onclick();
+  const busca = a.nos['rep-artistas-busca'];
+  busca.value = 'Ana'; busca.events.input();
+  a.achar((n) => n.props['aria-label'] === 'Ana como compositor').props.onclick();
+  busca.value = 'Bia'; busca.events.input();
+  a.achar((n) => n.props['aria-label'] === 'Bia como intérprete').props.onclick();
+  assert.equal(a.achar((n) => n.props['aria-label'] === 'Bia como intérprete').props['aria-pressed'], 'true');
   await a.botaoCom('Salvar').events.click();
   const corpo = a.chamadas.find((c) => c.metodo === 'PUT').corpo;
   assert.deepEqual(corpo.cantorIds, ['ana', 'bia']);
@@ -137,16 +145,17 @@ test('ficha cadastra artista, vincula à música e permite editar o perfil compa
   } });
   await a.run('carregarRepertorio()'); a.botaoCom('Editar').props.onclick();
   await new Promise(setImmediate);
-  a.botaoCom('Cadastrar intérprete').props.onclick();
+  a.botaoCom('Novo intérprete').props.onclick();
   a.nos['rep-artista-nome'].value = 'Nova artista';
   a.nos['rep-artista-biografia'].value = 'História';
   await a.botaoCom('Salvar artista').events.click();
   assert.equal(artista.nome, 'Nova artista');
-  assert.match(a.tela().textContent, /História/);
-  a.botaoCom('Editar perfil').props.onclick();
+  assert.match(a.tela().textContent, /Nova artista/);
+  a.botaoCom('Nova artista').props.onclick();
+  assert.equal(a.nos['rep-artista-biografia'].value, 'História');
   a.nos['rep-artista-biografia'].value = 'História atualizada';
   await a.botaoCom('Salvar artista').events.click();
-  assert.match(a.tela().textContent, /História atualizada/);
+  assert.equal(artista.biografia, 'História atualizada');
   await a.botaoCom('Salvar').events.click();
   assert.deepEqual(a.chamadas.find((c) => c.metodo === 'PUT' && c.url === '/api/repertorio/a').corpo.cantorIds, ['novo-artista']);
 });
@@ -157,7 +166,7 @@ test('desvincular não altera o registro aberto antes de salvar nem apaga o perf
     url === '/api/repertorio/artistas' ? [{ id: 'ana', nome: 'Ana' }] : undefined });
   await a.run('carregarRepertorio()'); a.botaoCom('Editar').props.onclick();
   await new Promise(setImmediate);
-  a.botaoCom('Desvincular').props.onclick();
+  a.achar((n) => n.props['aria-label'] === 'Remover Ana de intérpretes').props.onclick();
   assert.deepEqual(JSON.parse(a.run('JSON.stringify(repertorioMusicas[0].cantorIds)')), ['ana']);
   await a.botaoCom('Salvar').events.click();
   const corpo = a.chamadas.find((c) => c.metodo === 'PUT').corpo;
@@ -180,7 +189,8 @@ test('falha ao carregar artistas permite tentar novamente sem perder a ficha', a
   await a.botaoCom('Tentar carregar artistas novamente').props.onclick();
   assert.equal(tentativas, 2);
   assert.equal(a.nos['rep-titulo'].value, MUSICAS[0].titulo);
-  assert.ok(a.nos['rep-artistas-cantorIds']);
+  assert.ok(a.nos['rep-artistas-busca']);
+  assert.match(a.tela().textContent, /Intérpretes/);
 });
 
 test('ficha da sugestão identifica autor, mostra falha do email e envia justificativa de não aprovação', async () => {
@@ -202,6 +212,11 @@ test('Minha escala oferece sugerir e acompanhar; Administração configura vári
   assert.match(html, /id="abrir-sugerir-louvor"/);
   assert.match(html, /id="abrir-minhas-sugestoes"/);
   assert.match(html, /sugestoes-louvor\.js/);
+  assert.match(html, /Falta uma música no repertório\?/);
+  assert.match(html, /id="sugestoes-louvor-titulo"/);
+  assert.match(html, /id="sugestoes-louvor-texto"/);
+  assert.ok(html.indexOf('id="sugestoes-louvor-acoes"') > html.indexOf('id="avisos"'), 'convite depois dos avisos');
+  assert.match(web('sugestoes-louvor.css'), /\.sugestoes-louvor-bloco/);
   assert.match(web('admin.html'), /id="emailSugestoesLouvor"/);
 });
 

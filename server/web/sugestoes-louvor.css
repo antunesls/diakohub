@@ -57,6 +57,22 @@ dialog.tela-cheia.sugestoes-louvor {
 .sug-linha-tempo li { padding: 12px 0; }
 .sug-resposta p, .sug-observacoes { white-space: pre-wrap; }
 .sug-detalhe > a { display: inline-block; padding-block: 14px; }
+/* Convite no fim da Minha escala; só o bloco de sugestões usa esta faixa. */
+.sugestoes-louvor-bloco { display: flex; align-items: flex-start; gap: 12px; margin-top: 18px; padding: 14px; border: 1px solid #e6dcc7; border-radius: 16px; background: #f6efe1; }
+.sugestoes-icone { display: grid; place-items: center; width: 36px; height: 36px; flex: none; border-radius: 9px; background: #efe3cb; color: #8a6427; }
+.sugestoes-conteudo { flex: 1; min-width: 0; }
+.sugestoes-conteudo h2 { margin: 0 0 4px; font-family: var(--fonte-titulo); font-size: 19px; line-height: 1.2; }
+.sugestoes-conteudo p { margin: 0; color: #756a55; font-size: 13.5px; line-height: 1.6; }
+.sugestoes-louvor-bloco .acoes { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; margin-top: 11px; }
+.sugestoes-link { padding: 4px 0; border: 0; background: none; color: #7b6337; font-size: 13.5px; font-weight: 600; }
+.sugestoes-link:hover { color: #5f4b26; text-decoration: underline; text-underline-offset: 2px; }
+@media (max-width: 560px) {
+  .sugestoes-louvor-bloco { gap: 10px; padding: 12px; border-radius: 14px; }
+  .sugestoes-conteudo h2 { font-size: 18px; }
+  .sugestoes-louvor-bloco .acoes { gap: 4px; margin-top: 10px; }
+  .sugestoes-louvor-bloco .botao { width: 100%; }
+  .sugestoes-link { width: 100%; text-align: left; }
+}
 @media (max-width: 600px) {
   dialog.tela-cheia.sugestoes-louvor { width: 100%; max-height: 100dvh; height: 100dvh; border-radius: 0; }
   .sugestoes-louvor .topo-tela { padding: calc(12px + env(safe-area-inset-top, 0px)) 16px 12px; }
