@@ -317,6 +317,8 @@ class Servidor {
       ..get('/qr-visitante.png', _qrVisitante)
       ..get('/qr-minha-escala.png', (Request _) => Response.ok(gerarPngQr('$_urlBase/minha-escala', rotulo: 'MINHA ESCALA'),
           headers: {'content-type': 'image/png', 'cache-control': 'no-cache'}))
+      ..get('/manifest.webmanifest',
+          (Request _) => _arquivo(File(p.join(pastaWeb, 'manifest.webmanifest')), tipo: 'application/manifest+json'))
       ..post('/api/public/autorizacao', _verAutorizacao)
       ..post('/api/public/autorizacao/aceitar', _aceitarAutorizacao)
       ..get('/api/public/visitante', _infoVisitante)

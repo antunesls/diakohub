@@ -8,5 +8,5 @@ test('painel carrega a versão atual das escalas, não a versão anterior em cac
   assert.match(html, /<script src="\/escalas\.js\?v=29"><\/script>/);
   assert.doesNotMatch(html, /<script src="\/escalas\.js\?v=(?:[1-9]|1[0-7]|2[0-8])"><\/script>/);
   assert.ok(html.indexOf('/horarios-escalas.js?v=2') < html.indexOf('/escalas.js?v=29'));
-  assert.match(html, /<link rel="icon" href="\/logo\.png" type="image\/png">/);
+  assert.match(html, /<link rel="icon" href="\/icone-192\.png" sizes="192x192" type="image\/png">/);
 });
