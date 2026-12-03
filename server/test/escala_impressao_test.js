@@ -21,6 +21,8 @@ test('painel carrega o filtro antes do script que gera o PDF', () => {
   const html = fs.readFileSync(path.join(__dirname, '../web/painel.html'), 'utf8');
   const script = fs.readFileSync(path.join(__dirname, '../web/escalas.js'), 'utf8');
   assert.ok(html.indexOf('/escala-impressao.js?v=3') !== -1);
-  assert.ok(html.indexOf('/escala-impressao.js?v=3') < html.indexOf('/escalas.js?v=26'));
+  assert.ok(html.indexOf('/escala-impressao.js?v=3') < html.indexOf('/escala-imagem.js?v=1'));
+  assert.ok(html.indexOf('/escala-imagem.js?v=1') < html.indexOf('/escalas.js?v=27'));
   assert.match(script, /cultosParaImpressao\(d\.cultos, escala\.tipo\)/);
+  assert.match(script, /abrirImagemEscala\(montarImagemEscala\(/);
 });

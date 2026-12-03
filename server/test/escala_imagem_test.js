@@ -1,0 +1,106 @@
+const { test } = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const {
+  cultosDaImagemEscala, linhaMusicaEscala, montarImagemEscala, quebrarTextoEscala, nomeArquivoImagemEscala,
+} = require('../web/escala-imagem.js');
+
+const web = (nome) => fs.readFileSync(path.join(__dirname, '../web', nome), 'utf8');
+
+const CULTOS = [
+  {
+    id: 'domingo', rotulo: 'Domingo, 06/12', horaTexto: '19h', nome: 'Culto de Celebração', ceia: true,
+    funcoes: { louvor: ['Ministro', 'Vocal', 'Bateria'], pastoral: [] },
+    louvor: { Ministro: [{ id: 'a', nome: 'Ana Paula' }], Vocal: [{ id: 'b', nome: 'Bia' }, { id: 'c', nome: 'Caio' }], Bateria: [] },
+    pastoral: {},
+    musicas: [
+      { titulo: 'Bondade de Deus', tom: 'G', primeiraNota: 'D' },
+      { titulo: 'Lugar Secreto', tom: '', primeiraNota: '' },
+    ],
+    observacoes: { louvor: 'Ensaio sábado às 17h.' },
+    observacoesInternas: { louvor: 'Fulano não pode no domingo.' },
+  },
+  {
+    id: 'sem-ninguem', rotulo: 'Quarta, 09/12', horaTexto: '20h', nome: 'Culto de Oração', ceia: false,
+    funcoes: { louvor: ['Vocal'], pastoral: ['Pregação'] },
+    louvor: { Vocal: [] }, pastoral: { Pregação: [] }, musicas: [],
+  },
+  {
+    id: 'pastoral', rotulo: 'Domingo, 13/12', horaTexto: '19h', nome: 'Culto da Família', ceia: false, tema: 'A casa',
+    funcoes: { louvor: [], pastoral: ['Pregação'] },
+    louvor: {}, pastoral: { Pregação: [{ id: 'p', nome: 'Pastor João' }] },
+    musicas: [{ titulo: 'Não entra no pastoral', tom: 'C' }],
+    observacoes: {}, observacoesInternas: { pastoral: 'Assunto reservado.' },
+  },
+];
+
+test('imagem leva só cultos com pessoas na aba e esconde funções vazias', () => {
+  assert.deepEqual(cultosDaImagemEscala(CULTOS, 'louvor').map((c) => c.id), ['domingo']);
+  assert.deepEqual(cultosDaImagemEscala(CULTOS, 'pastoral').map((c) => c.id), ['pastoral']);
+  assert.deepEqual(cultosDaImagemEscala(CULTOS, 'infantil'), []);
+  assert.deepEqual(cultosDaImagemEscala(undefined, 'louvor'), []);
+
+  const blocos = montarImagemEscala({ titulo: 'Escala do louvor', subtitulo: 'Dezembro de 2026', tipo: 'louvor', mes: '2026-12', cultos: CULTOS });
+  assert.equal(blocos.rodape, '');
+  const comRodape = montarImagemEscala({ titulo: 'Escala do louvor', subtitulo: 'Dezembro de 2026', tipo: 'louvor', mes: '2026-12',
+    rodape: 'https://igreja.example/minha-escala', cultos: CULTOS });
+  assert.equal(comRodape.rodape, 'https://igreja.example/minha-escala');
+  assert.equal(blocos.cultos.length, 1);
+  const c = blocos.cultos[0];
+  assert.equal(c.data, 'Domingo, 06/12 · 19h');
+  assert.equal(c.nome, 'Culto de Celebração');
+  assert.equal(c.ceia, true);
+  assert.deepEqual(c.funcoes.map((f) => [f.nome, f.pessoas]), [
+    ['Ministro', ['Ana Paula']],
+    ['Vocal', ['Bia', 'Caio']],
+  ]);
+  assert.deepEqual(c.musicas, ['Bondade de Deus (G · 1ª nota D)', 'Lugar Secreto']);
+  assert.equal(c.observacao, 'Ensaio sábado às 17h.');
+  assert.doesNotMatch(JSON.stringify(blocos), /Fulano|reservado/, 'observação interna nunca entra');
+});
+
+test('pastoral não leva músicas e o mês vazio não gera imagem', () => {
+  const blocos = montarImagemEscala({ titulo: 'Escala pastoral', subtitulo: 'Dezembro de 2026', tipo: 'pastoral', mes: '2026-12', cultos: CULTOS });
+  assert.deepEqual(blocos.cultos.map((c) => c.id || c.nome), ['Culto da Família']);
+  assert.deepEqual(blocos.cultos[0].musicas, []);
+  assert.equal(blocos.cultos[0].tema, 'A casa');
+
+  const vazio = montarImagemEscala({ titulo: 'Escala do infantil', subtitulo: 'Dezembro de 2026', tipo: 'infantil', mes: '2026-12', cultos: CULTOS });
+  assert.deepEqual(vazio.cultos, []);
+  assert.match(web('escalas.js'), /Nenhuma pessoa escalada nesta aba para gerar a imagem\./);
+});
+
+test('textos da imagem: música com tom e 1ª nota, quebra de linha e nome do arquivo', () => {
+  assert.equal(linhaMusicaEscala({ titulo: 'Santo', tom: 'G', primeiraNota: 'D' }), 'Santo (G · 1ª nota D)');
+  assert.equal(linhaMusicaEscala({ titulo: 'Santo', tom: 'G' }), 'Santo (G)');
+  assert.equal(linhaMusicaEscala({ titulo: 'Santo' }), 'Santo');
+
+  const ctx = { measureText: (s) => ({ width: s.length * 10 }) };
+  assert.deepEqual(quebrarTextoEscala(ctx, 'um dois tres quatro', 50), ['um', 'dois', 'tres', 'quatro']);
+  assert.deepEqual(quebrarTextoEscala(ctx, '', 50), ['']);
+  assert.deepEqual(quebrarTextoEscala(ctx, 'um dois', 200), ['um dois']);
+
+  assert.equal(nomeArquivoImagemEscala({ tipo: 'louvor', mes: '2026-12' }), 'escala-louvor-2026-12.png');
+  assert.equal(nomeArquivoImagemEscala({}), 'escala-mes.png');
+});
+
+test('painel oferece a imagem ao lado do PDF, com prévia e sem HTML inseguro', () => {
+  const html = web('painel.html');
+  const iImprimir = html.indexOf('id="escala-imprimir"');
+  const iImagem = html.indexOf('id="escala-imagem"');
+  assert.ok(iImprimir !== -1 && iImagem > iImprimir, 'botão Gerar imagem logo depois de Gerar PDF');
+  assert.match(html, /id="dlg-imagem-escala"/);
+  assert.match(html, /id="imagem-escala-previa"/);
+  assert.match(html, /id="imagem-escala-baixar"/);
+  assert.match(html, /id="imagem-escala-compartilhar"/);
+  assert.match(html, /imagem-escala-previa canvas \{ display: block; width: 100%; height: auto; \}/);
+
+  const js = web('escala-imagem.js');
+  assert.doesNotMatch(js, /innerHTML/);
+  assert.match(js, /navigator\.canShare/);
+  assert.match(js, /toBlob/);
+  assert.match(js, /\/qr-minha-escala\.png/);
+  assert.match(web('escalas.js'), /rodape: location\.origin \+ '\/minha-escala'/);
+  assert.match(web('escalas.js'), /cultosDaImagemEscala\(d\.cultos, tipo\)/);
+});

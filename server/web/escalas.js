@@ -75,7 +75,7 @@ function desenharEscala() {
   $('escala-sem-acesso').hidden = !!tipo;
   if (!tipo) {
     for (const id of ['escala-vazia', 'escala-conteudo', 'escala-repetir', 'escala-extra', 'escala-indisponivel',
-      'escala-ver-indisponibilidades', 'escala-imprimir']) $(id).hidden = true;
+      'escala-ver-indisponibilidades', 'escala-imprimir', 'escala-imagem']) $(id).hidden = true;
     return;
   }
   const d = { ...escala.dados, cultos: cultosDaEscala(escala.dados.cultos, tipo) };
@@ -90,6 +90,7 @@ function desenharEscala() {
   $('escala-indisponivel').hidden = !algum;
   $('escala-ver-indisponibilidades').hidden = !algum;
   $('escala-imprimir').hidden = d.cultos.length === 0;
+  $('escala-imagem').hidden = d.cultos.length === 0;
 
   const vazio = d.cultos.length === 0;
   $('escala-vazia').hidden = !vazio;
@@ -724,3 +725,28 @@ function baixarEscalaPdf(formato) {
 $('escala-formato-paisagem').addEventListener('click', () => baixarEscalaPdf('paisagem'));
 $('escala-formato-retrato').addEventListener('click', () => baixarEscalaPdf('retrato'));
 $('escala-formato-fechar').addEventListener('click', () => $('dlg-formato-escala').close());
+
+// Imagem para o grupo do WhatsApp: mesma aba e mesmo mês, desenhada no navegador (escala-imagem.js).
+$('escala-imagem')?.addEventListener('click', async () => {
+  const d = escala.dados;
+  if (!d) return;
+  const tipo = escala.tipo;
+  if (!cultosDaImagemEscala(d.cultos, tipo).length) {
+    mensagem($('resultado-escala'), 'Nenhuma pessoa escalada nesta aba para gerar a imagem.', false);
+    return;
+  }
+  const [ano, mes] = escala.mes.split('-').map(Number);
+  const nomeDoMes = new Date(ano, mes - 1, 15).toLocaleDateString('pt-BR', { month: 'long' });
+  try {
+    await abrirImagemEscala(montarImagemEscala({
+      titulo: tipoEscala(tipo).titulo,
+      subtitulo: `${comMaiuscula(nomeDoMes)} de ${ano}`,
+      tipo,
+      mes: escala.mes,
+      rodape: location.origin + '/minha-escala',
+      cultos: d.cultos,
+    }));
+  } catch (err) {
+    mensagem($('resultado-escala'), err.message, false);
+  }
+});

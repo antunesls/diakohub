@@ -559,6 +559,12 @@
   .formatos-escala button:hover, .formatos-escala button:focus-visible { border-color: var(--primaria); outline-color: var(--primaria); }
   .formatos-escala strong { display: block; font-size: 17px; }
   .formatos-escala span { display: block; margin-top: 4px; color: var(--suave); font-size: 14px; }
+  /* Imagem da escala para o WhatsApp: prévia antes de baixar/compartilhar. */
+  #dlg-imagem-escala { width: min(760px, calc(100vw - 24px)); }
+  .imagem-escala-previa { margin: 14px 0; max-height: 62vh; overflow: auto; border: 1px solid var(--linha); border-radius: 12px; background: var(--neutro); }
+  .imagem-escala-previa canvas { display: block; width: 100%; height: auto; }
+  .imagem-escala-previa .dica { padding: 18px; margin: 0; text-align: center; }
+  #imagem-escala-resultado:empty { display: none; }
   @media print {
     body { background: #fff; }
     body > *:not(#impressao-membros) { display: none !important; }
@@ -912,6 +918,7 @@
         <button type="button" class="botao secundario pequeno" id="escala-indisponivel" hidden>Indisponibilidade</button>
         <button type="button" class="botao secundario pequeno" id="escala-ver-indisponibilidades" hidden>Ver indisponibilidades</button>
         <button type="button" class="botao secundario pequeno" id="escala-imprimir">Gerar PDF</button>
+        <button type="button" class="botao secundario pequeno" id="escala-imagem">Gerar imagem</button>
         <button type="button" class="botao pequeno botao-whatsapp" id="escala-avisar">Avisar o grupo</button>
         <button type="button" class="botao pequeno" id="escala-extra" hidden>+ Culto extra</button>
       </div>
@@ -1628,6 +1635,18 @@
   <div class="dialogo-acoes"><button type="button" class="botao secundario" id="escala-formato-fechar">Voltar</button></div>
 </dialog>
 
+<dialog id="dlg-imagem-escala" aria-labelledby="titulo-imagem-escala">
+  <h2 id="titulo-imagem-escala">Imagem da escala para o WhatsApp</h2>
+  <p class="dica">Confira a prévia antes de enviar. Só entram cultos com pessoas escaladas nesta aba; a observação interna não aparece.</p>
+  <div class="imagem-escala-previa" id="imagem-escala-previa"></div>
+  <p id="imagem-escala-resultado" role="status"></p>
+  <div class="dialogo-acoes">
+    <button type="button" class="botao secundario" id="imagem-escala-fechar">Fechar</button>
+    <button type="button" class="botao secundario botao-whatsapp" id="imagem-escala-compartilhar" hidden>Compartilhar no WhatsApp</button>
+    <button type="button" class="botao" id="imagem-escala-baixar">Baixar imagem</button>
+  </div>
+</dialog>
+
 <dialog id="dlg-observacao" aria-labelledby="titulo-observacao">
   <form method="dialog">
     <p class="sobretitulo" id="observacao-escala"></p>
@@ -2085,9 +2104,10 @@
 <script src="/palavras.js?v=7"></script>
 <script src="/palavras-ensaio-tela.js?v=1"></script>
 <script src="/escala-impressao.js?v=3"></script>
+<script src="/escala-imagem.js?v=1"></script>
 <script src="/horarios-escalas.js?v=2"></script>
 <script src="/aviso-whatsapp.js?v=5"></script>
-<script src="/escalas.js?v=26"></script>
+<script src="/escalas.js?v=27"></script>
 <script src="/bazar.js?v=9"></script>
 <script src="/patrimonio.js?v=6"></script>
 </body>
