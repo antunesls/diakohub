@@ -250,7 +250,7 @@ void main() {
       expect(st, 201, reason: '$sugestao');
       final id = sugestao['id'] as String;
       final doc = store.buscar('repertorio', id)!;
-      expect(doc['status'], 'Em análise'); expect(doc['ativo'], false);
+      expect(doc['status'], 'Sugestão'); expect(doc['ativo'], false);
       expect(doc['observacoesInternas'], isNot('Não deve entrar'));
       expect(doc['sugestao']['nome'], 'ana.sugere');
       expect(doc['sugestao']['usuarioId'], isNot('outra-pessoa'));
@@ -274,6 +274,9 @@ void main() {
       expect((await chamar('GET', '/api/minha-escala/sugestoes', token: ana)).$2.single['justificativa'], 'Resposta revisada.');
       expect((await chamar('PUT', '/api/repertorio/$id', token: admin, json: {'status': 'OK'})).$1, 200);
       expect((await chamar('GET', '/api/minha-escala/sugestoes', token: ana)).$2.single['situacao'], 'Aprovada');
+      expect((await chamar('PUT', '/api/repertorio/$id', token: admin, json: {'status': 'Sugestão'})).$1, 200);
+      expect(store.buscar('repertorio', id)!['ativo'], false);
+      expect((await chamar('GET', '/api/minha-escala/sugestoes', token: ana)).$2.single['situacao'], 'Em análise');
     });
 
     test('sugestões exigem vínculo no louvor e vídeo válido, sem acesso ao cadastro interno', () async {
@@ -363,7 +366,7 @@ void main() {
           json: {...corpo, 'titulo': 'Falha no email', 'referencia': 'https://youtu.be/ZyXwVuTsRqP'});
       expect(st2, 201);
       final atual = store.buscar('repertorio', segunda['id'])!;
-      expect(atual['status'], 'Em análise');
+      expect(atual['status'], 'Sugestão');
       expect(atual['sugestao']['notificacao'], 'falha');
       await chamar('PUT', '/api/repertorio/${segunda['id']}', token: admin,
           json: {'observacoesInternas': 'Não pode aparecer', 'sugestao': {'usuarioId': 'adulterado'}});

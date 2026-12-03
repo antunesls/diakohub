@@ -2,7 +2,7 @@
 // página para cadastrar e editar o resto, e "Completar cadastro" (uma música por vez).
 let repertorioMusicas = [];
 let linkMusicaRepLido = false;
-const rep = { tela: 'lista', aberta: null, busca: '', status: 'OK', falta: '', ordem: null, fila: [], pos: 0, tocando: null };
+const rep = { tela: 'lista', aberta: null, busca: '', status: 'OK', sugestoes: '', falta: '', ordem: null, fila: [], pos: 0, tocando: null };
 
 // videoYoutube vem de musica-youtube.js (carregado antes no painel): id do vídeo ou null.
 /** Link colado sem "https://" (youtube.com/watch?v=…) também vale. */
@@ -77,8 +77,9 @@ function listaRepertorio() {
   const cabeca = el('thead'), corpo = el('tbody');
   const status = el('p', { id: 'repertorio-resultado', role: 'status' });
 
-  /** Situação (OK, Em análise, Inativas, Todas) e, entre as OK, o que falta: tudo numa fila de filtros com contagem. */
+  /** Situação, sugestões enviadas e lacunas entre as músicas OK, com contagem. */
   function desenharChips() {
+    campoSugestoes.hidden = rep.status !== 'sugestoes';
     const chip = (texto, n, ativo, onclick, falta = false) => el('button', {
       type: 'button', class: falta ? 'rep-chip-falta' : null, 'aria-pressed': String(ativo), onclick,
     }, texto, ' ', el('span', { class: 'rep-n' }, String(n)));
@@ -88,10 +89,19 @@ function listaRepertorio() {
       situacao('OK', 'OK'),
       ...Object.entries(FALTAS_REP).map(([k, [texto, falta]]) => chip(comMaiusculaRep(texto), ok.filter(falta).length, rep.falta === k,
         () => { rep.falta = rep.falta === k ? '' : k; rep.status = 'OK'; desenharChips(); desenharLinhas(); }, true)),
+      ...(editar ? [chip('Sugestões enviadas', repertorioMusicas.filter((m) => m.sugestao).length, rep.status === 'sugestoes',
+        () => { rep.status = 'sugestoes'; rep.falta = ''; desenharChips(); desenharLinhas(); })] : []),
       situacao('Em análise', 'Em análise'), situacao('Inativo', 'Inativas'), situacao('', 'Todas'));
   }
   function visiveis() {
-    let lista = buscarRepertorio(repertorioMusicas, { busca: rep.busca, status: rep.status });
+    const sugestoes = rep.status === 'sugestoes';
+    let lista = buscarRepertorio(repertorioMusicas, { busca: rep.busca, status: sugestoes ? '' : rep.status });
+    if (sugestoes) {
+      lista = lista.filter((m) => m.sugestao && (!rep.sugestoes ||
+        (rep.sugestoes === 'pendentes') === (m.sugestao.situacao === 'Em análise')));
+      return lista.sort((a, b) => Number(b.sugestao.situacao === 'Em análise') - Number(a.sugestao.situacao === 'Em análise') ||
+        Date.parse(a.sugestao.enviadaEm) - Date.parse(b.sugestao.enviadaEm) || a.titulo.localeCompare(b.titulo, 'pt-BR'));
+    }
     if (rep.falta) lista = lista.filter(FALTAS_REP[rep.falta][1]);
     if (rep.ordem) {
       const [chave, sentido] = rep.ordem, valor = ORDENS_REP[chave];
@@ -104,7 +114,8 @@ function listaRepertorio() {
     return lista;
   }
   function desenharLinhas() {
-    const colunas = [['titulo', 'Música'], ['tom', 'Tom · 1ª nota'], ['bpm', 'BPM', 'num'], ['ultima', 'Última vez'], [null, '']];
+    const colunas = [['titulo', 'Música'], ['tom', 'Tom · 1ª nota'], ['bpm', 'BPM', 'num'], ['ultima', 'Última vez'], [null, '']]
+      .map(([k, t, classe]) => [rep.status === 'sugestoes' ? null : k, t, classe]);
     cabeca.replaceChildren(el('tr', {}, ...colunas.map(([k, t, classe]) => el('th', { class: classe, scope: 'col', 'aria-sort': k && rep.ordem?.[0] === k ? (rep.ordem[1] > 0 ? 'ascending' : 'descending') : null },
       k ? el('button', { type: 'button', onclick: () => {
         rep.ordem = [k, rep.ordem?.[0] === k ? -rep.ordem[1] : (k === 'ultima' ? -1 : 1)];
@@ -113,9 +124,15 @@ function listaRepertorio() {
     const lista = visiveis();
     contagem.textContent = `${lista.length} ${lista.length === 1 ? 'música' : 'músicas'} de ${repertorioMusicas.length}.`;
     corpo.replaceChildren(...(lista.length ? lista.map((m) => linhaRepertorio(m, editar, { status, aoMudar: desenharChips }))
-      : [el('tr', {}, el('td', { colspan: colunas.length, class: 'rep-vazio' }, rep.falta ? 'Tudo completo neste filtro.' : 'Nenhuma música encontrada.'))]));
+      : [el('tr', {}, el('td', { colspan: colunas.length, class: 'rep-vazio' }, rep.status === 'sugestoes' ? 'Nenhuma sugestão encontrada.' : rep.falta ? 'Tudo completo neste filtro.' : 'Nenhuma música encontrada.'))]));
   }
 
+  const filtroSugestoes = el('select', { id: 'repertorio-filtro-sugestoes' },
+    new Option('Todas', ''), new Option('Pendentes', 'pendentes'), new Option('Avaliadas', 'avaliadas'));
+  filtroSugestoes.value = rep.sugestoes;
+  filtroSugestoes.addEventListener('change', () => { rep.sugestoes = filtroSugestoes.value; desenharLinhas(); });
+  const campoSugestoes = el('div', { class: 'campo' }, el('label', { for: 'repertorio-filtro-sugestoes' }, 'Situação das sugestões'), filtroSugestoes,
+    el('p', { class: 'dica' }, 'Pendentes primeiro; da mais antiga para a mais nova, pela data de envio.'));
   const busca = el('input', { id: 'repertorio-busca', type: 'search', placeholder: 'Título, cantor ou compositor; aceita pequenos erros', autocomplete: 'off', 'aria-label': 'Buscar música' });
   busca.value = rep.busca;
   busca.addEventListener('input', () => { rep.busca = busca.value; desenharLinhas(); });
@@ -137,6 +154,7 @@ function listaRepertorio() {
       : 'Só músicas OK podem ser escolhidas na escala.'),
     el('div', { class: 'rep-filtros' }, busca, contagem),
     chips,
+    campoSugestoes,
     status,
     el('div', { class: 'rep-tabela-rolagem' }, el('table', { id: 'repertorio-tabela', class: 'rep-tabela' }, cabeca, corpo)),
     el('div', { id: 'repertorio-player' }));
@@ -192,7 +210,8 @@ function linhaRepertorio(m, editar, { status, aoMudar }) {
     el('td', { class: 'rep-musica' }, el('div', { class: 'rep-musica-in' },
       videoRepertorio(m, editar, { status, aoMudar }),
       el('div', {}, el('strong', {}, m.titulo), ...(situacao !== 'OK' ? [' ', el('span', { class: 'etiqueta' + (situacao === 'Inativo' ? '' : ' conflito') }, situacao)] : []),
-        el('small', {}, m.cantor)))),
+        el('small', {}, m.cantor),
+        m.sugestao ? el('small', {}, `Enviada por ${m.sugestao.nome} em ${new Date(m.sugestao.enviadaEm).toLocaleString('pt-BR')} · ${m.sugestao.situacao}`) : null))),
     tdTom, tdBpm,
     el('td', { class: 'rep-ultima' }, uso?.ultima ? [dataUsoRep(uso.ultima), el('small', {}, `${uso.vezes || 0}× em 12 meses`)] : el('span', { class: 'rep-apagado' }, 'nunca')),
     el('td', { class: 'rep-acoes' },
@@ -563,7 +582,10 @@ function fichaRepertorio() {
   const desenharNotas = () => notas.replaceChildren(...NOTAS_REPERTORIO.map(([v, t]) => el('button', { type: 'button', title: t, 'aria-pressed': String(d.primeiraNota === v),
     onclick: () => { d.primeiraNota = d.primeiraNota === v ? '' : v; desenharNotas(); atualizarPrevia(); } }, nomeNotaRep(v))));
   desenharNotas();
-  const situacoes = [['OK', 'Pronta para a escala'], ['Em análise', 'Pedido em avaliação; não aparece na escala'], ['Inativo', 'Saiu do repertório; o histórico continua']];
+  const situacoes = [['OK', 'Pronta para a escala'],
+    ...(m?.sugestao ? [['Sugestão', 'Enviada por integrante; aguarda avaliação e não aparece na escala']]
+      : [['Em análise', 'Pedido em avaliação; não aparece na escala']]),
+    ['Inativo', 'Saiu do repertório; o histórico continua']];
   const voltar = () => { rep.tela = 'lista'; desenharRepertorio(); };
   const salvar = el('button', { type: 'button', class: 'botao pequeno' }, 'Salvar');
   salvar.addEventListener('click', async () => {
@@ -604,7 +626,7 @@ function fichaRepertorio() {
         m?.sugestao ? el('section', { class: 'rep-bloco' }, el('h2', {}, 'Sugestão de louvor'),
           el('p', {}, 'Enviada por ', el('strong', {}, m.sugestao.nome), ' em ', new Date(m.sugestao.enviadaEm).toLocaleString('pt-BR')),
           el('p', {}, 'Situação da sugestão: ', m.sugestao.situacao),
-          el('p', { class: 'dica' }, 'Escolha OK e salve para aprovar. Para não aprovar uma sugestão em análise, escolha Inativo e informe a justificativa. Somente a justificativa abaixo será mostrada ao integrante, após a decisão.'),
+          el('p', { class: 'dica' }, 'Escolha OK e salve para aprovar. Para não aprovar uma sugestão pendente, escolha Inativo e informe a justificativa. O status Sugestão mantém o envio pendente. Somente a justificativa abaixo será mostrada ao integrante, após a decisão.'),
           campo('justificativaSugestao', 'Justificativa para o integrante', { area: 3, max: 2000, largo: true }),
           el('p', { class: 'dica' }, 'Notificação por e-mail: ', ({ enviado: 'Aceita pelo SMTP (não confirma entrega).',
             falha: 'Falha ou resultado incerto; confira o SMTP. Sem reenvio automático.',

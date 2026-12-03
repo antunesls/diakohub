@@ -77,6 +77,29 @@ const MUSICAS = [
   { id: 'c', titulo: 'Me Atraiu', cantor: 'Gabriela Rocha', status: 'Em análise', ativo: false },
 ];
 
+test('sugestões enviadas filtra todas, pendentes e avaliadas e prioriza envios antigos', async () => {
+  const sugerida = (id, status, situacao, enviadaEm) => ({ id, titulo: id, cantor: 'Cantor', status, ativo: status === 'OK',
+    sugestao: { nome: 'Integrante', situacao, enviadaEm } });
+  const a = ambiente({ musicas: [...MUSICAS,
+    sugerida('aprovada', 'OK', 'Aprovada', '2026-10-01'),
+    sugerida('nova', 'Sugestão', 'Em análise', '2026-12-03'),
+    sugerida('antiga', 'Em análise', 'Em análise', '2026-12-01'),
+    sugerida('recusada', 'Inativo', 'Não aprovada', '2026-11-01')] });
+  await a.run('carregarRepertorio()');
+  assert.equal(a.botaoCom('Sugestões enviadas').textContent, 'Sugestões enviadas 4');
+  a.botaoCom('Sugestões enviadas').events.click();
+  const ids = () => todos(a.tela()).filter(n => n.tag === 'tr' && n.dataset.rep).map(n => n.dataset.rep);
+  assert.deepEqual(ids(), ['antiga', 'nova', 'aprovada', 'recusada']);
+  assert.match(a.tela().textContent, /Sugestão/);
+  const filtro = a.nos['repertorio-filtro-sugestoes'];
+  filtro.value = 'pendentes'; filtro.events.change();
+  assert.deepEqual(ids(), ['antiga', 'nova']);
+  filtro.value = 'avaliadas'; filtro.events.change();
+  assert.deepEqual(ids(), ['aprovada', 'recusada']);
+  a.botaoCom('Todas').events.click();
+  assert.equal(ids().length, 7);
+});
+
 test('botão no topo abre o cadastro central de artistas sem vincular a uma música', async () => {
   let artistas = [{ id: 'ana', nome: 'Ana', biografia: 'Biografia de Ana' }, { id: 'bia', nome: 'Bia' }];
   const a = ambiente({ musicas: MUSICAS, responder: async (metodo, url, corpo) => {
@@ -194,7 +217,7 @@ test('excluir música ou sugestão aparece só para a Administração e pede con
   const sugestao = ambiente({ admin: true, musicas: [{ ...MUSICAS[2], sugestao: {
     nome: 'Ana', enviadaEm: '2026-12-02T10:00:00', situacao: 'Em análise', notificacao: 'pendente' } }] });
   await sugestao.run('carregarRepertorio()');
-  sugestao.botaoCom('Em análise').props.onclick();
+  sugestao.botaoCom('Sugestões enviadas').props.onclick();
   sugestao.botaoCom('Editar').props.onclick();
   assert.ok(sugestao.botaoCom('Excluir sugestão'));
   await sugestao.botaoCom('Excluir sugestão').events.click();
@@ -244,7 +267,7 @@ test('ficha da sugestão identifica autor, mostra falha do email e envia justifi
   const a = ambiente({ musicas: [{ ...MUSICAS[2], sugestao: { nome: 'Integrante Ana', enviadaEm: '2026-10-28T10:00:00',
     situacao: 'Em análise', justificativa: '', notificacao: 'falha' } }] });
   await a.run('carregarRepertorio()');
-  a.botaoCom('Em análise').props.onclick();
+  a.botaoCom('Sugestões enviadas').props.onclick();
   a.botaoCom('Editar').props.onclick();
   assert.match(a.tela().textContent, /Integrante Ana/);
   assert.match(a.tela().textContent, /Falha ou resultado incerto/);
@@ -302,7 +325,7 @@ test('lista: filtros com contagem (situação e o que falta), vídeo ao lado do 
 test('tom, 1ª nota e BPM gravam na linha só com o campo mudado', async () => {
   const a = ambiente({ musicas: MUSICAS });
   await a.run('carregarRepertorio()');
-  assert.equal(a.achar((n) => n.tag === 'select'), undefined, 'sem caixas de seleção até tocar no tom');
+  assert.equal(todos(a.nos['repertorio-tabela']).find((n) => n.tag === 'select'), undefined, 'sem caixas de seleção na planilha até tocar no tom');
   a.achar((n) => n.props['aria-label'] === 'Mudar tom, 1ª nota e BPM de Lugar Secreto').props.onclick();
   const tom = a.achar((n) => n.props['aria-label'] === 'Tom Diakonia de Lugar Secreto');
   tom.value = 'A';
@@ -314,7 +337,7 @@ test('tom, 1ª nota e BPM gravam na linha só com o campo mudado', async () => {
   assert.deepEqual(a.chamadas.at(-1).corpo, { bpm: '72' });
   assert.ok(a.botaoCom('Sem tom 0'), 'contagem atualiza na hora');
   a.botaoCom('Pronto').props.onclick();
-  assert.equal(a.achar((n) => n.tag === 'select'), undefined, 'Pronto volta ao texto');
+  assert.equal(todos(a.nos['repertorio-tabela']).find((n) => n.tag === 'select'), undefined, 'Pronto volta ao texto');
 });
 
 test('"+ YouTube" grava quando reconhece o vídeo, inclusive sem https', async () => {
@@ -418,7 +441,8 @@ test('Completar cadastro percorre as OK com falta e grava só o que mudou', asyn
 test('sem permissão de louvor a planilha é só leitura', async () => {
   const a = ambiente({ gestao: false, musicas: MUSICAS });
   await a.run('carregarRepertorio()');
-  assert.equal(a.achar((n) => n.tag === 'select'), undefined);
+  assert.equal(todos(a.nos['repertorio-tabela']).find((n) => n.tag === 'select'), undefined);
+  assert.equal(a.botaoCom('Sugestões enviadas'), undefined);
   assert.equal(a.botaoCom('Editar'), undefined);
   assert.equal(a.botaoCom('+ YouTube'), undefined);
   assert.ok(a.botaoCom('Ouvir'), 'ouvir continua liberado');

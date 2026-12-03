@@ -4454,10 +4454,13 @@ class Servidor {
   Map<String, dynamic> _statusEditadoRepertorio(Map<String, dynamic> corpo, {Map<String, dynamic>? anterior}) {
     if (!corpo.containsKey('status')) return corpo;
     final status = corpo['status'];
-    if (status != 'OK' && status != 'Inativo' && status != 'Em análise') {
+    if (status != 'OK' && status != 'Inativo' && status != 'Em análise' && status != 'Sugestão') {
       // Edições por clientes antigos que reenviam o registro inteiro não reclassificam o CSV.
       if (anterior != null && status == anterior['status']) return corpo;
-      throw const FormatException('Escolha um status válido: OK, Inativo ou Em análise.');
+      throw const FormatException('Escolha um status válido: OK, Inativo, Em análise ou Sugestão.');
+    }
+    if (status == 'Sugestão' && anterior?['sugestao'] == null) {
+      throw const FormatException('O status Sugestão é exclusivo de músicas enviadas pelos integrantes.');
     }
     return {...corpo, 'ativo': status == 'OK'};
   }
@@ -4498,7 +4501,7 @@ class Servidor {
     final resultado = Map<String, dynamic>.from(anterior);
     final status = corpo['status'] ?? atual['status'];
     final situacao = switch (status) {
-      'OK' => 'Aprovada', 'Em análise' => 'Em análise',
+      'OK' => 'Aprovada', 'Em análise' || 'Sugestão' => 'Em análise',
       'Inativo' when anterior['situacao'] != 'Aprovada' => 'Não aprovada',
       _ => anterior['situacao'],
     };
@@ -5298,7 +5301,7 @@ class Servidor {
       final corpo = await _corpo(req);
       final musica = RepertorioMusica.fromJson({
         for (final campo in ['titulo', 'cantor', 'compositor', 'tomOriginal', 'referencia', 'observacoes']) campo: corpo[campo],
-        'id': novoId(), 'status': 'Em análise', 'ativo': false,
+        'id': novoId(), 'status': 'Sugestão', 'ativo': false,
         'solicitadoPor': _nomeMembro(_membroDaConta(req)!),
         'sugestao': {'usuarioId': conta.id, 'membroId': _membroDaConta(req), 'nome': _nomeMembro(_membroDaConta(req)!),
           'enviadaEm': _agora().toIso8601String(), 'situacao': 'Em análise', 'justificativa': '', 'notificacao': 'pendente'},

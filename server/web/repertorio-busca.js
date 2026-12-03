@@ -16,6 +16,7 @@ function normalizarBusca(texto) {
 }
 
 function statusParaFiltro(m) {
+  if (m.status === 'Sugestão' || (m.sugestao?.situacao === 'Em análise' && normalizarBusca(m.status).includes('analise'))) return 'Sugestão';
   if (m.ativo) return 'OK';
   return normalizarBusca(m.status).includes('analise') ? 'Em análise' : 'Inativo';
 }

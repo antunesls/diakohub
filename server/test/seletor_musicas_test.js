@@ -46,7 +46,8 @@ test('painel e Minha Escala usam a mesma janela de músicas', () => {
   const minha = ler('minha-escala.html');
   for (const html of [painel, minha]) {
     assert.match(html, /<link rel="stylesheet" href="\/musicas-culto\.css\?v=3">/);
-    assert.ok(html.indexOf('/repertorio-busca.js?v=2') < html.indexOf('/musicas-culto.js?v=3'), 'busca e transposição antes da janela');
+    const busca = html.search(/\/repertorio-busca\.js\?v=\d+/);
+    assert.ok(busca >= 0 && busca < html.indexOf('/musicas-culto.js?v=3'), 'busca e transposição antes da janela');
     assert.ok(html.indexOf('/musica-youtube.js?v=1') < html.indexOf('/musicas-culto.js?v=3'), 'miniatura antes da janela');
     assert.doesNotMatch(html, /<dialog id="dlg-(musicas|selecionar-musica|adicionar)"/, 'a janela antiga saiu');
   }

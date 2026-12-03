@@ -15,6 +15,12 @@ test('busca sem acento, por palavras fora de ordem e pelos três campos', () => 
   assert.deepEqual(buscarRepertorio(musicas, { busca: 'ANA agua' }).map((m) => m.titulo), ['Santo Pra Sempre']);
 });
 
+test('sugestões pendentes têm status próprio inclusive nos envios antigos', () => {
+  assert.equal(statusParaFiltro({ ativo: false, status: 'Sugestão' }), 'Sugestão');
+  assert.equal(statusParaFiltro({ ativo: false, status: 'Em análise', sugestao: { situacao: 'Em análise' } }), 'Sugestão');
+  assert.equal(statusParaFiltro({ ativo: true, status: 'OK', sugestao: { situacao: 'Aprovada' } }), 'OK');
+});
+
 test('pequenos erros de digitação entram depois das correspondências exatas', () => {
   assert.deepEqual(buscarRepertorio(musicas, { busca: 'santu' }).map((m) => m.titulo), ['Santuário', 'Santo Pra Sempre']);
   assert.deepEqual(buscarRepertorio(musicas, { busca: 'snt' }), []); // Não aproxima termos curtos.
@@ -35,7 +41,7 @@ test('painel monta o repertório por script, com o CSS próprio e a busca antes'
   assert.match(html, /\/repertorio\.css\?v=\d+/);
   assert.doesNotMatch(html, /id="dlg-repertorio"/, 'a janela antiga de edição saiu');
   assert.match(html, /id="dlg-importar-repertorio"/);
-  const busca = html.indexOf('/repertorio-busca.js?v=2');
+  const busca = html.search(/\/repertorio-busca\.js\?v=\d+/);
   const repertorio = html.match(/\/repertorio\.js\?v=(\d+)/);
   assert.ok(busca >= 0 && repertorio && Number(repertorio[1]) >= 2 && busca < html.indexOf(repertorio[0]));
 });
