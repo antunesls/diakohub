@@ -38,10 +38,11 @@ function ptDetalhesHistorico(h) {
     observacaoDevolucao: 'Observações da devolução', motivoBaixa: 'Motivo da baixa', motivo: 'Motivo',
     custoCentavos: 'Custo do serviço', valorCentavos: 'Valor de aquisição', conservacao: 'Conservação',
     conservacaoDevolucao: 'Conservação na devolução', previsaoAnterior: 'Prazo anterior', previsaoDevolucao: 'Devolução prevista',
-    responsavelNome: 'Responsável', destinoId: 'Destinatário', origem: 'Origem' };
-  return Object.entries(d).filter(([k, v]) => rotulos[k] && v != null && v !== '').map(([k, v]) => {
+    responsavelNome: 'Responsável', destinoId: 'Destinatário', origem: 'Origem', codigosAntigos: 'Etiquetas antigas' };
+  return Object.entries(d).filter(([k, v]) => rotulos[k] && v != null && v !== '' && !(Array.isArray(v) && !v.length)).map(([k, v]) => {
     let texto = String(v);
     if (k.endsWith('Centavos')) texto = ptReais(v);
+    else if (k === 'codigosAntigos') texto = [].concat(v).join(' · ');
     else if (k === 'previsaoDevolucao' || k === 'previsaoAnterior') texto = ptData(v);
     else if (k.startsWith('conservacao')) texto = PT_CONSERVACAO.find(([id]) => id === v)?.[1] || texto;
     else if (k === 'destinoId') texto = d.destinoNome || (d.destinoTipo === 'ministerio' ? ptNomeEscopo(v) : texto);
@@ -69,6 +70,12 @@ function ptQuantidade(texto) {
   return n;
 }
 
+/** Etiqueta antiga: comparação sem caixa e sem espaços, igual ao servidor. */
+const ptChaveCodigo = (valor) => String(valor || '').toUpperCase().replace(/\s+/g, '');
+
+/** Lista de etiquetas antigas do bem; sempre um array. */
+const ptCodigosDe = (bem) => Array.isArray(bem?.codigosAntigos) ? bem.codigosAntigos : [];
+
 /** Texto de planilha (CSV com ; , ou tabulação) → equipamentos para o cadastro em lote. */
 function ptLerPlanilha(texto) {
   const linhas = String(texto || '').replace(/^﻿/, '').split(/\r?\n/).filter((l) => l.trim());
@@ -90,7 +97,8 @@ function ptLerPlanilha(texto) {
   const COLUNAS = { nome: ['nome', 'equipamento', 'descricao', 'item', 'bem'], categoria: ['categoria', 'tipo'],
     serie: ['serie', 'numerodeserie', 'ndeserie', 'numeroserie'], localHabitual: ['local', 'localhabitual', 'onde', 'sala'],
     quantidade: ['quantidade', 'qtd', 'qtde', 'quant'], origem: ['origem'], valor: ['valor', 'valordeaquisicao', 'valoraquisicao', 'preco'],
-    dataAquisicao: ['data', 'datadeaquisicao', 'dataaquisicao', 'aquisicao'], observacao: ['observacao', 'observacoes', 'obs'] };
+    dataAquisicao: ['data', 'datadeaquisicao', 'dataaquisicao', 'aquisicao'], observacao: ['observacao', 'observacoes', 'obs'],
+    codigosAntigos: ['codigoantigo', 'codigosantigos', 'etiqueta', 'etiquetaantiga', 'codigodebarras', 'codbarra', 'gs1', 'codigo'] };
   const cabecalho = celulas(linhas[0]).map(normal);
   const posicao = Object.fromEntries(Object.entries(COLUNAS).map(([campo, nomes]) => [campo, cabecalho.findIndex((h) => nomes.includes(h))]));
   if (posicao.nome < 0) throw new Error('Não achei a coluna "Equipamento" (ou "Nome") no cabeçalho.');
@@ -101,6 +109,8 @@ function ptLerPlanilha(texto) {
     if (!valor('nome')) return;
     const item = { nome: valor('nome'), categoria: valor('categoria') || 'Sem categoria', serie: valor('serie'),
       localHabitual: valor('localHabitual'), observacao: valor('observacao'),
+      // Várias etiquetas na mesma célula separadas por "|".
+      codigosAntigos: valor('codigosAntigos').split('|').map((c) => c.trim()).filter(Boolean),
       origem: normal(valor('origem')).startsWith('doa') ? 'doacao' : 'compra' };
     try {
       item.quantidade = ptQuantidade(valor('quantidade'));
@@ -224,7 +234,7 @@ function ptBensFiltrados() {
   return (ptDados.bens || []).filter((b) => (!escopo || b.ministerioId === escopo) &&
     (situacao ? b.estado === situacao : b.estado !== 'baixado') &&
     (!ptCategoria || b.categoria === ptCategoria) &&
-    (!busca || `${b.codigo} ${b.nome} ${b.categoria} ${b.localAtual} ${b.serie || ''}`.toLocaleLowerCase('pt-BR').includes(busca)));
+    (!busca || `${b.codigo} ${b.nome} ${b.categoria} ${b.localAtual} ${b.serie || ''} ${ptCodigosDe(b).join(' ')}`.toLocaleLowerCase('pt-BR').includes(busca)));
 }
 
 function renderEquipamentosPatrimonio() {
@@ -355,7 +365,8 @@ async function fichaPatrimonio(id) {
   const dados = [
     ['Área', ptNomeEscopo(b.ministerioId)], ['Quantidade', String(b.quantidade || 1)], ['Local atual', b.localAtual], ['Local habitual', b.localHabitual],
     ['Responsável', pessoas.find(([pid]) => pid === b.responsavelId)?.[1] || 'Não informado'],
-    ['Número de série', b.serie || 'Não informado'], ['Origem', b.origem === 'doacao' ? 'Doação' : 'Compra'],
+    ['Número de série', b.serie || 'Não informado'], ['Etiquetas antigas', ptCodigosDe(b).join(' · ') || 'Não informado'],
+    ['Origem', b.origem === 'doacao' ? 'Doação' : 'Compra'],
     ['Aquisição', b.dataAquisicao ? ptData(b.dataAquisicao) : 'Não informada'], ['Valor de aquisição', ptReais(b.valorCentavos)],
   ];
   const partes = [
@@ -464,6 +475,36 @@ function ptConfirmar(titulo, texto, rotulo, perigo = false) {
   });
 }
 
+/** Lista de etiquetas antigas: digitou/leu, adiciona; × remove. */
+function ptCampoCodigos(iniciais) {
+  const lista = [...(iniciais || [])];
+  const chips = el('div', { class: 'pt-codigos-lista' });
+  const campo = el('input', { type: 'text', maxlength: 120, autocomplete: 'off', 'aria-label': 'Etiqueta antiga ou código de barras', placeholder: 'Etiqueta antiga ou código de barras' });
+  const adicionar = el('button', { type: 'button', class: 'botao secundario pequeno' }, 'Adicionar');
+  const erro = el('small', { class: 'erro', role: 'alert' });
+  const caixa = el('div', { class: 'pt-codigos' });
+  const desenhar = () => chips.replaceChildren(...lista.map((codigo, i) => el('span', { class: 'pt-etiqueta' }, codigo,
+    el('button', { type: 'button', class: 'pt-etiqueta-x', 'aria-label': `Remover ${codigo}`, onclick: () => { lista.splice(i, 1); desenhar(); } }, '×'))));
+  const incluir = () => {
+    const valor = campo.value.trim();
+    if (!valor) return;
+    if (lista.length >= 10) { erro.textContent = 'Até 10 etiquetas por equipamento.'; return; }
+    if (lista.some((c) => ptChaveCodigo(c) === ptChaveCodigo(valor))) { erro.textContent = 'Este código já está na lista.'; return; }
+    lista.push(valor); campo.value = ''; erro.textContent = ''; desenhar();
+  };
+  adicionar.addEventListener('click', incluir);
+  campo.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); incluir(); } });
+  caixa.valor = () => {
+    // Quem digitou/leu e foi direto ao Salvar não perde a última etiqueta.
+    const pendente = campo.value.trim();
+    if (pendente) { lista.push(pendente); campo.value = ''; desenhar(); }
+    return [...lista];
+  };
+  caixa.append(chips, el('div', { class: 'pt-codigos-linha' }, campo, adicionar), erro);
+  desenhar();
+  return caixa;
+}
+
 /** Campos: [rótulo, chave, {tipo, opcoes, checks, lista, obrigatorio, largo, valor, ajuda}]. */
 function ptFormulario(titulo, campos, salvar, textoSalvar = 'Salvar') {
   const sessao = ptSessao;
@@ -484,8 +525,9 @@ function ptFormulario(titulo, campos, salvar, textoSalvar = 'Salvar') {
     } else if (o.tipo === 'textarea') input = el('textarea', { maxlength: o.maximo || 1000 });
     else if (o.tipo === 'checkbox') input = el('input', { type: 'checkbox' });
     else if (o.tipo === 'file') input = el('input', { type: 'file', accept: o.accept });
+    else if (o.tipo === 'codigos') input = ptCampoCodigos(o.valor || []);
     else input = el('input', { type: o.tipo || 'text', inputmode: o.inputmode, maxlength: o.maximo || 200, list: o.lista });
-    if (!o.checks) {
+    if (!o.checks && o.tipo !== 'codigos') {
       input.name = chave;
       input.setAttribute('aria-label', nome);
       input.required = !!o.obrigatorio;
@@ -507,7 +549,7 @@ function ptFormulario(titulo, campos, salvar, textoSalvar = 'Salvar') {
     inputs[chave] = input;
     form.append(o.tipo === 'checkbox'
       ? el('label', { class: 'pt-largo pt-confirma' }, input, nome)
-      : el(o.checks ? 'div' : 'label', { class: o.largo || o.checks ? 'pt-largo' : '' }, o.checks ? el('span', { class: 'pt-rotulo' }, nome) : nome, input,
+      : el(o.checks || o.tipo === 'codigos' ? 'div' : 'label', { class: o.largo || o.checks || o.tipo === 'codigos' ? 'pt-largo' : '' }, o.checks || o.tipo === 'codigos' ? el('span', { class: 'pt-rotulo' }, nome) : nome, input,
         o.ajuda ? el('small', { class: 'dica' }, o.ajuda) : null, input.previa || null));
   }
   const erro = el('p', { class: 'erro pt-largo', role: 'alert' });
@@ -525,7 +567,8 @@ function ptFormulario(titulo, campos, salvar, textoSalvar = 'Salvar') {
         if (o.checks) {
           valores[chave] = [...i.querySelectorAll('input:checked')].map((x) => x.value);
           if (o.obrigatorio && !valores[chave].length) throw new Error(`Escolha ao menos um item em "${nome}".`);
-        } else valores[chave] = o.tipo === 'checkbox' ? i.checked : o.tipo === 'file' ? (i.files[0] || null) : i.value.trim();
+        } else if (o.tipo === 'codigos') valores[chave] = i.valor();
+        else valores[chave] = o.tipo === 'checkbox' ? i.checked : o.tipo === 'file' ? (i.files[0] || null) : i.value.trim();
       }
       await salvar(valores);
       if (!ptSessaoValida(sessao)) return;
@@ -554,6 +597,8 @@ async function cadastroPatrimonio(bem) {
     ['Quantidade', 'quantidade', { inputmode: 'numeric', valor: String(bem?.quantidade || 1), maximo: 6,
       ajuda: 'Mais de 1 para itens iguais com uma etiqueta só (ex.: 12 cabos XLR).' }],
     ['Número de série', 'serie', { valor: bem?.serie }],
+    ['Etiquetas antigas / código de barras', 'codigosAntigos', { tipo: 'codigos', valor: ptCodigosDe(bem),
+      ajuda: 'Opcional. Plaqueta antiga ou código GS1 que já identifica o equipamento: continua localizando o item sem trocar o PAT. Digite e adicione, ou use o leitor de código.' }],
     ['Origem', 'origem', { opcoes: [['compra', 'Compra'], ['doacao', 'Doação']], valor: bem?.origem || 'compra' }],
     ['Data de aquisição', 'dataAquisicao', { tipo: 'date', valor: bem?.dataAquisicao }],
     ['Valor de aquisição (R$)', 'valor', { inputmode: 'decimal', valor: bem?.valorCentavos == null ? '' : (bem.valorCentavos / 100).toFixed(2).replace('.', ',') }],
@@ -702,7 +747,7 @@ function importarPatrimonio() {
   const area = el('select', { 'aria-label': 'Ministério / área' }, ...ptGestores().map((e) => el('option', { value: e.id }, e.nome)));
   if (ptGestores().some((e) => e.id === $('pt-escopo').value)) area.value = $('pt-escopo').value;
   const arquivo = el('input', { type: 'file', accept: '.csv,.txt,text/csv,text/plain', 'aria-label': 'Arquivo CSV' });
-  const texto = el('textarea', { rows: 6, placeholder: 'Equipamento;Quantidade;Categoria;Local;Série;Origem;Valor;Data;Observações\nMesa de som X32;1;Som;Sala de som;S123;Compra;18900,00;10/03/2022;', 'aria-label': 'Conteúdo da planilha' });
+  const texto = el('textarea', { rows: 6, placeholder: 'Equipamento;Quantidade;Categoria;Local;Série;Origem;Valor;Data;Observações;Código antigo\nMesa de som X32;1;Som;Sala de som;S123;Compra;18900,00;10/03/2022;;7891234567895', 'aria-label': 'Conteúdo da planilha' });
   const previa = el('div', { class: 'pt-previa', 'aria-live': 'polite' });
   const erro = el('p', { class: 'erro', role: 'alert' });
   const enviar = el('button', { type: 'button', class: 'botao', disabled: true }, 'Cadastrar');
@@ -713,10 +758,14 @@ function importarPatrimonio() {
     try {
       const { itens, erros } = ptLerPlanilha(texto.value);
       lidos = itens;
+      const temEtiquetas = itens.some((i) => (i.codigosAntigos || []).length);
       previa.append(el('p', {}, el('b', {}, `${itens.length} ${itens.length === 1 ? 'equipamento' : 'equipamentos'}`), ' prontos para cadastrar.'),
         ...(erros.length ? [el('p', { class: 'erro' }, `${erros.length} linha(s) com problema: ${erros.slice(0, 4).join('; ')}`)] : []),
-        ptTabela(['Equipamento', 'Qtd', 'Categoria', 'Local', 'Valor'], itens.slice(0, 8).map((i) => el('tr', {},
-          el('td', {}, i.nome), el('td', {}, String(i.quantidade)), el('td', {}, i.categoria), el('td', {}, i.localHabitual || 'Não informado'), el('td', {}, i.valorCentavos == null ? '' : ptReais(i.valorCentavos))))),
+        ptTabela(temEtiquetas ? ['Equipamento', 'Qtd', 'Categoria', 'Local', 'Valor', 'Etiquetas antigas'] : ['Equipamento', 'Qtd', 'Categoria', 'Local', 'Valor'],
+          itens.slice(0, 8).map((i) => el('tr', {},
+            el('td', {}, i.nome), el('td', {}, String(i.quantidade)), el('td', {}, i.categoria), el('td', {}, i.localHabitual || 'Não informado'),
+            el('td', {}, i.valorCentavos == null ? '' : ptReais(i.valorCentavos)),
+            temEtiquetas ? el('td', {}, (i.codigosAntigos || []).join(' · ')) : null))),
         itens.length > 8 ? el('p', { class: 'dica' }, `e mais ${itens.length - 8}.`) : '');
       enviar.textContent = `Cadastrar ${itens.length}`;
       enviar.disabled = !itens.length || erros.length > 0;
@@ -742,7 +791,7 @@ function importarPatrimonio() {
     } catch (e) { erro.textContent = e.message; enviar.disabled = false; }
   });
   corpo.append(
-    el('p', { class: 'dica' }, 'Salve a planilha como CSV (no Excel: Salvar como › CSV) ou copie as células e cole abaixo. A primeira linha é o cabeçalho. Só "Equipamento" é obrigatória; sem categoria entra "Sem categoria". Os códigos PAT saem em sequência.'),
+    el('p', { class: 'dica' }, 'Salve a planilha como CSV (no Excel: Salvar como › CSV) ou copie as células e cole abaixo. A primeira linha é o cabeçalho. Só "Equipamento" é obrigatória; sem categoria entra "Sem categoria". Os códigos PAT saem em sequência; a coluna "Código" ou "Etiqueta antiga" vincula a plaqueta que o item já tem (separe mais de uma com "|").'),
     el('div', { class: 'pt-form' }, el('label', {}, 'Ministério / área', area), el('label', {}, 'Arquivo CSV', arquivo),
       el('label', { class: 'pt-largo' }, 'Ou cole aqui', texto)),
     previa, erro, el('div', { class: 'dialogo-acoes' }, botao('Cancelar', () => dlg.close()), enviar));
@@ -906,13 +955,15 @@ async function renderAcessosPatrimonio() {
 function leitorPatrimonio(aoLer) {
   const sessao = ptSessao;
   const { dlg, corpo } = ptJanela('Localizar pela etiqueta');
-  const entrada = el('input', { placeholder: 'PAT-0001 ou endereço do QR', 'aria-label': 'Código ou endereço da etiqueta', autocomplete: 'off' });
+  const entrada = el('input', { placeholder: 'PAT-0001, etiqueta antiga ou endereço do QR', 'aria-label': 'Código ou endereço da etiqueta', autocomplete: 'off' });
   const erro = el('p', { class: 'erro', role: 'alert' });
   async function resolver(valor) {
     try {
       let id;
       try { id = new URL(valor).searchParams.get('bem'); } catch { /* código impresso ou leitor físico */ }
-      const b = (ptDados.bens || []).find((x) => id ? x.id === id : x.codigo.toUpperCase() === valor.trim().toUpperCase());
+      const chave = ptChaveCodigo(valor);
+      const b = (ptDados.bens || []).find((x) => id ? x.id === id
+        : x.codigo.toUpperCase() === valor.trim().toUpperCase() || ptCodigosDe(x).some((c) => ptChaveCodigo(c) === chave));
       if (!b) throw new Error('Equipamento não encontrado entre os que você pode ver.');
       if (!ptSessaoValida(sessao)) return;
       dlg.close(); await aoLer(b);

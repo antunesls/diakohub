@@ -820,6 +820,7 @@ class Restauracao {
     void ministerio(Object? valor) { exigir(ministerios.contains(id(valor))); }
     final bens = <String, Map<String, dynamic>>{};
     final codigos = <int>{};
+    final etiquetas = <String>{};
     final cabecalhos = <String, String>{};
     for (final b in documentos('patrimonioBens')) {
       final bemId = id(b['id']);
@@ -828,6 +829,16 @@ class Restauracao {
       ministerio(b['ministerioId']);
       texto(b['nome'], 160); texto(b['categoria'], 80);
       for (final campo in ['serie', 'localHabitual', 'localAtual']) { texto(b[campo], 200, vazio: true); }
+      if (b.containsKey('codigosAntigos')) {
+        final antigas = lista(b['codigosAntigos']);
+        exigir(antigas.length <= 10);
+        for (final e in antigas) {
+          // Mesma normalização do serviço: sem caixa e sem espaços, únicas e
+          // fora do padrão PAT reservado.
+          final chave = texto(e, 120).toUpperCase().replaceAll(RegExp(r'\s+'), '');
+          exigir(!RegExp(r'^PAT-?\d+$').hasMatch(chave) && etiquetas.add(chave));
+        }
+      }
       texto(b['observacao'], 2000, vazio: true);
       exigir({'compra', 'doacao'}.contains(b['origem']) && conservacoes.contains(b['conservacao']) && estados.contains(b['estado']));
       dinheiro(b['valorCentavos']);

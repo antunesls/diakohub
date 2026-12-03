@@ -91,6 +91,14 @@ dialog.pt-dialogo { width: min(780px, calc(100vw - 24px)); max-height: calc(100d
 .pt-checks label:last-child { border-bottom: 0; }
 .pt-checks input { width: 18px; height: 18px; margin: 0; flex: none; }
 .pt-checks .dica { padding: 10px 12px; margin: 0; }
+.pt-codigos { display: flex; flex-direction: column; gap: 8px; }
+.pt-codigos-lista { display: flex; flex-wrap: wrap; gap: 6px; }
+.pt-codigos-lista:empty { display: none; }
+.pt-etiqueta { display: inline-flex; align-items: center; gap: 4px; background: var(--neutro); border: 1px solid var(--borda); border-radius: 14px; padding: 4px 4px 4px 10px; font-family: ui-monospace, "Cascadia Mono", Consolas, monospace; font-size: 12px; max-width: 100%; overflow-wrap: anywhere; }
+.pt-etiqueta-x { border: 0; background: transparent; color: var(--suave); font-size: 15px; line-height: 1; cursor: pointer; padding: 2px 6px; border-radius: 10px; }
+.pt-etiqueta-x:hover { color: var(--perigo); background: var(--superficie); }
+.pt-codigos-linha { display: flex; gap: 8px; align-items: center; }
+.pt-codigos-linha input { flex: 1; min-width: 0; }
 .pt-largo { grid-column: 1 / -1; }
 .pt-previa { margin: 12px 0; }
 .pt-vazio { color: var(--suave); padding: 18px 4px; margin: 0; }

@@ -299,7 +299,8 @@ String patrimonioCsv(List<Map<String, dynamic>> bens) {
       'Proprietário',
       'Local',
       'Situação',
-      'Aquisição (centavos)'
+      'Aquisição (centavos)',
+      'Etiquetas antigas'
     ],
     for (final b in bens)
       [
@@ -310,7 +311,8 @@ String patrimonioCsv(List<Map<String, dynamic>> bens) {
         b['ministerioNome'] ?? b['ministerioId'],
         b['localAtual'],
         _estados[b['estado']] ?? b['estado'],
-        b['valorCentavos']
+        b['valorCentavos'],
+        (b['codigosAntigos'] as List?)?.join('; ') ?? ''
       ],
   ].map((linha) => linha.map((v) => celulaCsv(v, sempreAspas: true)).join(';')).join('\r\n')}\r\n';
 }

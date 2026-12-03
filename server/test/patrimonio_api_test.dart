@@ -114,6 +114,33 @@ void main() {
     expect((await chamar('POST', caminho, token: gestor, json: corpo)).$1, 403);
   });
 
+  test('etiquetas antigas entram na ficha, na busca e não repetem', () async {
+    final r = await chamar('POST', '/api/patrimonio/bens', token: admin, json: {
+      'ministerioId': 'louvor', 'nome': 'Caixa', 'categoria': 'Som', 'origem': 'compra',
+      'localHabitual': 'Sala', 'conservacao': 'bom', 'codigosAntigos': [' 12345 ', '7891234567895'],
+    });
+    expect(r.$1, 201, reason: '${r.$2}');
+    expect(r.$2['codigosAntigos'], ['12345', '7891234567895']);
+
+    await criar('louvor');
+    final dup = await chamar('POST', '/api/patrimonio/bens', token: admin, json: {
+      'ministerioId': 'infantil', 'nome': 'Outra', 'categoria': 'Som', 'origem': 'compra',
+      'localHabitual': 'Sala', 'conservacao': 'bom', 'codigosAntigos': ['12345'],
+    });
+    expect(dup.$1, 400);
+    expect(dup.$2['erro'], contains('PAT-'));
+
+    final busca = await chamar('GET', '/api/patrimonio/relatorio.csv?busca=7891234567895', token: admin);
+    expect(busca.$1, 200);
+    final csv = utf8.decode(busca.$2 as List<int>);
+    expect(csv, contains('Caixa'));
+    expect(csv, contains('Etiquetas antigas'));
+
+    final ficha = await chamar('GET', '/api/patrimonio/bens/${r.$2['id']}', token: admin);
+    expect(ficha.$1, 200);
+    expect(ficha.$2['codigosAntigos'], ['12345', '7891234567895']);
+  });
+
   test('seleção da Casa respeita escopos e não expõe a ficha patrimonial', () async {
     await conceder(gestorId, 'louvor', 'gestao');
     final bem = await criar('louvor');

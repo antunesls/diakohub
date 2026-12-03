@@ -304,7 +304,7 @@ class PatrimonioApi {
                     : b['estado'] == situacao)) &&
             (categoria.isEmpty || b['categoria'] == categoria) &&
             (busca.isEmpty ||
-                '${b['codigo']} ${b['nome']} ${b['categoria']} ${b['localAtual']} ${b['serie'] ?? ''}'
+                '${b['codigo']} ${b['nome']} ${b['categoria']} ${b['localAtual']} ${b['serie'] ?? ''} ${(b['codigosAntigos'] as List?)?.join(' ') ?? ''}'
                     .toLowerCase()
                     .contains(busca)))
           {

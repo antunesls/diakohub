@@ -140,6 +140,59 @@ void main() {
     expect({for (final i in c['itens']) i['nome']: i['quantidade']}, {'Microfone': 1, 'Cabo XLR 5 m': 10});
   });
 
+  test('etiquetas antigas são normalizadas, únicas e ficam no histórico', () async {
+    final b = await bem({'codigosAntigos': [' 12345 ', '7891234567895']});
+    expect(b['codigosAntigos'], ['12345', '7891234567895']);
+    expect((b['historico'] as List).first['detalhes']['codigosAntigos'], ['12345', '7891234567895']);
+    expect((patrimonio.listar(gestor)['bens'] as List).single['codigosAntigos'], ['12345', '7891234567895']);
+    final umSo = await bem({'nome': 'Cabo', 'codigosAntigos': 'ABC-9'});
+    expect(umSo['codigosAntigos'], ['ABC-9']);
+    await bem({'nome': 'Outro', 'codigosAntigos': ['GS1-1']});
+    await expectLater(bem({'nome': 'Repetido', 'codigosAntigos': [' gs1-1 ']}), throwsFormatException);
+  });
+
+  for (final extra in <Object?>[
+    'PAT-0042',
+    ' pat 7 ',
+    ['ETQ', ' etq '],
+    [''],
+    [1],
+    ['x' * 121],
+    [for (var i = 0; i < 11; i++) 'E$i'],
+    {'codigo': 'x'},
+  ]) {
+    test('valida etiquetas antigas: $extra', () async {
+      await expectLater(bem({'codigosAntigos': extra}), throwsFormatException);
+    });
+  }
+
+  test('edição de etiquetas antigas mantém as próprias e libera as removidas', () async {
+    final a = await bem({'codigosAntigos': ['ETQ-1']});
+    final b = await bem({'nome': 'Pedestal', 'codigosAntigos': ['ETQ-2']});
+    final mesmo = await patrimonio.editarBem(gestor, a['id'], {'codigosAntigos': ['etq 1']});
+    expect(mesmo['codigosAntigos'], ['etq 1']);
+    await expectLater(patrimonio.editarBem(gestor, a['id'], {'codigosAntigos': ['ETQ-2']}), throwsFormatException);
+    expect((await patrimonio.editarBem(gestor, a['id'], {'codigosAntigos': []}))['codigosAntigos'], isEmpty);
+    expect((await patrimonio.editarBem(gestor, b['id'], {'codigosAntigos': ['ETQ-2', 'ETQ-1']}))['codigosAntigos'], ['ETQ-2', 'ETQ-1']);
+    expect((await patrimonio.editarBem(gestor, b['id'], {'nome': 'Pedestal 2'}))['codigosAntigos'], ['ETQ-2', 'ETQ-1']);
+  });
+
+  test('lote recusa etiqueta repetida dentro da mesma planilha', () async {
+    await expectLater(patrimonio.criarVarios(gestor, {'ministerioId': 'louvor', 'itens': [
+      {'nome': 'Mesa', 'categoria': 'Som', 'localHabitual': 'Armário', 'codigosAntigos': ['L-1']},
+      {'nome': 'Cabo', 'categoria': 'Som', 'localHabitual': 'Armário', 'codigosAntigos': ['l- 1']},
+    ]}), throwsA(isA<FormatException>().having((e) => e.message, 'mensagem', contains('Linha 2'))));
+    expect(store.listar(Patrimonio.colBens), isEmpty);
+    final novos = await patrimonio.criarVarios(gestor, {'ministerioId': 'louvor', 'itens': [
+      {'nome': 'Mesa', 'categoria': 'Som', 'localHabitual': 'Armário', 'codigosAntigos': ['L-1']},
+      {'nome': 'Cabo', 'categoria': 'Som', 'localHabitual': 'Armário'},
+    ]});
+    expect(novos.first['codigosAntigos'], ['L-1']);
+    await expectLater(patrimonio.criarVarios(gestor, {'ministerioId': 'louvor', 'itens': [
+      {'nome': 'Outra', 'categoria': 'Som', 'localHabitual': 'Armário', 'codigosAntigos': ['l-1']},
+    ]}), throwsFormatException);
+  });
+
   test('cadastro em lote valida tudo antes de gravar e segue a numeração', () async {
     await bem();
     expect(() => patrimonio.criarVarios(consulta, {'ministerioId': 'louvor', 'itens': [dados()]}), throwsA(negado));

@@ -12,7 +12,7 @@
 <meta name="theme-color" content="#121318">
 <meta name="apple-mobile-web-app-title" content="DiakoHub">
 <link rel="stylesheet" href="/estilo.css?v=5">
-<link rel="stylesheet" href="/patrimonio-celular.css?v=2">
+<link rel="stylesheet" href="/patrimonio-celular.css?v=3">
 </head>
 <body class="publico pc">
 <main>
@@ -154,6 +154,14 @@
           <label for="pc-cad-local">Onde fica guardado</label>
           <div class="pc-chips" id="pc-cad-locais" role="group" aria-label="Locais usados"></div>
           <input id="pc-cad-local" list="pc-locais" maxlength="200" autocomplete="off" placeholder="Ou digite outro">
+          <span class="pc-rotulo">Etiqueta antiga (opcional)</span>
+          <div class="pc-chips" id="pc-cad-etiquetas-antigas" role="group" aria-label="Etiquetas antigas"></div>
+          <div class="pc-codigo-linha">
+            <input id="pc-cad-etiqueta" maxlength="120" autocomplete="off" aria-label="Etiqueta antiga ou código de barras" placeholder="Plaqueta antiga ou código de barras">
+            <button type="button" class="botao secundario pc-pequeno" id="pc-cad-etiqueta-add">Adicionar</button>
+            <button type="button" class="botao secundario pc-pequeno" id="pc-cad-etiqueta-ler">Ler</button>
+          </div>
+          <small class="dica">Se o item já tem etiqueta antiga ou código GS1, vincule aqui: ele continua localizando o equipamento sem trocar o código PAT.</small>
           <span class="pc-rotulo">Conservação</span>
           <div class="pc-chips" id="pc-cad-conservacao" role="group" aria-label="Conservação">
             <button type="button" data-valor="bom" aria-pressed="true">Bom</button>
@@ -200,6 +208,6 @@
 </div>
 
 <script src="/primeiro-acesso.js?v=1"></script>
-<script src="/patrimonio-celular.js?v=2"></script>
+<script src="/patrimonio-celular.js?v=3"></script>
 </body>
 </html>

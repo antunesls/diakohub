@@ -26,6 +26,8 @@ class AcessoPatrimonioNegado implements Exception {
 /// criadoEm, autorId, autorNome, observacao}. Cada item contém bemId/codigo/nome e os
 /// dados permanentes do empréstimo, inclusive devolvidoEm/conservacaoDevolucao.
 /// Conferências retornam {id, ministerioId, local, estado, itens, historico, ...datas}.
+/// Bens aceitam codigosAntigos: etiquetas físicas antigas (plaqueta, código GS1)
+/// que também localizam o item e são únicas entre todos os bens.
 /// Acessos retornam {usuarioId, ministerioId, nivel}; não integram Store.colecoes.
 class Patrimonio {
   Patrimonio(this.store, {DateTime Function()? agora})
@@ -259,6 +261,9 @@ class Patrimonio {
         final dono = _ministerio(corpo['ministerioId']);
         _autorizar(conta, dono, gerir: true);
         final campos = _camposBem(corpo, criando: true);
+        _exigirEtiquetasLivres(
+            (campos['codigosAntigos'] as List).cast<String>(),
+            _etiquetasEmUso());
         var numero = 0;
         for (final b in store.listar(colBens)) {
           final codigo = b['codigo'];
@@ -293,6 +298,10 @@ class Patrimonio {
               'Não é permitido transferir o proprietário do bem.');
         }
         final campos = _camposBem(corpo);
+        if (campos['codigosAntigos'] case final List codigos) {
+          _exigirEtiquetasLivres(
+              codigos.cast<String>(), _etiquetasEmUso(ignorarId: id));
+        }
         if (atual['estado'] == 'emprestado' ||
             atual['estado'] == 'manutencao') {
           if (campos.containsKey('localAtual') ||
@@ -350,6 +359,10 @@ class Patrimonio {
       campos['dataAquisicao'] = _data(corpo['dataAquisicao']);
     if (criando || corpo.containsKey('responsavelId'))
       campos['responsavelId'] = _membro(corpo['responsavelId']);
+    // Etiquetas físicas antigas (plaqueta do patrimônio, código GS1 do
+    // fabricante): continuam localizando o bem sem trocar o PAT gerado.
+    if (criando || corpo.containsKey('codigosAntigos'))
+      campos['codigosAntigos'] = _codigosAntigos(corpo['codigosAntigos']);
     // Não aceitar referências arbitrárias pelo JSON de cadastro: mesmo um nome
     // sintaticamente seguro pode apontar para uma foto privada de outro bem.
     // Apenas o endpoint de upload, que salva o conteúdo, chama definirFoto.
@@ -359,6 +372,31 @@ class Patrimonio {
     }
     if (criando) campos['foto'] = null;
     return campos;
+  }
+
+  /// Mapa chave normalizada → bem que já usa a etiqueta. [ignorarId] mantém as
+  /// etiquetas do próprio bem numa edição.
+  Map<String, Map<String, dynamic>> _etiquetasEmUso({String? ignorarId}) {
+    final mapa = <String, Map<String, dynamic>>{};
+    for (final b in store.listar(colBens)) {
+      if (b['id'] == ignorarId) continue;
+      for (final c in ((b['codigosAntigos'] as List?) ?? const [])) {
+        if (c is String) mapa[_normalizarCodigo(c)] = b;
+      }
+    }
+    return mapa;
+  }
+
+  void _exigirEtiquetasLivres(
+      List<String> codigos, Map<String, Map<String, dynamic>> emUso) {
+    for (final codigo in codigos) {
+      final dono = emUso[_normalizarCodigo(codigo)];
+      if (dono == null) continue;
+      final onde = dono['id'] == null
+          ? 'outro item desta mesma importação'
+          : '${dono['codigo']} (${dono['nome']})';
+      throw FormatException('A etiqueta "$codigo" já está vinculada a $onde.');
+    }
   }
 
   Future<Map<String, dynamic>> definirFoto(
@@ -855,6 +893,19 @@ class Patrimonio {
             throw FormatException('Linha ${i + 1}: ${e.message}');
           }
         }
+        final etiquetas = _etiquetasEmUso();
+        for (var i = 0; i < campos.length; i++) {
+          final codigos = (campos[i]['codigosAntigos'] as List).cast<String>();
+          try {
+            _exigirEtiquetasLivres(codigos, etiquetas);
+          } on FormatException catch (e) {
+            throw FormatException('Linha ${i + 1}: ${e.message}');
+          }
+          // Reserva as etiquetas desta linha para as próximas da planilha.
+          for (final codigo in codigos) {
+            etiquetas[_normalizarCodigo(codigo)] = {'nome': campos[i]['nome']};
+          }
+        }
         var numero = 0;
         for (final b in store.listar(colBens)) {
           final codigo = b['codigo'];
@@ -959,6 +1010,45 @@ class Patrimonio {
       throw FormatException('$campo inválido.');
     return valor;
   }
+
+  /// Etiquetas antigas: até 10 por bem, sem repetição. A comparação ignora
+  /// espaços e caixa, então "pat 42" e "PAT42" contam como o mesmo código.
+  static List<String> _codigosAntigos(Object? valor) {
+    if (valor == null || (valor is String && valor.trim().isEmpty))
+      return <String>[];
+    final itens = valor is String ? <Object?>[valor] : valor;
+    if (itens is! List || itens.length > 10) {
+      throw const FormatException(
+          'Informe até 10 etiquetas antigas por equipamento.');
+    }
+    final vistos = <String>{};
+    final codigos = <String>[];
+    for (final item in itens) {
+      if (item is! String)
+        throw const FormatException('Cada etiqueta antiga deve ser texto.');
+      final codigo = item.trim();
+      if (codigo.isEmpty ||
+          codigo.length > 120 ||
+          codigo.contains(RegExp(r'[\x00-\x08\x0b\x0c\x0e-\x1f]'))) {
+        throw const FormatException(
+            'Etiqueta antiga inválida (até 120 caracteres).');
+      }
+      final chave = _normalizarCodigo(codigo);
+      if (RegExp(r'^PAT-?\d+$').hasMatch(chave)) {
+        throw FormatException(
+            'A etiqueta "$codigo" é reservada para os códigos PAT.');
+      }
+      if (!vistos.add(chave)) {
+        throw FormatException(
+            'A etiqueta "$codigo" está repetida neste equipamento.');
+      }
+      codigos.add(codigo);
+    }
+    return codigos;
+  }
+
+  static String _normalizarCodigo(String valor) =>
+      valor.toUpperCase().replaceAll(RegExp(r'\s+'), '');
 
   static int? _dinheiro(Object? valor) {
     if (valor == null) return null;

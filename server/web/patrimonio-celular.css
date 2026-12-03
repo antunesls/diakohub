@@ -92,6 +92,11 @@
 .pc-chips button { border: 1px solid var(--borda); background: var(--superficie); border-radius: 999px; padding: 8px 14px; font: inherit; font-size: 14px; font-weight: 500; cursor: pointer; color: var(--texto); }
 .pc-chips button[aria-pressed="true"] { background: var(--primaria-suave); border-color: var(--primaria); color: var(--primaria-escura); font-weight: 600; }
 .pc-duas { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.pc-codigo-linha { display: flex; flex-wrap: wrap; gap: 8px; align-items: stretch; }
+.pc-codigo-linha input { flex: 1 1 140px; min-width: 0; margin-top: 0; }
+.pc-codigo-linha .botao { width: auto; flex: none; }
+.pc-etiqueta { display: inline-flex; align-items: center; gap: 4px; background: var(--superficie); border: 1px solid var(--borda); border-radius: 999px; padding: 6px 6px 6px 12px; font-family: ui-monospace, "Cascadia Mono", Consolas, monospace; font-size: 13px; max-width: 100%; overflow-wrap: anywhere; }
+.pc-etiqueta button { border: 0; background: transparent; color: var(--suave); font-size: 17px; line-height: 1; cursor: pointer; padding: 0 6px; }
 .pc-nova summary .dica { font-weight: 400; margin-left: 4px; }
 .pc-rodape-pilha { grid-template-columns: 1fr; }
 .pc-rodape-linha { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 8px; }

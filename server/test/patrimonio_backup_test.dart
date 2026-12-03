@@ -139,6 +139,7 @@ void main() {
           'localHabitual': 'Armário',
           'valorCentavos': 100,
           'dataAquisicao': '2024-02-29',
+          if (i == 0) 'codigosAntigos': ['ETQ-ANTIGA-1', '7891234567895'],
         });
       }
       final bens = store.listar('patrimonioBens');
@@ -197,6 +198,7 @@ void main() {
       'atualizadoEm': '2026-11-29T25:00:00',
       'emprestimos': null,
       'historico': null,
+      'codigosAntigos': ['PAT-9'],
     };
     for (final e in invalidosBem.entries) {
       test('rejeita campo inválido de bem ${e.key} antes de alterar', () async {
@@ -233,6 +235,21 @@ void main() {
         await rejeitar(s);
       });
     }
+    test('rejeita etiqueta antiga repetida no mesmo bem', () async {
+      final s = copiar();
+      s['patrimonioBens']![0]['codigosAntigos'] = ['ABC', 'abc '];
+      await rejeitar(s);
+    });
+    test('rejeita etiqueta antiga repetida entre bens', () async {
+      final s = copiar();
+      s['patrimonioBens']![1]['codigosAntigos'] = ['7891234567895'];
+      await rejeitar(s);
+    });
+    test('rejeita mais de 10 etiquetas antigas', () async {
+      final s = copiar();
+      s['patrimonioBens']![0]['codigosAntigos'] = [for (var i = 0; i < 11; i++) 'E$i'];
+      await rejeitar(s);
+    });
     for (final valor in [-1, 1.5, '100']) {
       test('rejeita dinheiro inválido $valor', () async {
         final s = copiar();
@@ -433,6 +450,9 @@ void main() {
       expect(
           patrimonio.obter(conta, valido['patrimonioBens']![0]['id'])['nome'],
           'Bem 0');
+      expect(
+          patrimonio.obter(conta, valido['patrimonioBens']![0]['id'])['codigosAntigos'],
+          ['ETQ-ANTIGA-1', '7891234567895']);
       expect(patrimonio.listar(conta)['emprestimos'], hasLength(1));
     });
     test('aceita histórico de membro excluído e snapshot anterior à baixa',

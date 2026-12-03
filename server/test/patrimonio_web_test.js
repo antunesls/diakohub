@@ -35,14 +35,16 @@ test('Patrimônio tem páginas próprias no menu, com acessos só para a gestão
 
 test('planilha: cabeçalho em português, ponto e vírgula, aspas, valor e data brasileiros', () => {
   const rodar = logica();
-  const texto = '﻿Equipamento;Categoria;Local habitual;Valor de aquisição;Data de aquisição;Origem\n' +
-    '"Mesa ""X32""";Som;Sala de som;18.900,00;10/03/2022;Doação\nCabo P10;;Armário;;;\n;;;;;\nRuim;Som;Sala;abc;;';
+  const texto = '﻿Equipamento;Categoria;Local habitual;Valor de aquisição;Data de aquisição;Origem;Código antigo\n' +
+    '"Mesa ""X32""";Som;Sala de som;18.900,00;10/03/2022;Doação;7891234567895|ETQ-1\nCabo P10;;Armário;;;;ETQ-2\n;;;;;;\nRuim;Som;Sala;abc;;;';
   const r = rodar(`ptLerPlanilha(${JSON.stringify(texto)})`);
   assert.equal(r.itens.length, 2);
   assert.equal(r.itens[0].nome, 'Mesa "X32"');
   assert.equal(r.itens[0].valorCentavos, 1890000);
   assert.equal(r.itens[0].dataAquisicao, '2022-03-10');
   assert.equal(r.itens[0].origem, 'doacao');
+  assert.deepEqual([...r.itens[0].codigosAntigos], ['7891234567895', 'ETQ-1']);
+  assert.deepEqual([...r.itens[1].codigosAntigos], ['ETQ-2']);
   assert.equal(r.itens[1].categoria, 'Sem categoria');
   assert.equal(r.erros.length, 1);
   assert.match(r.erros[0], /^Linha 5:/);
@@ -68,6 +70,19 @@ test('quantidade: planilha, formulário do painel e cadastro no celular', () => 
   assert.equal(q(''), 1); assert.equal(q('12'), 12); assert.equal(q('0'), null); assert.equal(q('1.5'), null); assert.equal(q('100001'), null);
   assert.equal(vm.runInContext('pcCentavos("1.234,56")', ctx), 123456);
   assert.equal(vm.runInContext('pcCentavos("")', ctx), null);
+});
+
+test('cadastro vincula etiquetas antigas no painel e no celular', () => {
+  const painel = ler('patrimonio.js');
+  assert.match(painel, /tipo: 'codigos'/);
+  assert.match(painel, /codigosAntigos/);
+  assert.match(painel, /ptChaveCodigo/);
+  const html = ler('patrimonio-celular.html');
+  assert.match(html, /id="pc-cad-etiqueta"/);
+  assert.match(html, /id="pc-cad-etiqueta-ler"/);
+  const js = ler('patrimonio-celular.js');
+  assert.match(js, /codigosAntigos: \[\.\.\.cad\.codigosAntigos\]/);
+  assert.match(js, /code_128/);
 });
 
 test('celular: aba Cadastrar abre a câmera traseira direto e também aceita a galeria', () => {
@@ -104,13 +119,16 @@ test('celular: etiqueta lida pelo QR, código completo ou só o número; emprés
   const js = ler('patrimonio-celular.js');
   const ctx = vm.createContext({ console, URL, localStorage: { getItem: () => null } });
   vm.runInContext(js.slice(0, js.indexOf('\nconst pcGestao')).replace("const $ = (id) => document.getElementById(id);", ''), ctx);
-  ctx.bens = [{ id: 'a1', codigo: 'PAT-0042' }, { id: 'b2', codigo: 'PAT-0007' }];
+  ctx.bens = [{ id: 'a1', codigo: 'PAT-0042', codigosAntigos: ['12345', '7891234567895'] }, { id: 'b2', codigo: 'PAT-0007' }];
   const achar = (v) => vm.runInContext(`pcResolver(${JSON.stringify(v)}, bens)?.id ?? null`, ctx);
   assert.equal(achar('https://igreja.org/painel?aba=patrimonio&bem=b2'), 'b2');
   assert.equal(achar('pat-0042'), 'a1');
   assert.equal(achar(' PAT 42 '), 'a1');
   assert.equal(achar('42'), 'a1');
   assert.equal(achar('7'), 'b2');
+  assert.equal(achar('12345'), 'a1', 'etiqueta antiga vincula');
+  assert.equal(achar(' 7891 2345 67895 '), 'a1');
+  assert.equal(achar(']C17891234567895'), 'a1', 'prefixo de simbologia do leitor GS1');
   assert.equal(achar('BZ-0042'), null, 'etiqueta do Bazar não vira equipamento');
   assert.equal(achar('https://igreja.org/painel?bem=outro'), null);
   ctx.emprestimos = [{ id: 'e1', estado: 'aberto', itens: [{ bemId: 'a1', devolvidoEm: '2026-11-01' }] },

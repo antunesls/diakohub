@@ -44,6 +44,17 @@ void main() {
     expect(csv, contains('Móveis'));
     expect(csv, contains('25000'));
   });
+  test('CSV inclui as etiquetas antigas e neutraliza fórmulas', () {
+    final csv = patrimonioCsv([
+      {...bem, 'codigosAntigos': ['ETQ-1', '=1+1']}
+    ]);
+    expect(csv, contains('Etiquetas antigas'));
+    expect(csv, contains('"ETQ-1; =1+1"'));
+    final soFormula = patrimonioCsv([
+      {...bem, 'codigosAntigos': ['=1+1']}
+    ]);
+    expect(soFormula, contains('"\'=1+1"'));
+  });
   test('CSV do patrimônio neutraliza fórmulas após controles ASCII', () {
     for (final controle in ['\u0000', '\u0001', '\u007f']) {
       final csv = patrimonioCsv([

@@ -25,14 +25,29 @@ function el(tag, props = {}, ...filhos) {
   return e;
 }
 
-/** Etiqueta lida → equipamento: endereço do QR (…?bem=ID), PAT-0042, pat 42 ou só 42. */
+/** Comparação de etiqueta antiga: sem caixa e sem espaços, igual ao servidor. */
+const pcChaveCodigo = (valor) => String(valor || '').toUpperCase().replace(/\s+/g, '');
+
+/** Alguns leitores GS1 mandam o prefixo de simbologia (]C1) e controles junto. */
+function pcLimparLido(valor) {
+  return String(valor || '').replace(/^\][A-Za-z]\d/, '').replace(/[\x00-\x1f\x7f]/g, '').trim();
+}
+
+/** Etiqueta lida → equipamento: endereço do QR (…?bem=ID), PAT-0042, pat 42,
+ * só 42 ou uma etiqueta antiga/GS1 vinculada ao cadastro. */
 function pcResolver(valor, bens) {
-  const texto = String(valor || '').trim();
+  let texto = String(valor || '').trim();
   if (!texto) return null;
   try {
     const id = new URL(texto).searchParams.get('bem');
     if (id) return bens.find((b) => b.id === id) || null;
   } catch { /* não é endereço */ }
+  texto = pcLimparLido(texto);
+  const chave = pcChaveCodigo(texto);
+  // Código exato (PAT ou etiqueta antiga) vence a heurística numérica.
+  const exato = bens.find((b) => String(b.codigo || '').toUpperCase() === texto.toUpperCase() ||
+    (b.codigosAntigos || []).some((c) => pcChaveCodigo(c) === chave));
+  if (exato) return exato;
   const m = texto.toUpperCase().replace(/\s+/g, '').match(/^(?:PAT-?)?(\d{1,6})$/);
   if (!m) return null;
   const codigo = 'PAT-' + m[1].padStart(4, '0');
@@ -376,7 +391,7 @@ $('pc-dev-confirmar').addEventListener('click', async () => {
 // Área, local e categoria ficam guardados para o próximo: no inventário, a sala é a mesma.
 
 const cad = {
-  etapa: 'inicio', salvamento: null, foto: null, fotoUrl: '', recentes: [],
+  etapa: 'inicio', salvamento: null, foto: null, fotoUrl: '', recentes: [], codigosAntigos: [],
   ministerioId: '', categoria: '', local: '', conservacao: 'bom',
 };
 
@@ -488,6 +503,28 @@ function desenharCadPasso2() {
   chips('pc-cad-locais', pcMaisUsados('localHabitual', 8).map((l) => [l, l]), cad.local,
     (v) => { cad.local = v; $('pc-cad-local').value = v; desenharCadPasso2(); });
   for (const b of $('pc-cad-conservacao').querySelectorAll('button')) b.setAttribute('aria-pressed', String(b.dataset.valor === cad.conservacao));
+  desenharCadEtiquetas();
+}
+
+/** Etiquetas antigas já vinculadas neste cadastro, com botão de remover. */
+function desenharCadEtiquetas() {
+  $('pc-cad-etiquetas-antigas').replaceChildren(...cad.codigosAntigos.map((codigo, i) =>
+    el('span', { class: 'pc-etiqueta' }, codigo,
+      el('button', { type: 'button', 'aria-label': `Remover ${codigo}`, onclick: () => { cad.codigosAntigos.splice(i, 1); desenharCadEtiquetas(); } }, '×'))));
+}
+
+/** Inclui uma etiqueta digitada/lida na lista, sem repetir. */
+function adicionarEtiquetaCadastro(valor) {
+  const codigo = pcLimparLido(valor);
+  if (!codigo) return false;
+  if (cad.codigosAntigos.length >= 10) { retorno('Até 10 etiquetas por equipamento.', 'atencao'); return false; }
+  if (cad.codigosAntigos.some((c) => pcChaveCodigo(c) === pcChaveCodigo(codigo))) {
+    retorno('Esta etiqueta já está na lista.', 'atencao');
+    return false;
+  }
+  cad.codigosAntigos.push(codigo);
+  desenharCadEtiquetas();
+  return true;
 }
 
 function definirFoto(blob) {
@@ -497,10 +534,12 @@ function definirFoto(blob) {
 
 function limparCadastro() {
   definirFoto(null);
-  for (const id of ['pc-cad-nome', 'pc-cad-serie', 'pc-cad-valor', 'pc-cad-data', 'pc-cad-obs']) $(id).value = '';
+  for (const id of ['pc-cad-nome', 'pc-cad-serie', 'pc-cad-etiqueta', 'pc-cad-valor', 'pc-cad-data', 'pc-cad-obs']) $(id).value = '';
+  cad.codigosAntigos = [];
   $('pc-cad-qtd').value = '1'; $('pc-cad-origem').value = 'compra'; cad.conservacao = 'bom';
   $('pc-cad-mais').open = false;
   $('pc-cad-nome').classList.remove('pc-erro-campo'); $('pc-cad-local').classList.remove('pc-erro-campo');
+  desenharCadEtiquetas();
 }
 
 function irPara(etapa) {
@@ -555,6 +594,29 @@ $('pc-cad-conservacao').addEventListener('click', (e) => {
   if (b) { cad.conservacao = b.dataset.valor; desenharCadPasso2(); }
 });
 
+function incluirEtiquetaCadastro() {
+  if (adicionarEtiquetaCadastro($('pc-cad-etiqueta').value)) { $('pc-cad-etiqueta').value = ''; retorno(''); }
+}
+$('pc-cad-etiqueta-add').addEventListener('click', incluirEtiquetaCadastro);
+$('pc-cad-etiqueta').addEventListener('keydown', (e) => {
+  if (e.key === 'Enter') { e.preventDefault(); incluirEtiquetaCadastro(); }
+});
+$('pc-cad-etiqueta-ler').addEventListener('click', () => {
+  // A câmera pode já estar aberta (conferir/retirar): só troca o que fazer com a leitura.
+  if (camera) {
+    camera.capturar = capturarEtiquetaCadastro;
+    $('pc-camera-msg').textContent = 'Aponte para o código de barras da etiqueta antiga.';
+    return;
+  }
+  abrirCamera(capturarEtiquetaCadastro);
+});
+function capturarEtiquetaCadastro(valor) {
+  fecharCamera();
+  if (!adicionarEtiquetaCadastro(valor)) return;
+  $('pc-cad-etiqueta').value = '';
+  retorno('Etiqueta vinculada. Use "Ler" para vincular outra.', 'ok');
+}
+
 $('pc-cad-cancelar').addEventListener('click', () => { limparCadastro(); retorno(''); irPara('inicio'); });
 $('pc-cad-voltar').addEventListener('click', () => { retorno(''); irPara('passo1'); });
 $('pc-cad-continuar').addEventListener('click', () => {
@@ -573,6 +635,10 @@ async function salvarCadastro(proximo) {
   const local = $('pc-cad-local').value.trim();
   if (!cad.ministerioId) return retorno('Você não faz a gestão de nenhuma área.', 'erro');
   if (!local) { $('pc-cad-local').classList.add('pc-erro-campo'); $('pc-cad-local').focus(); return retorno('Diga onde o equipamento fica guardado.', 'erro'); }
+  // Quem digitou/leu a etiqueta e foi direto ao Salvar não perde o código.
+  const etiquetaPendente = $('pc-cad-etiqueta').value.trim();
+  if (etiquetaPendente && !adicionarEtiquetaCadastro(etiquetaPendente)) return;
+  $('pc-cad-etiqueta').value = '';
   let valorCentavos;
   try { valorCentavos = pcCentavos($('pc-cad-valor').value); } catch (e) { $('pc-cad-mais').open = true; return retorno(e.message, 'erro'); }
   const corpo = {
@@ -580,6 +646,7 @@ async function salvarCadastro(proximo) {
     categoria: cad.categoria || 'Sem categoria', localHabitual: local, conservacao: cad.conservacao,
     serie: $('pc-cad-serie').value.trim(), origem: $('pc-cad-origem').value, valorCentavos,
     dataAquisicao: $('pc-cad-data').value || null, observacao: $('pc-cad-obs').value.trim(), responsavelId: null,
+    codigosAntigos: [...cad.codigosAntigos],
   };
   // Ainda dentro do toque: no celular, a câmera só abre por gesto do usuário.
   if (proximo) $('pc-cad-camera').click();
@@ -641,15 +708,29 @@ $('pc-ler-form').addEventListener('submit', (e) => {
 });
 
 let camera = null;
-async function abrirCamera() {
+// QR (etiqueta nova) e os códigos de barras comuns de etiquetas antigas/GS1.
+const FORMATOS_CAMERA = ['qr_code', 'code_128', 'ean_13', 'ean_8', 'upc_a', 'upc_e', 'itf', 'data_matrix', 'pdf417', 'code_39'];
+
+/** Formatos que este navegador realmente lê; cai para QR se a API não listar. */
+async function formatosCamera() {
   try {
-    const detector = new BarcodeDetector({ formats: ['qr_code'] });
+    const suportados = await BarcodeDetector.getSupportedFormats();
+    const escolhidos = FORMATOS_CAMERA.filter((f) => suportados.includes(f));
+    return escolhidos.length ? escolhidos : ['qr_code'];
+  } catch (e) { return ['qr_code']; }
+}
+
+async function abrirCamera(capturar) {
+  try {
+    const detector = new BarcodeDetector({ formats: await formatosCamera() });
     const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' }, audio: false });
-    camera = { stream, detector, ultimo: '', quando: 0, ativo: true };
+    camera = { stream, detector, ultimo: '', quando: 0, ativo: true, capturar: capturar || null };
     $('pc-video').srcObject = stream;
     await $('pc-video').play();
     $('pc-camera').hidden = false;
-    $('pc-camera-msg').textContent = 'Aponte para a etiqueta. A câmera continua aberta.';
+    $('pc-camera-msg').textContent = capturar
+      ? 'Aponte para o código de barras da etiqueta antiga.'
+      : 'Aponte para a etiqueta. A câmera continua aberta.';
     ler();
   } catch (e) {
     fecharCamera();
@@ -664,17 +745,18 @@ async function ler() {
       const agora = Date.now();
       if (a.rawValue === camera.ultimo && agora - camera.quando < 2500) continue; // mesma etiqueta ainda na frente
       camera.ultimo = a.rawValue; camera.quando = agora;
+      if (camera.capturar) { camera.capturar(a.rawValue); continue; }
       await lido(a.rawValue);
     }
   } catch (e) { /* quadro ainda sem imagem */ }
-  setTimeout(ler, 250);
+  if (camera?.ativo) setTimeout(ler, 250);
 }
 function fecharCamera() {
   if (camera) { camera.ativo = false; camera.stream.getTracks().forEach((t) => t.stop()); camera = null; }
   $('pc-camera').hidden = true;
 }
-$('pc-camera-abrir').addEventListener('click', abrirCamera);
+$('pc-camera-abrir').addEventListener('click', () => abrirCamera());
 $('pc-camera-fechar').addEventListener('click', fecharCamera);
 
-if (typeof module !== 'undefined' && module.exports) module.exports = { pcResolver, pcEmprestimoDo, pcQuantidade, pcCentavos };
+if (typeof module !== 'undefined' && module.exports) module.exports = { pcResolver, pcEmprestimoDo, pcQuantidade, pcCentavos, pcChaveCodigo, pcLimparLido };
 if (token) iniciar(); else $('entrar').hidden = false;

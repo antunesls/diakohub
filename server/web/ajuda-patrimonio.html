@@ -37,7 +37,8 @@
 <p>No alto de Equipamentos ficam os números da área e o quadro <strong>Precisa de atenção</strong>: empréstimos atrasados ou perto do prazo, manutenção parada há duas semanas, equipamento que precisa de reparo e conferência aberta. Os mesmos avisos aparecem na Visão geral.</p>
 <h2>Cadastrar e identificar</h2>
 <p>Cadastre cada equipamento separadamente. Dez mesas terão dez códigos e dez etiquetas. Informe proprietário, localização habitual, conservação e, quando conhecido, origem, aquisição, valor e responsável. Use <strong>Igreja / Uso geral</strong> para bens que não pertencem a um ministério específico.</p>
-<p>Para o primeiro levantamento, use <strong>Importar planilha</strong>: salve a planilha como CSV (ou copie as células e cole) com o cabeçalho na primeira linha. Colunas aceitas: Equipamento, Categoria, Local, Série, Origem, Valor, Data de aquisição e Observações. Só Equipamento é obrigatória. O DiakoHub mostra uma prévia e só cadastra se todas as linhas estiverem certas. No cadastro manual, marque "Cadastrar outro em seguida" para emendar vários.</p>
+<p>Para o primeiro levantamento, use <strong>Importar planilha</strong>: salve a planilha como CSV (ou copie as células e cole) com o cabeçalho na primeira linha. Colunas aceitas: Equipamento, Categoria, Local, Série, Origem, Valor, Data de aquisição, Observações e Código antigo. Só Equipamento é obrigatória. O DiakoHub mostra uma prévia e só cadastra se todas as linhas estiverem certas. No cadastro manual, marque "Cadastrar outro em seguida" para emendar vários.</p>
+<p>Se o equipamento já tem uma etiqueta antiga (plaqueta do patrimônio, código do fabricante ou código de barras GS1), vincule o código no campo <strong>Etiquetas antigas / código de barras</strong>. O item continua com o código PAT e a etiqueta nova, e a etiqueta antiga também localiza o equipamento na busca, no leitor e na câmera do celular. Dá para vincular mais de uma etiqueta ao mesmo item; um código já usado por outro equipamento é recusado.</p>
 <p>Os campos de local e categoria sugerem o que já foi usado, para "Sala de som" não virar "sala do som".</p>
 <p>Imprima a etiqueta QR para abrir a ficha pelo celular. É necessário entrar e ter autorização, mesmo com o QR em mãos. Os valores são apenas referência patrimonial, sem cálculo de depreciação.</p>
 <h2>Emprestar e devolver</h2>
@@ -63,7 +64,7 @@
 <li><strong>Retirar:</strong> leia as etiquetas do que vai sair (todas da mesma área), escolha para quem, quem retira e até quando.</li>
 <li><strong>Devolver:</strong> leia as etiquetas do que voltou. Cada equipamento volta para o empréstimo de onde saiu.</li>
 </ul>
-<p>A câmera precisa de navegador com leitura de QR (Chrome no Android) e do endereço com cadeado (https). Sem isso, digite o código da etiqueta: PAT-0042 ou só 42. Leitor de código USB ou Bluetooth também funciona no campo do código.</p>
+<p>A câmera precisa de navegador com leitura de código de barras (Chrome no Android) e do endereço com cadeado (https). Ela lê o QR novo e também Code 128/GS1, EAN e ITF das etiquetas antigas. Sem câmera, digite o código: PAT-0042, só 42 ou a etiqueta antiga vinculada. Leitor de código USB ou Bluetooth também funciona no campo do código.</p>
 <h2>Fotos, relatórios e segurança</h2>
 <p>Fotos, etiquetas e relatórios respeitam os mesmos acessos dos bens. Compartilhar um endereço não libera o equipamento para outra pessoa. O backup inclui os dados e fotos; as autorizações por usuário permanecem separadas e não são importadas do backup comum.</p>
 <p class="nota">Antes de entregar um equipamento, registre a retirada. Ao recebê-lo, registre a devolução e a condição. Isso mantém o histórico confiável para a próxima equipe.</p>
