@@ -555,3 +555,87 @@ test('CSV do repertório preserva negativos numéricos, protege textos negativos
     assert.equal(saida.split("'" + texto).length - 1, 2, JSON.stringify(texto));
   }
 });
+
+test('Mestre-Detalhe: filtros com contagem, seleção de artista e participação no repertório', async () => {
+  const artistas = [
+    { id: 'ana', nome: 'Ana', biografia: 'Bio da Ana', origem: 'SP', links: ['https://ana.example.com/oficial'] },
+    { id: 'bia', nome: 'Bia', biografia: '' },
+    { id: 'caio', nome: 'Caio', biografia: 'Bio do Caio' },
+  ];
+  const musicas = [
+    { ...MUSICAS[0], cantorIds: ['ana'], compositorIds: ['caio'] },
+    { ...MUSICAS[1], cantorIds: ['ana'], compositorIds: ['ana'] },
+  ];
+  const a = ambiente({ musicas, responder: async (metodo, url) =>
+    url === '/api/repertorio/artistas' && metodo === 'GET' ? artistas : undefined });
+  await a.run('carregarRepertorio()');
+  a.botaoCom('Cantores e compositores').props.onclick();
+  await new Promise(setImmediate);
+
+  assert.ok(a.botaoCom('Todos 3'));
+  assert.ok(a.botaoCom('Intérpretes 1'));
+  assert.ok(a.botaoCom('Compositores 2'));
+  assert.ok(a.botaoCom('Sem bio 1'));
+  assert.ok(a.botaoCom('Sem músicas 1'));
+  assert.match(a.tela().textContent, /Bio da Ana/);
+  assert.match(a.tela().textContent, /Participação no repertório \(2\)/);
+  assert.match(a.tela().textContent, /ana\.example\.com\/oficial/);
+
+  a.botaoCom('Compositores 2').props.onclick();
+  const itens = todos(a.tela()).filter((n) => n.props.role === 'option');
+  assert.equal(itens.length, 2);
+  a.achar((n) => n.props.role === 'option' && n.textContent.includes('Caio')).props.onclick();
+  assert.match(a.tela().textContent, /Bio do Caio/);
+  assert.match(a.tela().textContent, /Participação no repertório \(1\)/);
+  assert.match(a.tela().textContent, /Bondade de Deus/);
+
+  a.botaoCom('Abrir música').props.onclick();
+  assert.equal(a.nos['rep-titulo'].value, 'Bondade de Deus');
+});
+
+test('Mestre-Detalhe: "Preencher agora" foca a biografia e exclusão limpa vínculos em memória', async () => {
+  let artistas = [
+    { id: 'ana', nome: 'Ana', biografia: '' },
+  ];
+  const a = ambiente({
+    admin: true,
+    musicas: [{ ...MUSICAS[0], cantorIds: ['ana'], compositorIds: ['ana'] }],
+    responder: async (metodo, url) => {
+      if (url === '/api/repertorio/artistas' && metodo === 'GET') return artistas;
+      if (metodo === 'DELETE' && url === '/api/repertorio/artistas/ana') { artistas = []; return { ok: true }; }
+    },
+  });
+  await a.run('carregarRepertorio()');
+  a.botaoCom('Cantores e compositores').props.onclick();
+  await new Promise(setImmediate);
+
+  a.botaoCom('Preencher agora').props.onclick();
+  assert.equal(a.contexto.document.activeElement, a.nos['rep-artista-biografia']);
+  a.botaoCom('Cancelar edição do artista').props.onclick();
+  assert.match(a.tela().textContent, /Este perfil ainda não tem biografia cadastrada/);
+
+  await a.botaoCom('Excluir perfil').events.click();
+  assert.deepEqual(JSON.parse(a.run('JSON.stringify(repertorioMusicas[0].cantorIds)')), []);
+  assert.deepEqual(JSON.parse(a.run('JSON.stringify(repertorioMusicas[0].compositorIds)')), []);
+});
+
+test('Mestre-Detalhe: falha ao carregar artistas permite tentar novamente', async () => {
+  let tentativas = 0;
+  const a = ambiente({
+    musicas: MUSICAS,
+    responder: async (metodo, url) => {
+      if (url === '/api/repertorio/artistas' && metodo === 'GET') {
+        if (++tentativas === 1) throw new Error('Servidor indisponível');
+        return [{ id: 'ana', nome: 'Ana', biografia: 'Recuperada' }];
+      }
+    },
+  });
+  await a.run('carregarRepertorio()');
+  a.botaoCom('Cantores e compositores').props.onclick();
+  await new Promise(setImmediate);
+  assert.match(a.tela().textContent, /Servidor indisponível/);
+
+  await a.botaoCom('Tentar carregar artistas novamente').props.onclick();
+  assert.equal(tentativas, 2);
+  assert.match(a.tela().textContent, /Recuperada/);
+});

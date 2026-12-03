@@ -1,5 +1,5 @@
 /* Repertório: planilha, vídeo em destaque, ficha em página e "Completar cadastro". */
-[data-painel="repertorio"] { --yt: #e62117; --yt-escuro: #c4150c; --falta: #fffaf0; --falta-borda: #d6b46a; }
+[data-painel="repertorio"] { --yt: #e62117; --yt-escuro: #c4150c; --falta: #fffaf0; --falta-borda: #d6b46a; --comp: #8a6427; --comp-suave: #f7eedd; --comp-borda: #dfc89e; }
 
 .rep-filtros { display: flex; flex-wrap: wrap; gap: 10px 14px; align-items: center; margin-bottom: 10px; }
 .rep-filtros input[type=search] { flex: 1 1 280px; min-width: 0; }
@@ -177,12 +177,71 @@ details.rep-bloco:not([open]) { gap: 0; }
 .rep-perigo { border-color: #e6c9c4; background: #fdf7f5; }
 .rep-perigo h2 { color: var(--perigo); }
 .rep-perigo .botao { margin-top: 2px; }
-/* Perfis internos no cadastro central; a ficha usa as linhas compactas abaixo. */
-.rep-artista { display: flex; gap: 12px; padding-block: 12px; border-bottom: 1px solid var(--borda, #ddd); overflow-wrap: anywhere; }
-.rep-artista > div { min-width: 0; flex: 1; }
-.rep-artista img { width: 64px; height: 64px; object-fit: cover; border-radius: 8px; }
-.rep-artista-bio { white-space: pre-wrap; max-height: 16rem; overflow: auto; }
-.rep-artista-link { display: block; margin-block: 4px; }
+/* Biografias antigas preservadas na ficha da música. */
+.rep-artista-bio { white-space: pre-wrap; max-height: 16rem; overflow: auto; margin: 0; line-height: 1.6; }
+
+/* Cadastro central de cantores e compositores: Mestre-Detalhe */
+.rep-so-leitor { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.rep-art-status:empty { display: none; }
+.rep-art-md { display: grid; grid-template-columns: 350px minmax(0, 1fr); gap: 18px; align-items: start; margin-top: 12px; }
+.rep-art-md-lista { background: var(--superficie); border: 1px solid var(--linha); border-radius: 16px; overflow: hidden; display: flex; flex-direction: column; max-height: calc(100vh - 230px); }
+.rep-art-md-topo { padding: 12px; border-bottom: 1px solid var(--linha); background: var(--campo); display: grid; gap: 10px; }
+.rep-art-md-chips { margin: 0; }
+.rep-art-md-itens { overflow-y: auto; }
+.rep-art-md-item { width: 100%; border: 0; border-bottom: 1px solid var(--linha); background: var(--superficie); padding: 11px 12px; display: flex; align-items: center; gap: 10px; text-align: left; font: inherit; color: inherit; cursor: pointer; transition: background .12s; }
+.rep-art-md-item:last-child { border-bottom: 0; }
+.rep-art-md-item:hover { background: var(--campo); }
+.rep-art-md-item:focus-visible { outline: 3px solid var(--primaria-suave); outline-offset: -3px; }
+.rep-art-md-item.ativo { background: var(--primaria-suave); box-shadow: inset 3px 0 0 var(--primaria); }
+.rep-art-md-item-info { flex: 1; min-width: 0; display: grid; gap: 2px; }
+.rep-art-md-item-topo { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+.rep-art-md-item-topo strong { font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rep-art-md-item-topo .dica { font-size: 12px; white-space: nowrap; margin: 0; }
+.rep-art-md-item-info small { color: var(--suave); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rep-art-md-item-meta { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; }
+.rep-art-md-vazio { padding: 20px; text-align: center; margin: 0; }
+
+.rep-art-avatar { flex: none; width: 36px; height: 36px; border-radius: 9px; background: var(--primaria-suave); color: var(--primaria-escura); border: 1px solid rgb(31 95 91 / .15); display: grid; place-items: center; font-size: 13px; font-weight: 700; overflow: hidden; }
+.rep-art-avatar.comp-only { background: var(--comp-suave); color: var(--comp); border-color: var(--comp-borda); }
+.rep-art-avatar.grande { width: 68px; height: 68px; border-radius: 14px; font-size: 22px; }
+.rep-art-avatar img { width: 100%; height: 100%; object-fit: cover; display: block; }
+
+.rep-art-tag { display: inline-flex; align-items: center; padding: 2px 8px; border-radius: 999px; font-size: 11.5px; font-weight: 600; white-space: nowrap; }
+.rep-art-tag.cantor { background: var(--primaria-suave); color: var(--primaria-escura); }
+.rep-art-tag.compositor { background: var(--comp-suave); color: var(--comp); }
+.rep-art-tag.neutro { background: var(--neutro); color: var(--suave); }
+.rep-art-ok-tag { display: inline-block; padding: 1px 7px; border-radius: 6px; background: #e3f2e8; color: var(--ok); font-size: 11.5px; font-weight: 600; white-space: nowrap; }
+
+.rep-art-md-detalhe { position: sticky; top: 12px; display: grid; gap: 14px; min-width: 0; }
+.rep-art-md-mobile-topo { display: none; }
+.rep-art-md-hero { display: flex; flex-wrap: wrap; gap: 14px; align-items: flex-start; padding-bottom: 14px; border-bottom: 1px solid var(--linha); }
+.rep-art-md-hero-info { flex: 1; min-width: 180px; }
+.rep-art-md-hero-info h2 { font-size: 24px; margin: 0 0 3px; text-transform: none; letter-spacing: normal; color: var(--texto); font-family: var(--fonte-titulo); }
+.rep-art-md-hero-info .dica { margin: 0 0 8px; }
+.rep-art-md-badges { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.rep-art-md-secao { display: grid; gap: 8px; }
+.rep-art-md-secao h3 { margin: 0; font-family: var(--fonte); font-size: 12px; text-transform: uppercase; letter-spacing: .06em; color: var(--suave); font-weight: 700; }
+.rep-art-bio-vazia { padding: 12px 14px; border-radius: 10px; border: 1px dashed var(--falta-borda); background: var(--falta); color: #7a5200; font-size: 13.5px; display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+.rep-art-links { display: flex; flex-wrap: wrap; gap: 8px; }
+.rep-art-link-pill { display: inline-flex; align-items: center; gap: 4px; padding: 5px 11px; border-radius: 999px; background: var(--neutro); border: 1px solid var(--linha); font-size: 13px; font-weight: 500; text-decoration: none; color: var(--primaria-escura); overflow-wrap: anywhere; }
+.rep-art-link-pill:hover { background: var(--primaria-suave); border-color: var(--primaria); }
+.rep-art-vinc-wrap { display: grid; gap: 12px; }
+.rep-art-vinc-grupo { display: grid; gap: 6px; }
+.rep-art-vinc-cab { display: flex; align-items: center; gap: 8px; }
+.rep-art-vinc-lista { display: grid; gap: 6px; }
+.rep-art-musica { display: flex; align-items: center; gap: 10px; padding: 8px 11px; border: 1px solid var(--linha); border-radius: 10px; background: var(--campo); font-size: 13.5px; }
+.rep-art-musica-info { flex: 1; min-width: 0; }
+.rep-art-musica-info strong { display: block; font-size: 13.5px; }
+.rep-art-musica-info small { display: block; color: var(--suave); font-size: 12px; }
+
+@media (max-width: 860px) {
+  .rep-art-md { grid-template-columns: minmax(0, 1fr); }
+  .rep-art-md-lista { max-height: none; }
+  .rep-art-md-detalhe { position: static; display: none; }
+  .rep-art-md.mobile-detalhe .rep-art-md-lista { display: none; }
+  .rep-art-md.mobile-detalhe .rep-art-md-detalhe { display: grid; }
+  .rep-art-md-mobile-topo { display: block; }
+}
 
 /* Opção 1: busca única com papéis na mesma linha; elenco compacto acima. */
 .rep-art-busca { max-width: 420px; }

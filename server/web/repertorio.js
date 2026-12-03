@@ -359,87 +359,104 @@ function cartaoVideoRepertorio(d, aoMudar, { compacto = false } = {}) {
 const camposRepertorio = ['titulo', 'cantor', 'compositor', 'ano', 'bpm', 'tomOriginal', 'tomDiakonia',
   'referencia', 'solicitadoPor', 'observacoes', 'observacoesInternas'];
 
-/** Perfis compartilhados; os vínculos só são gravados quando a música é salva. */
-function artistasDaMusica(d, { cadastro = false } = {}) {
+const urlSeguraArtistaRep = (url) => {
+  try { const u = new URL(url); return u.protocol === 'https:' && !u.username && !u.password ? u.href : ''; } catch (_) { return ''; }
+};
+
+const iniciaisArtistaRep = (nome) => {
+  const partes = String(nome || '').trim().split(/\s+/).filter(Boolean);
+  return (((partes[0] || '?')[0] || '?') + (partes.length > 1 ? partes[partes.length - 1][0] : '')).toUpperCase();
+};
+
+const hostCurtoArtistaRep = (url) => {
+  try { const u = new URL(url); return u.hostname.replace(/^www\./, '') + (u.pathname.length > 1 ? u.pathname : ''); } catch (_) { return url; }
+};
+
+function musicasDoArtistaRep(id) {
+  const comoCantor = repertorioMusicas.filter((m) => (m.cantorIds || []).includes(id));
+  const comoComp = repertorioMusicas.filter((m) => (m.compositorIds || []).includes(id));
+  const unicas = new Set([...comoCantor.map((m) => m.id), ...comoComp.map((m) => m.id)]);
+  return { comoCantor, comoComp, total: unicas.size };
+}
+
+function papeisArtistaRep(id) {
+  const { comoCantor, comoComp } = musicasDoArtistaRep(id);
+  return { cantor: comoCantor.length > 0, comp: comoComp.length > 0 };
+}
+
+function avatarArtistaRep(artista, papeis, { grande = false } = {}) {
+  const foto = artista?.foto ? urlSeguraArtistaRep(artista.foto) : '';
+  const classe = 'rep-art-avatar' + (grande ? ' grande' : '') + (!papeis.cantor && papeis.comp ? ' comp-only' : '');
+  return el('span', { class: classe, 'aria-hidden': 'true' },
+    foto ? el('img', { src: foto, alt: '', loading: 'lazy', referrerpolicy: 'no-referrer' }) : iniciaisArtistaRep(artista?.nome || '?'));
+}
+
+function badgesPapeisArtistaRep(papeis) {
+  const lista = [];
+  if (papeis.cantor) lista.push(el('span', { class: 'rep-art-tag cantor' }, 'Intérprete'));
+  if (papeis.comp) lista.push(el('span', { class: 'rep-art-tag compositor' }, 'Compositor'));
+  if (!lista.length) lista.push(el('span', { class: 'rep-art-tag neutro' }, 'Sem vínculo'));
+  return lista;
+}
+
+function formularioArtistaRep(artista, { dica, textoCancelar = 'Cancelar edição do artista', focar = 'nome', aoSalvar, aoCancelar }) {
+  const controles = {};
+  const campo = (chave, rotulo, maximo, linhas = 0) => {
+    const input = el(linhas ? 'textarea' : 'input', { id: 'rep-artista-' + chave, maxlength: maximo, rows: linhas || null });
+    input.value = chave === 'links' ? (artista?.links || []).join('\n') : artista?.[chave] || '';
+    controles[chave] = input;
+    return el('div', { class: 'campo' + (linhas ? ' rep-largo' : '') }, el('label', { for: 'rep-artista-' + chave }, rotulo), input);
+  };
+  const aviso = el('p', { class: 'erro', role: 'alert' });
+  const salvar = el('button', { type: 'button', class: 'botao pequeno' }, 'Salvar artista');
+  salvar.addEventListener('click', async () => {
+    const corpo = Object.fromEntries(Object.entries(controles).map(([chave, input]) => [chave, input.value.trim()]));
+    corpo.links = corpo.links.split('\n').map((v) => v.trim()).filter(Boolean);
+    if (!corpo.nome) { mensagem(aviso, 'Informe o nome do artista.', false); return; }
+    salvar.disabled = true;
+    try {
+      const salvo = await api(artista ? 'PUT' : 'POST', '/api/repertorio/artistas' + (artista ? '/' + encodeURIComponent(artista.id) : ''), corpo);
+      await aoSalvar(salvo);
+    } catch (err) { mensagem(aviso, err.message, false); salvar.disabled = false; }
+  });
+  const caixa = el('div', {},
+    el('h3', {}, artista ? 'Editar perfil de ' + artista.nome : 'Novo artista'),
+    el('p', { class: 'dica' }, dica),
+    el('div', { class: 'rep-grade' },
+      campo('nome', 'Nome artístico / nome do grupo', 120),
+      campo('nomeCompleto', 'Nome completo', 200),
+      campo('origem', 'Origem (cidade / país)', 200),
+      campo('foto', 'Foto (link HTTPS)', 500),
+      campo('biografia', 'Biografia', 10000, 5),
+      campo('links', 'Links oficiais (um HTTPS por linha, até 10)', 5010, 3)),
+    aviso,
+    el('div', { class: 'barra' }, salvar, botao(textoCancelar, aoCancelar)));
+  controles[focar]?.focus();
+  return caixa;
+}
+
+/** Perfis compartilhados na ficha da música; os vínculos só são gravados quando a música é salva. */
+function artistasDaMusica(d) {
   const caixa = el('section', { class: 'rep-bloco rep-interna' });
   const lista = el('div'), editor = el('div'), erro = el('p', { class: 'erro', role: 'alert' });
   const busca = el('input', { id: 'rep-artistas-busca', type: 'search', class: 'rep-art-busca', placeholder: 'Buscar por nome ou origem' });
   let artistas = [], carregando = true;
   const funcoes = [['cantorIds', 'Intérpretes', 'Novo intérprete'], ['compositorIds', 'Compositores', 'Novo compositor']];
-  const urlSegura = (url) => { try { const u = new URL(url); return u.protocol === 'https:' && !u.username && !u.password ? u.href : ''; } catch (_) { return ''; } };
-  const iniciaisArtista = (nome) => {
-    const partes = String(nome || '').trim().split(/\s+/).filter(Boolean);
-    return (((partes[0] || '?')[0] || '?') + (partes.length > 1 ? partes[partes.length - 1][0] : '')).toUpperCase();
-  };
 
   function editar(artista, funcao) {
-    const controles = {};
-    const campo = (chave, rotulo, maximo, linhas = 0) => {
-      const input = el(linhas ? 'textarea' : 'input', { id: 'rep-artista-' + chave, maxlength: maximo, rows: linhas || null });
-      input.value = chave === 'links' ? (artista?.links || []).join('\n') : artista?.[chave] || '';
-      controles[chave] = input;
-      return el('div', { class: 'campo' + (linhas ? ' rep-largo' : '') }, el('label', { for: 'rep-artista-' + chave }, rotulo), input);
-    };
-    const aviso = el('p', { class: 'erro', role: 'alert' });
-    const salvar = el('button', { type: 'button', class: 'botao pequeno' }, 'Salvar artista');
-    salvar.addEventListener('click', async () => {
-      const corpo = Object.fromEntries(Object.entries(controles).map(([chave, input]) => [chave, input.value.trim()]));
-      corpo.links = corpo.links.split('\n').map((v) => v.trim()).filter(Boolean);
-      if (!corpo.nome) { mensagem(aviso, 'Informe o nome do artista.', false); return; }
-      salvar.disabled = true;
-      try {
-        const salvo = await api(artista ? 'PUT' : 'POST', '/api/repertorio/artistas' + (artista ? '/' + encodeURIComponent(artista.id) : ''), corpo);
+    editor.replaceChildren(formularioArtistaRep(artista, {
+      dica: 'Salvar artista atualiza o cadastro compartilhado imediatamente, mesmo se cancelar a música. Os vínculos dependem de Salvar a música.',
+      aoSalvar: (salvo) => {
         artistas = [...artistas.filter((a) => a.id !== salvo.id), salvo];
-        if (!cadastro && !artista && funcao && !d[funcao].includes(salvo.id)) d[funcao].push(salvo.id);
+        if (!artista && funcao && !d[funcao].includes(salvo.id)) d[funcao].push(salvo.id);
         editor.replaceChildren(); desenhar();
-      } catch (err) { mensagem(aviso, err.message, false); salvar.disabled = false; }
-    });
-    editor.replaceChildren(el('h3', {}, artista ? 'Editar perfil de ' + artista.nome : 'Novo artista'),
-      el('p', { class: 'dica' }, cadastro
-        ? 'O perfil é compartilhado por todas as músicas vinculadas. Cadastrar aqui não vincula o artista a nenhuma música.'
-        : 'Salvar artista atualiza o cadastro compartilhado imediatamente, mesmo se cancelar a música. Os vínculos dependem de Salvar a música.'),
-      el('div', { class: 'rep-grade' }, campo('nome', 'Nome artístico / nome do grupo', 120), campo('nomeCompleto', 'Nome completo', 200),
-        campo('origem', 'Origem (cidade / país)', 200), campo('foto', 'Foto (link HTTPS)', 500),
-        campo('biografia', 'Biografia', 10000, 5), campo('links', 'Links oficiais (um HTTPS por linha, até 10)', 5010, 3)),
-      aviso, el('div', { class: 'barra' }, salvar, botao('Cancelar edição do artista', () => editor.replaceChildren())));
-    controles.nome.focus();
-  }
-
-  async function excluirArtista(artista) {
-    if (!confirm(`Excluir o perfil de ${artista.nome}? A biografia e os vínculos saem das músicas; o nome cantado continua na escala.`)) return;
-    try {
-      await api('DELETE', '/api/repertorio/artistas/' + encodeURIComponent(artista.id));
-      artistas = artistas.filter((a) => a.id !== artista.id);
-      for (const chave of ['cantorIds', 'compositorIds']) {
-        if (Array.isArray(d[chave])) d[chave] = d[chave].filter((v) => v !== artista.id);
-      }
-      editor.replaceChildren(); desenhar();
-    } catch (err) { mensagem(erro, err.message, false); }
-  }
-
-  function cartaoArtista(artista) {
-    return el('article', { class: 'rep-artista' },
-      artista?.foto && urlSegura(artista.foto) ? el('img', { src: urlSegura(artista.foto), alt: 'Foto de ' + artista.nome, loading: 'lazy', referrerpolicy: 'no-referrer' }) : null,
-      el('div', {}, el('strong', {}, artista?.nome || 'Artista não encontrado'),
-        artista?.nomeCompleto ? el('p', { class: 'dica' }, artista.nomeCompleto) : null,
-        artista?.origem ? el('p', { class: 'dica' }, artista.origem) : null,
-        artista?.biografia ? el('p', { class: 'rep-artista-bio' }, artista.biografia) : null,
-        ...(artista?.links || []).filter(urlSegura).map((url) => el('a', { href: urlSegura(url), target: '_blank', rel: 'noopener noreferrer', class: 'rep-artista-link' }, url)),
-        el('div', { class: 'barra' }, artista ? botao('Editar perfil', () => editar(artista, null)) : null,
-          artista && cadastro && pode('admin') ? botao('Excluir perfil', () => excluirArtista(artista), 'perigo') : null)));
+      },
+      aoCancelar: () => editor.replaceChildren(),
+    }));
   }
 
   function desenhar() {
     const filtro = normalizarBusca(busca.value || '');
-    if (cadastro) {
-      const encontrados = artistas.filter((a) => normalizarBusca(a.nome + ' ' + (a.nomeCompleto || '') + ' ' + (a.origem || '')).includes(filtro))
-        .sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR'));
-      lista.replaceChildren(el('div', { class: 'barra' }, el('p', { class: 'dica', role: 'status' }, `${encontrados.length} artistas encontrados.`),
-        botao('Novo artista', () => editar(null, null))),
-        ...encontrados.map((a) => cartaoArtista(a)),
-        ...(!encontrados.length ? [el('p', { class: 'dica' }, filtro ? 'Nenhum artista encontrado nesta busca.' : 'Nenhum artista cadastrado. Comece em Novo artista.')] : []));
-      return;
-    }
     if (filtro) {
       const encontrados = artistas.filter((a) => normalizarBusca(a.nome + ' ' + (a.nomeCompleto || '') + ' ' + (a.origem || '')).includes(filtro))
         .sort((a, b) => Number(d.compositorIds.includes(b.id)) + Number(d.cantorIds.includes(b.id)) -
@@ -464,7 +481,7 @@ function artistasDaMusica(d, { cadastro = false } = {}) {
   function linhaElenco(artista, chave, id) {
     const nome = artista?.nome || 'Artista não encontrado';
     return el('div', { class: 'rep-art-linha' },
-      el('span', { class: 'rep-art-inicial', 'aria-hidden': 'true' }, iniciaisArtista(nome)),
+      el('span', { class: 'rep-art-inicial', 'aria-hidden': 'true' }, iniciaisArtistaRep(nome)),
       el('button', { type: 'button', class: 'rep-art-nome', onclick: () => { if (artista) editar(artista, chave); } },
         el('strong', {}, nome),
         el('small', {}, artista?.origem || artista?.nomeCompleto || 'Ver perfil e biografia')),
@@ -474,7 +491,7 @@ function artistasDaMusica(d, { cadastro = false } = {}) {
 
   function resultadoArtista(a) {
     return el('div', { class: 'rep-art-resultado' },
-      el('span', { class: 'rep-art-inicial', 'aria-hidden': 'true' }, iniciaisArtista(a.nome)),
+      el('span', { class: 'rep-art-inicial', 'aria-hidden': 'true' }, iniciaisArtistaRep(a.nome)),
       el('button', { type: 'button', class: 'rep-art-nome', onclick: () => editar(a, null) },
         el('strong', {}, a.nome),
         el('small', {}, a.origem || a.nomeCompleto || 'Perfil sem biografia')),
@@ -503,10 +520,8 @@ function artistasDaMusica(d, { cadastro = false } = {}) {
     }
   }
   busca.addEventListener('input', () => { if (!carregando) desenhar(); });
-  caixa.append(el('h2', {}, cadastro ? 'Cadastro de artistas · interno' : 'Artistas e biografias · interno'),
-    el('p', { class: 'dica' }, cadastro
-      ? 'Cadastre e mantenha cantores, grupos e compositores. Os mesmos perfis podem ser reutilizados em várias músicas. Para vinculá-los, abra a ficha da música.'
-      : 'Ligue cada pessoa ao papel que ela exerce nesta música. A biografia fica no perfil do artista e vale para todas as músicas.'),
+  caixa.append(el('h2', {}, 'Artistas e biografias · interno'),
+    el('p', { class: 'dica' }, 'Ligue cada pessoa ao papel que ela exerce nesta música. A biografia fica no perfil do artista e vale para todas as músicas.'),
     el('label', { for: 'rep-artistas-busca' }, 'Buscar artista'), busca, erro, lista, editor);
   lista.append(el('p', { role: 'status', class: 'dica' }, 'Carregando artistas…'));
   carregar();
@@ -516,9 +531,255 @@ function artistasDaMusica(d, { cadastro = false } = {}) {
 function cadastroArtistasRepertorio() {
   if (!pode('escalaLouvor')) { rep.tela = 'lista'; return listaRepertorio(); }
   const voltar = () => { rep.tela = 'lista'; desenharRepertorio(); };
+  let artistas = [], carregando = true, filtro = 'todos', selecionadoId = null, modo = 'ver', detalheMobileAberto = false;
+  const status = el('p', { class: 'dica rep-art-status', role: 'status' });
+  const erro = el('p', { class: 'erro', role: 'alert' });
+  const busca = el('input', { id: 'rep-artistas-busca', type: 'search', placeholder: 'Buscar por nome ou origem', autocomplete: 'off' });
+  const chips = el('div', { class: 'rep-chips rep-art-md-chips', role: 'group', 'aria-label': 'Filtrar artistas' });
+  const itensLista = el('div', { class: 'rep-art-md-itens', role: 'listbox', 'aria-label': 'Artistas cadastrados' });
+  const colunaDetalhe = el('div', { class: 'rep-art-md-detalhe' });
+  const grade = el('div', { class: 'rep-art-md' },
+    el('section', { class: 'rep-art-md-lista', 'aria-label': 'Lista de artistas' },
+      el('div', { class: 'rep-art-md-topo' },
+        el('label', { for: 'rep-artistas-busca', class: 'rep-so-leitor' }, 'Buscar artista'),
+        busca, chips),
+      itensLista),
+    colunaDetalhe);
+
+  function atualizarClasseMobile() {
+    if (detalheMobileAberto) grade.classList.add('mobile-detalhe');
+    else grade.classList.remove('mobile-detalhe');
+  }
+
+  function filtrados() {
+    const q = normalizarBusca(busca.value || '');
+    return artistas.filter((a) => {
+      if (q && !normalizarBusca(a.nome + ' ' + (a.nomeCompleto || '') + ' ' + (a.origem || '')).includes(q)) return false;
+      const p = papeisArtistaRep(a.id);
+      const { total } = musicasDoArtistaRep(a.id);
+      if (filtro === 'cantor') return p.cantor;
+      if (filtro === 'compositor') return p.comp;
+      if (filtro === 'sem-bio') return !String(a.biografia || '').trim();
+      if (filtro === 'sem-musicas') return total === 0;
+      return true;
+    }).sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR'));
+  }
+
+  function desenharChips() {
+    const cont = { todos: artistas.length, cantor: 0, compositor: 0, semBio: 0, semMusicas: 0 };
+    for (const a of artistas) {
+      const p = papeisArtistaRep(a.id);
+      const { total } = musicasDoArtistaRep(a.id);
+      if (p.cantor) cont.cantor++;
+      if (p.comp) cont.compositor++;
+      if (!String(a.biografia || '').trim()) cont.semBio++;
+      if (total === 0) cont.semMusicas++;
+    }
+    const chip = (chave, texto, n, falta = false) => el('button', {
+      type: 'button', class: falta ? 'rep-chip-falta' : null, 'aria-pressed': String(filtro === chave),
+      onclick: () => { filtro = chave; if (modo !== 'novo') modo = 'ver'; desenhar(); },
+    }, texto, ' ', el('span', { class: 'rep-n' }, String(n)));
+    chips.replaceChildren(
+      chip('todos', 'Todos', cont.todos),
+      chip('cantor', 'Intérpretes', cont.cantor),
+      chip('compositor', 'Compositores', cont.compositor),
+      chip('sem-bio', 'Sem bio', cont.semBio, true),
+      chip('sem-musicas', 'Sem músicas', cont.semMusicas));
+  }
+
+  function blocoMusicasArtista(id) {
+    const { comoCantor, comoComp, total } = musicasDoArtistaRep(id);
+    const grupo = (titulo, lista, classe) => !lista.length ? null : el('div', { class: 'rep-art-vinc-grupo' },
+      el('div', { class: 'rep-art-vinc-cab' },
+        el('span', { class: 'rep-art-tag ' + classe }, titulo),
+        el('span', { class: 'dica' }, `${lista.length} ${lista.length === 1 ? 'música' : 'músicas'}`)),
+      el('div', { class: 'rep-art-vinc-lista' }, ...lista.map((m) => {
+        const tom = tomDaMusica(m);
+        return el('div', { class: 'rep-art-musica' },
+          el('div', { class: 'rep-art-musica-info' },
+            el('strong', {}, m.titulo),
+            el('small', {}, `Na escala: ${m.cantor}`)),
+          tom ? el('span', { class: 'rep-tom' }, tom) : null,
+          botao('Abrir música', () => { rep.aberta = m.id; rep.tela = 'ficha'; desenharRepertorio(); }));
+      })));
+    return el('section', { class: 'rep-bloco' },
+      el('h2', {}, `Participação no repertório (${total})`),
+      total
+        ? el('div', { class: 'rep-art-vinc-wrap' },
+            grupo('Como intérprete', comoCantor, 'cantor'),
+            grupo('Como compositor', comoComp, 'compositor'))
+        : el('p', { class: 'dica' }, 'Nenhuma música vinculada ainda. Para vincular, abra a ficha de uma música no Repertório.'));
+  }
+
+  async function excluirArtista(artista) {
+    const { total } = musicasDoArtistaRep(artista.id);
+    const aviso = total
+      ? `Excluir o perfil de ${artista.nome}? Os vínculos sairão de ${total} música(s), mas o nome cantado na escala será preservado.`
+      : `Excluir o perfil de ${artista.nome}?`;
+    if (!confirm(aviso)) return;
+    try {
+      await api('DELETE', '/api/repertorio/artistas/' + encodeURIComponent(artista.id));
+      artistas = artistas.filter((a) => a.id !== artista.id);
+      for (const m of repertorioMusicas) {
+        if (Array.isArray(m.cantorIds)) m.cantorIds = m.cantorIds.filter((v) => v !== artista.id);
+        if (Array.isArray(m.compositorIds)) m.compositorIds = m.compositorIds.filter((v) => v !== artista.id);
+      }
+      erro.textContent = '';
+      selecionadoId = null;
+      modo = 'ver';
+      detalheMobileAberto = false;
+      mensagem(status, `Perfil de ${artista.nome} excluído.`);
+      desenhar();
+    } catch (err) { mensagem(erro, err.message, false); }
+  }
+
+  function desenharDetalhe(listaVisivel) {
+    atualizarClasseMobile();
+    const voltarListaBtn = el('button', {
+      type: 'button', class: 'rep-voltar rep-art-md-voltar',
+      onclick: () => { modo = 'ver'; detalheMobileAberto = false; atualizarClasseMobile(); },
+    }, '‹ Lista');
+    const ativo = artistas.find((a) => a.id === selecionadoId) || null;
+
+    if (modo === 'novo' || (modo === 'editar' && ativo)) {
+      const editando = modo === 'editar' ? ativo : null;
+      const focar = modo === 'editar' && rep._focarBioArtista ? 'biografia' : 'nome';
+      rep._focarBioArtista = false;
+      colunaDetalhe.replaceChildren(
+        el('section', { class: 'rep-bloco' },
+          el('div', { class: 'rep-art-md-mobile-topo' }, voltarListaBtn),
+          formularioArtistaRep(editando, {
+            dica: 'O perfil é compartilhado por todas as músicas vinculadas. Cadastrar ou editar aqui não altera vínculos automaticamente.',
+            focar,
+            aoSalvar: (salvo) => {
+              artistas = [...artistas.filter((a) => a.id !== salvo.id), salvo];
+              selecionadoId = salvo.id;
+              modo = 'ver';
+              erro.textContent = '';
+              mensagem(status, `${salvo.nome} salvo.`);
+              desenhar();
+            },
+            aoCancelar: () => {
+              modo = 'ver';
+              if (!editando && !selecionadoId) detalheMobileAberto = false;
+              desenharDetalhe(listaVisivel);
+            },
+          })));
+      return;
+    }
+
+    if (!ativo) {
+      colunaDetalhe.replaceChildren(el('section', { class: 'rep-bloco' },
+        el('p', { class: 'dica' }, artistas.length
+          ? (listaVisivel.length ? 'Selecione um artista na lista ao lado.' : 'Nenhum artista encontrado neste filtro.')
+          : 'Nenhum artista cadastrado. Comece em Novo artista.')));
+      return;
+    }
+
+    const papeis = papeisArtistaRep(ativo.id);
+    const linksValidos = (ativo.links || []).filter(urlSeguraArtistaRep);
+    const temBio = !!String(ativo.biografia || '').trim();
+    const { total } = musicasDoArtistaRep(ativo.id);
+
+    colunaDetalhe.replaceChildren(
+      el('section', { class: 'rep-bloco' },
+        el('div', { class: 'rep-art-md-mobile-topo' }, voltarListaBtn),
+        el('div', { class: 'rep-art-md-hero' },
+          avatarArtistaRep(ativo, papeis, { grande: true }),
+          el('div', { class: 'rep-art-md-hero-info' },
+            el('h2', {}, ativo.nome),
+            el('p', { class: 'dica' }, [ativo.nomeCompleto, ativo.origem].filter(Boolean).join(' · ') || 'Nome completo e origem não preenchidos'),
+            el('div', { class: 'rep-art-md-badges' },
+              ...badgesPapeisArtistaRep(papeis),
+              temBio ? el('span', { class: 'rep-art-ok-tag' }, 'biografia preenchida') : el('span', { class: 'rep-falta-tag' }, 'biografia pendente'))),
+          botao('Editar perfil', () => { modo = 'editar'; detalheMobileAberto = true; desenharDetalhe(listaVisivel); }, 'pequeno')),
+        el('div', { class: 'rep-art-md-secao' },
+          el('h3', {}, 'Biografia'),
+          temBio
+            ? el('p', { class: 'rep-artista-bio' }, ativo.biografia)
+            : el('div', { class: 'rep-art-bio-vazia' },
+                el('span', {}, 'Este perfil ainda não tem biografia cadastrada.'),
+                botao('Preencher agora', () => { rep._focarBioArtista = true; modo = 'editar'; detalheMobileAberto = true; desenharDetalhe(listaVisivel); }))),
+        el('div', { class: 'rep-art-md-secao' },
+          el('h3', {}, 'Links oficiais'),
+          linksValidos.length
+            ? el('div', { class: 'rep-art-links' }, ...linksValidos.map((url) =>
+                el('a', { href: url, target: '_blank', rel: 'noopener noreferrer', class: 'rep-art-link-pill' }, '↗ ' + hostCurtoArtistaRep(url))))
+            : el('p', { class: 'dica' }, 'Nenhum link oficial cadastrado.'))),
+      blocoMusicasArtista(ativo.id),
+      pode('admin') ? el('section', { class: 'rep-bloco rep-perigo' },
+        el('h2', {}, 'Administração'),
+        el('p', { class: 'dica' }, total
+          ? `Excluir remove o perfil e os vínculos de ${total} música(s), preservando o nome cantado na escala.`
+          : 'Excluir remove este perfil do cadastro interno.'),
+        botao('Excluir perfil', () => excluirArtista(ativo), 'perigo')) : null);
+  }
+
+  function desenhar() {
+    desenharChips();
+    const listaVisivel = filtrados();
+    if (modo === 'ver' && (!selecionadoId || !listaVisivel.some((a) => a.id === selecionadoId))) {
+      selecionadoId = listaVisivel[0]?.id || null;
+    }
+    itensLista.replaceChildren(...(listaVisivel.length
+      ? listaVisivel.map((a) => {
+          const papeis = papeisArtistaRep(a.id);
+          const { total } = musicasDoArtistaRep(a.id);
+          const semBio = !String(a.biografia || '').trim();
+          const selecionado = modo !== 'novo' && a.id === selecionadoId;
+          return el('button', {
+            type: 'button',
+            class: 'rep-art-md-item' + (selecionado ? ' ativo' : ''),
+            role: 'option',
+            'aria-selected': String(selecionado),
+            onclick: () => { selecionadoId = a.id; modo = 'ver'; detalheMobileAberto = true; desenhar(); },
+          },
+            avatarArtistaRep(a, papeis),
+            el('span', { class: 'rep-art-md-item-info' },
+              el('span', { class: 'rep-art-md-item-topo' },
+                el('strong', {}, a.nome),
+                el('span', { class: 'dica' }, `${total} mús.`)),
+              el('small', {}, a.origem || a.nomeCompleto || 'Origem não informada'),
+              el('span', { class: 'rep-art-md-item-meta' },
+                ...badgesPapeisArtistaRep(papeis),
+                semBio ? el('span', { class: 'rep-falta-tag' }, 'sem bio') : null)));
+        })
+      : [el('p', { class: 'dica rep-art-md-vazio' }, busca.value.trim() || filtro !== 'todos'
+          ? 'Nenhum artista encontrado neste filtro.'
+          : 'Nenhum artista cadastrado. Comece em Novo artista.')]));
+    desenharDetalhe(listaVisivel);
+  }
+
+  async function carregar() {
+    carregando = true;
+    erro.textContent = '';
+    itensLista.replaceChildren(el('p', { role: 'status', class: 'dica rep-art-md-vazio' }, 'Carregando artistas…'));
+    try {
+      artistas = await api('GET', '/api/repertorio/artistas');
+      carregando = false;
+      desenhar();
+    } catch (err) {
+      carregando = false;
+      mensagem(erro, err.message, false);
+      itensLista.replaceChildren();
+      colunaDetalhe.replaceChildren(el('section', { class: 'rep-bloco' },
+        el('p', { class: 'dica' }, 'Não foi possível carregar os artistas.'),
+        botao('Tentar carregar artistas novamente', carregar)));
+    }
+  }
+
+  busca.addEventListener('input', () => { if (!carregando) desenhar(); });
   $('repertorio-tela').replaceChildren(
-    el('div', { class: 'barra' }, botao('‹ Repertório', voltar), el('h1', {}, 'Cantores e compositores')),
-    artistasDaMusica({}, { cadastro: true }));
+    el('div', { class: 'barra' },
+      botao('‹ Repertório', voltar),
+      el('h1', {}, 'Cantores e compositores'),
+      el('span', { class: 'espaco' }),
+      botao('Novo artista', () => { modo = 'novo'; detalheMobileAberto = true; desenhar(); }, 'pequeno')),
+    el('p', { class: 'dica' }, 'Perfis compartilhados e internos do louvor. Clique em um nome para ler a biografia e ver em quais músicas ele participa.'),
+    status,
+    erro,
+    grade);
+  carregar();
   globalThis.scrollTo?.(0, 0);
 }
 
