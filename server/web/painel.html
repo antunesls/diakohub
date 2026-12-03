@@ -559,12 +559,21 @@
   .formatos-escala button:hover, .formatos-escala button:focus-visible { border-color: var(--primaria); outline-color: var(--primaria); }
   .formatos-escala strong { display: block; font-size: 17px; }
   .formatos-escala span { display: block; margin-top: 4px; color: var(--suave); font-size: 14px; }
-  /* Imagem da escala para o WhatsApp: prévia antes de baixar/compartilhar. */
-  #dlg-imagem-escala { width: min(760px, calc(100vw - 24px)); }
+  /* Imagem da escala para o WhatsApp: formato/período + prévia antes de baixar/compartilhar. */
+  #dlg-imagem-escala { width: min(860px, calc(100vw - 24px)); }
+  .imagem-escala-escolhas { display: grid; grid-template-columns: minmax(0, 1fr) minmax(180px, 230px); gap: 16px; align-items: start; }
+  .imagem-escala-escolhas .campo { margin: 0 0 6px; }
+  .imagem-escala-escolhas .dica { margin: 4px 0 0; }
+  .imagem-escala-formatos { margin: 0; }
+  .imagem-escala-formatos button { padding: 10px 12px; }
+  .imagem-escala-formatos strong { font-size: 15px; }
+  .imagem-escala-formatos span { font-size: 13px; }
+  .imagem-escala-formatos button[aria-pressed="true"] { border-color: var(--primaria); background: var(--primaria-suave); box-shadow: 0 0 0 2px var(--primaria-suave); }
   .imagem-escala-previa { margin: 14px 0; max-height: 62vh; overflow: auto; border: 1px solid var(--linha); border-radius: 12px; background: var(--neutro); }
   .imagem-escala-previa canvas { display: block; width: 100%; height: auto; }
   .imagem-escala-previa .dica { padding: 18px; margin: 0; text-align: center; }
   #imagem-escala-resultado:empty { display: none; }
+  @media (max-width: 640px) { .imagem-escala-escolhas { grid-template-columns: 1fr; } }
   @media print {
     body { background: #fff; }
     body > *:not(#impressao-membros) { display: none !important; }
@@ -1637,7 +1646,8 @@
 
 <dialog id="dlg-imagem-escala" aria-labelledby="titulo-imagem-escala">
   <h2 id="titulo-imagem-escala">Imagem da escala para o WhatsApp</h2>
-  <p class="dica">Confira a prévia antes de enviar. Só entram cultos com pessoas escaladas nesta aba; a observação interna não aparece.</p>
+  <p class="dica">Escolha o formato e o período, confira a prévia e envie. Só entram cultos com pessoas escaladas nesta aba; a observação interna não aparece.</p>
+  <div id="imagem-escala-controles"></div>
   <div class="imagem-escala-previa" id="imagem-escala-previa"></div>
   <p id="imagem-escala-resultado" role="status"></p>
   <div class="dialogo-acoes">
@@ -2104,10 +2114,10 @@
 <script src="/palavras.js?v=7"></script>
 <script src="/palavras-ensaio-tela.js?v=1"></script>
 <script src="/escala-impressao.js?v=3"></script>
-<script src="/escala-imagem.js?v=1"></script>
+<script src="/escala-imagem.js?v=2"></script>
 <script src="/horarios-escalas.js?v=2"></script>
 <script src="/aviso-whatsapp.js?v=5"></script>
-<script src="/escalas.js?v=27"></script>
+<script src="/escalas.js?v=28"></script>
 <script src="/bazar.js?v=9"></script>
 <script src="/patrimonio.js?v=6"></script>
 </body>

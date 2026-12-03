@@ -726,26 +726,39 @@ $('escala-formato-paisagem').addEventListener('click', () => baixarEscalaPdf('pa
 $('escala-formato-retrato').addEventListener('click', () => baixarEscalaPdf('retrato'));
 $('escala-formato-fechar').addEventListener('click', () => $('dlg-formato-escala').close());
 
-// Imagem para o grupo do WhatsApp: mesma aba e mesmo mês, desenhada no navegador (escala-imagem.js).
+// Imagem para o grupo do WhatsApp: paisagem (quadro do mês) ou retrato (cartões), de todas as
+// semanas ou de uma só. Desenhada no navegador (escala-imagem.js).
 $('escala-imagem')?.addEventListener('click', async () => {
   const d = escala.dados;
   if (!d) return;
   const tipo = escala.tipo;
-  if (!cultosDaImagemEscala(d.cultos, tipo).length) {
+  const comPessoas = cultosDaImagemEscala(d.cultos, tipo);
+  if (!comPessoas.length) {
     mensagem($('resultado-escala'), 'Nenhuma pessoa escalada nesta aba para gerar a imagem.', false);
     return;
   }
   const [ano, mes] = escala.mes.split('-').map(Number);
   const nomeDoMes = new Date(ano, mes - 1, 15).toLocaleDateString('pt-BR', { month: 'long' });
+  const mesTexto = `${comMaiuscula(nomeDoMes)} de ${ano}`;
+  const semanas = [...new Set(comPessoas.map((c) => segundaDaSemanaEscala(c.data)))].sort()
+    .map((chave) => ({ chave, rotulo: rotuloSemanaEscala(chave) }));
   try {
-    await abrirImagemEscala(montarImagemEscala({
-      titulo: tipoEscala(tipo).titulo,
-      subtitulo: `${comMaiuscula(nomeDoMes)} de ${ano}`,
-      tipo,
-      mes: escala.mes,
-      rodape: location.origin + '/minha-escala',
-      cultos: d.cultos,
-    }));
+    await abrirImagemEscala({
+      semanas,
+      formato: 'paisagem',
+      semana: '',
+      blocosPara: (formato, semana) => montarImagemEscala({
+        titulo: tipoEscala(tipo).titulo,
+        subtitulo: semana ? `Semana de ${rotuloSemanaEscala(semana)} · ${mesTexto}` : mesTexto,
+        tipo,
+        mes: escala.mes,
+        formato,
+        semana,
+        ordemFuncoes: tipoEscala(tipo).funcoes,
+        rodape: location.origin + '/minha-escala',
+        cultos: semana ? d.cultos.filter((c) => segundaDaSemanaEscala(c.data) === semana) : d.cultos,
+      }),
+    });
   } catch (err) {
     mensagem($('resultado-escala'), err.message, false);
   }

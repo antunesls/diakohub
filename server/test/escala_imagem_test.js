@@ -4,6 +4,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const {
   cultosDaImagemEscala, linhaMusicaEscala, montarImagemEscala, quebrarTextoEscala, nomeArquivoImagemEscala,
+  colunasImagemEscala, notaExtensaImagemEscala, notaResumoImagemEscala, larguraImagemEscala,
 } = require('../web/escala-imagem.js');
 
 const web = (nome) => fs.readFileSync(path.join(__dirname, '../web', nome), 'utf8');
@@ -81,19 +82,60 @@ test('textos da imagem: música com tom e 1ª nota, quebra de linha e nome do ar
   assert.deepEqual(quebrarTextoEscala(ctx, '', 50), ['']);
   assert.deepEqual(quebrarTextoEscala(ctx, 'um dois', 200), ['um dois']);
 
-  assert.equal(nomeArquivoImagemEscala({ tipo: 'louvor', mes: '2026-12' }), 'escala-louvor-2026-12.png');
-  assert.equal(nomeArquivoImagemEscala({}), 'escala-mes.png');
+  assert.equal(nomeArquivoImagemEscala({ tipo: 'louvor', mes: '2026-12' }), 'escala-louvor-2026-12-retrato.png');
+  assert.equal(nomeArquivoImagemEscala({ tipo: 'louvor', mes: '2026-12', formato: 'paisagem' }), 'escala-louvor-2026-12-paisagem.png');
+  assert.equal(nomeArquivoImagemEscala({ tipo: 'louvor', mes: '2026-12', formato: 'retrato', semana: '2026-12-07' }),
+    'escala-louvor-2026-12-semana-2026-12-07-retrato.png');
+  assert.equal(nomeArquivoImagemEscala({}), 'escala-mes-retrato.png');
 });
 
-test('painel oferece a imagem ao lado do PDF, com prévia e sem HTML inseguro', () => {
+test('paisagem usa só as funções com pessoas, na ordem da escala, e destaca notas longas', () => {
+  const blocos = montarImagemEscala({
+    titulo: 'Escala do louvor', subtitulo: 'Dezembro de 2026', tipo: 'louvor', mes: '2026-12', formato: 'paisagem',
+    ordemFuncoes: ['Ministro', 'Vocal', 'Bateria', 'Projeção'], cultos: CULTOS,
+  });
+  assert.equal(blocos.formato, 'paisagem');
+  assert.deepEqual(blocos.colunas, ['Ministro', 'Vocal'], 'Bateria vazia fica fora, Projeção não existe');
+  assert.deepEqual(colunasImagemEscala([], 'louvor', ['Ministro']), []);
+
+  assert.equal(notaExtensaImagemEscala('curta'), false);
+  assert.equal(notaExtensaImagemEscala('x'.repeat(161)), true);
+  assert.equal(notaExtensaImagemEscala('linha\noutra'), true);
+  assert.equal(notaResumoImagemEscala('curta'), 'curta');
+  assert.match(notaResumoImagemEscala('x'.repeat(161)), /Ver observações dos cultos/);
+
+  assert.equal(larguraImagemEscala(blocos), 1920);
+  assert.equal(larguraImagemEscala({ formato: 'retrato' }), 1080);
+  assert.equal(montarImagemEscala({ tipo: 'louvor', formato: 'qualquer', cultos: [] }).formato, 'retrato');
+});
+
+test('uma semana leva só os cultos dela e o nome do arquivo registra o período', () => {
+  const domingo = CULTOS.find((c) => c.id === 'domingo');
+  const blocos = montarImagemEscala({
+    titulo: 'Escala do louvor', subtitulo: 'Semana de 07/12 a 13/12 · Dezembro de 2026', tipo: 'louvor',
+    mes: '2026-12', formato: 'retrato', semana: '2026-12-07', cultos: [domingo],
+  });
+  assert.equal(blocos.semana, '2026-12-07');
+  assert.equal(blocos.cultos.length, 1);
+  assert.equal(nomeArquivoImagemEscala(blocos), 'escala-louvor-2026-12-semana-2026-12-07-retrato.png');
+
+  const js = web('escalas.js');
+  assert.match(js, /new Set\(comPessoas\.map\(\(c\) => segundaDaSemanaEscala\(c\.data\)\)\)/);
+  assert.match(js, /segundaDaSemanaEscala\(c\.data\) === semana/);
+  assert.match(js, /formato: 'paisagem'/);
+});
+
+test('painel oferece a imagem ao lado do PDF, com formatos, período e sem HTML inseguro', () => {
   const html = web('painel.html');
   const iImprimir = html.indexOf('id="escala-imprimir"');
   const iImagem = html.indexOf('id="escala-imagem"');
   assert.ok(iImprimir !== -1 && iImagem > iImprimir, 'botão Gerar imagem logo depois de Gerar PDF');
   assert.match(html, /id="dlg-imagem-escala"/);
+  assert.match(html, /id="imagem-escala-controles"/);
   assert.match(html, /id="imagem-escala-previa"/);
   assert.match(html, /id="imagem-escala-baixar"/);
   assert.match(html, /id="imagem-escala-compartilhar"/);
+  assert.match(html, /\.imagem-escala-escolhas \{ display: grid; grid-template-columns: minmax\(0, 1fr\) minmax\(180px, 230px\)/);
   assert.match(html, /imagem-escala-previa canvas \{ display: block; width: 100%; height: auto; \}/);
 
   const js = web('escala-imagem.js');
@@ -101,6 +143,9 @@ test('painel oferece a imagem ao lado do PDF, com prévia e sem HTML inseguro', 
   assert.match(js, /navigator\.canShare/);
   assert.match(js, /toBlob/);
   assert.match(js, /\/qr-minha-escala\.png/);
+  assert.match(js, /Paisagem · quadro do mês/);
+  assert.match(js, /Retrato · cartões por culto/);
+  assert.match(js, /Todas as semanas/);
   assert.match(web('escalas.js'), /rodape: location\.origin \+ '\/minha-escala'/);
   assert.match(web('escalas.js'), /cultosDaImagemEscala\(d\.cultos, tipo\)/);
 });
