@@ -51,7 +51,7 @@ test('painel e Minha Escala usam a mesma janela de músicas', () => {
     assert.ok(html.indexOf('/musica-youtube.js?v=1') < html.indexOf('/musicas-culto.js?v=3'), 'miniatura antes da janela');
     assert.doesNotMatch(html, /<dialog id="dlg-(musicas|selecionar-musica|adicionar)"/, 'a janela antiga saiu');
   }
-  assert.ok(painel.indexOf('/musicas-culto.js?v=3') < painel.indexOf('/escalas.js?v=28'));
+  assert.ok(painel.indexOf('/musicas-culto.js?v=3') < painel.indexOf('/escalas.js?v=29'));
   assert.match(escalas, /MusicasCulto\.abrir\(/);
   assert.match(escalas, /\/api\/repertorio\/uso/);
   assert.match(escalas, /tom: tomDaMusica\(r\)/);

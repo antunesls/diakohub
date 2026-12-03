@@ -755,6 +755,7 @@ $('escala-imagem')?.addEventListener('click', async () => {
         formato,
         semana,
         ordemFuncoes: tipoEscala(tipo).funcoes,
+        nomes: escala.nomesGrade || {},
         rodape: location.origin + '/minha-escala',
         cultos: semana ? d.cultos.filter((c) => segundaDaSemanaEscala(c.data) === semana) : d.cultos,
       }),

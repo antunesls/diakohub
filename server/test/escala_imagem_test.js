@@ -4,7 +4,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const {
   cultosDaImagemEscala, linhaMusicaEscala, montarImagemEscala, quebrarTextoEscala, nomeArquivoImagemEscala,
-  colunasImagemEscala, notaExtensaImagemEscala, notaResumoImagemEscala, larguraImagemEscala,
+  colunasImagemEscala, notaExtensaImagemEscala, notaResumoImagemEscala, larguraImagemEscala, primeiroNomeImagemEscala,
 } = require('../web/escala-imagem.js');
 
 const web = (nome) => fs.readFileSync(path.join(__dirname, '../web', nome), 'utf8');
@@ -53,7 +53,7 @@ test('imagem leva só cultos com pessoas na aba e esconde funções vazias', () 
   assert.equal(c.nome, 'Culto de Celebração');
   assert.equal(c.ceia, true);
   assert.deepEqual(c.funcoes.map((f) => [f.nome, f.pessoas]), [
-    ['Ministro', ['Ana Paula']],
+    ['Ministro', ['Ana']],
     ['Vocal', ['Bia', 'Caio']],
   ]);
   assert.deepEqual(c.musicas, ['Bondade de Deus (G · 1ª nota D)', 'Lugar Secreto']);
@@ -125,6 +125,18 @@ test('uma semana leva só os cultos dela e o nome do arquivo registra o período
   assert.match(js, /formato: 'paisagem'/);
 });
 
+test('nomes curtos como no PDF: primeiro nome, título junto e inicial quando o mapa manda', () => {
+  assert.equal(primeiroNomeImagemEscala('Ana Paula'), 'Ana');
+  assert.equal(primeiroNomeImagemEscala('  Maria Clara Nascimento  '), 'Maria');
+  assert.equal(primeiroNomeImagemEscala('Pr. João Silva'), 'Pr. João');
+  assert.equal(primeiroNomeImagemEscala(''), '');
+  const blocos = montarImagemEscala({
+    titulo: 'Escala do louvor', subtitulo: 'Dezembro de 2026', tipo: 'louvor', mes: '2026-12', formato: 'retrato',
+    nomes: { a: 'Ana P.', b: 'Bia', c: 'Caio' }, cultos: CULTOS,
+  });
+  assert.deepEqual(blocos.cultos[0].funcoes.map((f) => f.pessoas), [['Ana P.'], ['Bia', 'Caio']]);
+});
+
 test('painel oferece a imagem ao lado do PDF, com formatos, período e sem HTML inseguro', () => {
   const html = web('painel.html');
   const iImprimir = html.indexOf('id="escala-imprimir"');
@@ -142,10 +154,11 @@ test('painel oferece a imagem ao lado do PDF, com formatos, período e sem HTML 
   assert.doesNotMatch(js, /innerHTML/);
   assert.match(js, /navigator\.canShare/);
   assert.match(js, /toBlob/);
-  assert.match(js, /\/qr-minha-escala\.png/);
+  assert.doesNotMatch(js, /qr-minha-escala|drawImage\(qr/, 'sem QR no rodapé da imagem');
   assert.match(js, /Paisagem · quadro do mês/);
   assert.match(js, /Retrato · cartões por culto/);
   assert.match(js, /Todas as semanas/);
+  assert.match(web('escalas.js'), /nomes: escala\.nomesGrade \|\| \{\}/);
   assert.match(web('escalas.js'), /rodape: location\.origin \+ '\/minha-escala'/);
   assert.match(web('escalas.js'), /cultosDaImagemEscala\(d\.cultos, tipo\)/);
 });

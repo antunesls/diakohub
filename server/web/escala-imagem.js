@@ -32,15 +32,22 @@ function colunasImagemEscala(cultos, tipo, ordemFuncoes = []) {
   return ordem;
 }
 
+/** "Ana Maria Souza" → "Ana"; título fica junto ("Pr. João"), como no PDF e na grade. */
+const TITULO_MINISTERIO_IMAGEM_ESCALA = /^(pr|pra|pb|dc|dca|ev|miss|ap)\.?$/i;
+function primeiroNomeImagemEscala(nome) {
+  const partes = String(nome || '').trim().split(/\s+/).filter(Boolean);
+  return partes.length > 1 && TITULO_MINISTERIO_IMAGEM_ESCALA.test(partes[0]) ? `${partes[0]} ${partes[1]}` : (partes[0] || '');
+}
+
 /** Conteúdo da imagem em blocos de texto: sem HTML, sem dado interno e sem culto vazio. */
-function montarImagemEscala({ titulo, subtitulo, tipo, mes, formato = 'retrato', semana = '', cultos, ordemFuncoes = [], rodape }) {
+function montarImagemEscala({ titulo, subtitulo, tipo, mes, formato = 'retrato', semana = '', cultos, ordemFuncoes = [], nomes = {}, rodape }) {
   const lista = cultosDaImagemEscala(cultos, tipo).map((c) => ({
     data: `${c.rotulo} · ${c.horaTexto}`,
     nome: c.nome || '',
     tema: tipo === 'pastoral' ? (c.tema || '') : '',
     ceia: !!c.ceia,
     funcoes: (c.funcoes?.[tipo] || [])
-      .map((f) => ({ nome: f, pessoas: (c[tipo]?.[f] || []).map((p) => p.nome) }))
+      .map((f) => ({ nome: f, pessoas: (c[tipo]?.[f] || []).map((p) => nomes[p.id] || primeiroNomeImagemEscala(p.nome)) }))
       .filter((f) => f.pessoas.length),
     musicas: tipo === 'louvor' ? (c.musicas || []).map(linhaMusicaEscala) : [],
     observacao: (c.observacoes || {})[tipo] || '',
@@ -93,7 +100,7 @@ function layoutCultoImagemEscala(ctx, culto, largura) {
   return { linhasNome, funcoes, observacao, altura };
 }
 
-function desenharRetratoImagemEscala(ctx, blocos, { medir = false, logo = null, qr = null } = {}) {
+function desenharRetratoImagemEscala(ctx, blocos, { medir = false, logo = null } = {}) {
   const margem = 56;
   const largura = LARGURA_RETRATO_IMAGEM_ESCALA - margem * 2;
   const cor = CORES_IMAGEM_ESCALA;
@@ -166,27 +173,16 @@ function desenharRetratoImagemEscala(ctx, blocos, { medir = false, logo = null, 
     y += layout.altura + 18;
   }
 
-  y = desenharRodapeImagemEscala(ctx, blocos, { medir, y: y + 18, margem, largura, qr, escrever });
+  y = desenharRodapeImagemEscala(ctx, blocos, { medir, y: y + 18, margem, escrever });
   return Math.ceil(y);
 }
 
-/** Rodapé comum: "Acompanhe sua escala em" + link e, quando carrega, o QR da Minha Escala. */
-function desenharRodapeImagemEscala(ctx, blocos, { medir, y, margem, largura, qr, escrever }) {
-  const altura = qr?.naturalWidth ? 132 : 64;
-  escrever('Acompanhe sua escala em', margem + 24, y + (qr?.naturalWidth ? 26 : 6), { px: 20, cor: CORES_IMAGEM_ESCALA.suave });
-  escrever(blocos.rodape || '', margem + 24, y + (qr?.naturalWidth ? 54 : 32), { peso: 600, px: 21, cor: CORES_IMAGEM_ESCALA.primaria });
-  if (qr?.naturalWidth && !medir) {
-    const x = margem + largura - altura;
-    ctx.beginPath();
-    ctx.roundRect(x, y, altura, altura, 14);
-    ctx.fillStyle = CORES_IMAGEM_ESCALA.cartao;
-    ctx.fill();
-    ctx.strokeStyle = CORES_IMAGEM_ESCALA.borda;
-    ctx.lineWidth = 2;
-    ctx.stroke();
-    const dentro = altura - 20;
-    ctx.drawImage(qr, x + 10, y + 10, dentro, dentro);
-  }
+/** Rodapé comum: "Acompanhe sua escala em" + link da Minha Escala (sem QR). */
+function desenharRodapeImagemEscala(ctx, blocos, { medir, y, margem, escrever }) {
+  const altura = 64;
+  escrever('Acompanhe sua escala em', margem + 24, y + 6, { px: 20, cor: CORES_IMAGEM_ESCALA.suave });
+  escrever(blocos.rodape || '', margem + 24, y + 32, { peso: 600, px: 21, cor: CORES_IMAGEM_ESCALA.primaria });
+  void medir;
   return y + altura;
 }
 
@@ -230,7 +226,7 @@ function layoutPaisagemImagemEscala(ctx, blocos, largura) {
   return { larguraCulto, larguraMusicas, larguraFuncao, linhas };
 }
 
-function desenharPaisagemImagemEscala(ctx, blocos, { medir = false, logo = null, qr = null } = {}) {
+function desenharPaisagemImagemEscala(ctx, blocos, { medir = false, logo = null } = {}) {
   const margem = 56;
   const largura = LARGURA_PAISAGEM_IMAGEM_ESCALA - margem * 2;
   const cor = CORES_IMAGEM_ESCALA;
@@ -342,7 +338,7 @@ function desenharPaisagemImagemEscala(ctx, blocos, { medir = false, logo = null,
     }
   }
 
-  y = desenharRodapeImagemEscala(ctx, blocos, { medir, y: y + 22, margem, largura, qr, escrever });
+  y = desenharRodapeImagemEscala(ctx, blocos, { medir, y: y + 22, margem, escrever });
   return Math.ceil(y + margem);
 }
 
@@ -380,14 +376,14 @@ async function gerarImagemEscala(blocos) {
   try {
     await Promise.all([document.fonts.load(fonteImagemEscala(700, 38)), document.fonts.load(fonteImagemEscala(400, 22))]);
   } catch (_) { /* segue com a fonte de reserva */ }
-  const [logo, qr] = await Promise.all([carregarImagemEscala('/logo.png'), carregarImagemEscala('/qr-minha-escala.png')]);
+  const logo = await carregarImagemEscala('/logo.png');
   const canvas = document.createElement('canvas');
   canvas.width = larguraImagemEscala(blocos);
   canvas.height = 30000;
   const ctx = canvas.getContext('2d');
-  const altura = desenharImagemEscala(ctx, blocos, { medir: true, logo, qr });
+  const altura = desenharImagemEscala(ctx, blocos, { medir: true, logo });
   canvas.height = Math.min(Math.max(altura, 600), 30000);
-  desenharImagemEscala(canvas.getContext('2d'), blocos, { logo, qr });
+  desenharImagemEscala(canvas.getContext('2d'), blocos, { logo });
   return canvas;
 }
 
@@ -527,7 +523,7 @@ if (typeof document !== 'undefined' && typeof $ === 'function') {
 
 if (typeof module !== 'undefined' && module.exports) {
   module.exports = {
-    cultosDaImagemEscala, linhaMusicaEscala, montarImagemEscala, quebrarTextoEscala, nomeArquivoImagemEscala,
+    cultosDaImagemEscala, linhaMusicaEscala, montarImagemEscala, quebrarTextoEscala, nomeArquivoImagemEscala, primeiroNomeImagemEscala,
     colunasImagemEscala, notaExtensaImagemEscala, notaResumoImagemEscala, larguraImagemEscala,
     LARGURA_RETRATO_IMAGEM_ESCALA, LARGURA_PAISAGEM_IMAGEM_ESCALA,
   };

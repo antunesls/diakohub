@@ -154,7 +154,7 @@ Em **Administração → Avisos por e-mail → Destinatários de sugestões de l
 - **Primeira nota:** cadastrada no repertório no Tom Diakonia; a escala mostra a nota já transposta para o tom do culto (painel, Minha escala, WhatsApp e PDF).
 - **Indisponibilidades:** quem administra escalas vê todos os avisos ativos, com integrante, conta que enviou, data, período e motivo, e pode cancelar.
 - **PDF da escala:** *quadro mensal* (A4 paisagem) ou *cartões por culto* (A4 retrato), com logo e cabeçalho da igreja.
-- **Imagem para o WhatsApp:** ao lado de **Gerar PDF**, gera um PNG da aba e do período escolhidos, com prévia antes de enviar. Dois formatos, como o PDF: **paisagem** (quadro do mês, em tabela, 1920 px) e **retrato** (cartões por culto, 1080 px). O período pode ser **todas as semanas** ou **uma semana** do mês. Só entram cultos com pessoas escaladas; a observação interna nunca aparece. No celular, **Compartilhar no WhatsApp** envia o arquivo direto; no computador, baixe a imagem e anexe no grupo.
+- **Imagem para o WhatsApp:** ao lado de **Gerar PDF**, gera um PNG da aba e do período escolhidos, com prévia antes de enviar. Dois formatos, como o PDF: **paisagem** (quadro do mês, em tabela, 1920 px) e **retrato** (cartões por culto, 1080 px). O período pode ser **todas as semanas** ou **uma semana** do mês. Só entram cultos com pessoas escaladas; os nomes saem curtos (primeiro nome, com a inicial quando dois nomes coincidem no mês) e a observação interna nunca aparece. No celular, **Compartilhar no WhatsApp** envia o arquivo direto; no computador, baixe a imagem e anexe no grupo.
 - Instruções em [`server/LEIA-ME.md`](server/LEIA-ME.md#escalas-pastoral-e-do-louvor).
 
 #### Repertório
