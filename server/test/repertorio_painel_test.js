@@ -263,18 +263,25 @@ test('falha ao carregar artistas permite tentar novamente sem perder a ficha', a
   assert.match(a.tela().textContent, /Intérpretes/);
 });
 
-test('ficha da sugestão identifica autor, mostra falha do email e envia justificativa de não aprovação', async () => {
+test('ficha separa resposta ao integrante e observação interna sem mostrar diagnóstico SMTP', async () => {
   const a = ambiente({ musicas: [{ ...MUSICAS[2], sugestao: { nome: 'Integrante Ana', enviadaEm: '2026-10-28T10:00:00',
     situacao: 'Em análise', justificativa: '', notificacao: 'falha' } }] });
   await a.run('carregarRepertorio()');
   a.botaoCom('Sugestões enviadas').props.onclick();
   a.botaoCom('Editar').props.onclick();
   assert.match(a.tela().textContent, /Integrante Ana/);
-  assert.match(a.tela().textContent, /Falha ou resultado incerto/);
+  assert.doesNotMatch(a.tela().textContent, /SMTP|Notificação por e-mail|Falha ou resultado incerto/);
+  assert.match(a.tela().textContent, /Resposta ao integrante/);
+  assert.match(a.tela().textContent, /acompanhamento e no e-mail/);
+  assert.match(a.tela().textContent, /Observação interna/);
+  assert.match(a.tela().textContent, /não é enviada por e-mail/i);
   a.nos['rep-justificativaSugestao'].value = 'Fora da proposta atual';
   a.nos['rep-justificativaSugestao'].events.input();
+  a.nos['rep-observacoesInternas'].value = 'Debate reservado da comissão';
+  a.nos['rep-observacoesInternas'].events.input();
   await a.botaoCom('Salvar').events.click();
   assert.equal(a.chamadas.find((c) => c.metodo === 'PUT').corpo.justificativaSugestao, 'Fora da proposta atual');
+  assert.equal(a.chamadas.find((c) => c.metodo === 'PUT').corpo.observacoesInternas, 'Debate reservado da comissão');
 });
 
 test('Minha escala oferece sugerir e acompanhar; Administração configura vários destinatários', () => {

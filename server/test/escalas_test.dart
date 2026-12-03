@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -61,7 +62,11 @@ void main() {
     late Servidor servidor;
     late String admin;
     final avisosLouvor = <Map<String, dynamic>>[];
+    final retornosLouvor = <Map<String, dynamic>>[];
     var falharAvisoLouvor = false;
+    var falharRetornoLouvor = false;
+    Completer<void>? retornoIniciado;
+    Completer<void>? liberarRetorno;
     // Quarta-feira, 28/10/2026.
     var agora = DateTime(2026, 10, 28, 10);
 
@@ -82,9 +87,10 @@ void main() {
       return l['token'] as String;
     }
 
-    Future<String> membro(String nome, {List<String> ministerios = const [], String? funcao}) async {
+    Future<String> membro(String nome, {List<String> ministerios = const [], String? funcao, String? email}) async {
       final (st, m) = await chamar('POST', '/api/membros',
-          token: admin, json: {'nome': nome, 'dia': 1, 'mes': 1, 'ministerios': ministerios, if (funcao != null) 'funcao': funcao});
+           token: admin, json: {'nome': nome, 'dia': 1, 'mes': 1, 'ministerios': ministerios,
+             if (funcao != null) 'funcao': funcao, if (email != null) 'email': email});
       expect(st, 201, reason: '$m');
       return m['id'] as String;
     }
@@ -110,6 +116,8 @@ void main() {
 
     setUp(() async {
       avisosLouvor.clear(); falharAvisoLouvor = false;
+      retornosLouvor.clear(); falharRetornoLouvor = false;
+      retornoIniciado = null; liberarRetorno = null;
       agora = DateTime(2026, 10, 28, 10);
       tmp = await Directory.systemTemp.createTemp('diako_escalas');
       final config = Config.lerJson('{"senhaAdmin":"senha-principal"}', pastaBase: tmp.path);
@@ -133,6 +141,12 @@ void main() {
         enviarAvisoSugestaoLouvor: (resumo, destinatarios, url) async {
           avisosLouvor.add({'resumo': resumo, 'destinatarios': destinatarios, 'url': url});
           if (falharAvisoLouvor) throw StateError('SMTP indisponível');
+        },
+        enviarRetornoSugestaoLouvor: (resumo, destinatario, url) async {
+          retornosLouvor.add({'resumo': resumo, 'destinatario': destinatario, 'url': url});
+          retornoIniciado?.complete();
+          await liberarRetorno?.future;
+          if (falharRetornoLouvor) throw StateError('SMTP indisponível');
         },
         relogio: () => agora,
         clienteYoutube: MockClient((req) async => req.url.queryParameters['url']!.endsWith('PrivAdoXyz1')
@@ -229,14 +243,146 @@ void main() {
       expect((await chamar('GET', '/api/minha-escala/repertorio/$id/historico')).$1, 401);
     });
 
-    Future<String> contaLouvor(String login, {bool louvor = true}) async {
-      final pessoa = await membro(login, ministerios: [louvor ? 'Louvor' : 'Recepção']);
+    Future<String> contaLouvor(String login, {bool louvor = true, String? email}) async {
+      final pessoa = await membro(login, ministerios: [louvor ? 'Louvor' : 'Recepção'], email: email);
       final token = await criarUsuario(login, Perfil.integrante);
       final usuarios = (await chamar('GET', '/api/acessos-escala', token: admin)).$2['usuarios'] as List;
       await chamar('POST', '/api/acessos-escala/vincular', token: admin,
           json: {'usuarioId': usuarios.firstWhere((u) => u['login'] == login)['id'], 'membroId': pessoa});
       return token;
     }
+
+    test('solicitante recebe confirmação e decisão no e-mail da ficha sem dados internos nem duplicação', () async {
+      final token = await contaLouvor('retorno.sugere', email: 'ana@example.com');
+      final corpo = {'titulo': 'Canção de retorno', 'cantor': 'Cantor', 'referencia': 'https://youtu.be/AbCdEfGhIjK',
+        'email': 'forjado@example.com'};
+      final (st, nova) = await chamar('POST', '/api/minha-escala/sugestoes', token: token, json: corpo);
+      expect(st, 201);
+      final id = nova['id'] as String;
+      expect(retornosLouvor, hasLength(1));
+      expect(retornosLouvor.single['destinatario'], 'ana@example.com');
+      expect(retornosLouvor.single['resumo']['situacao'], 'Em análise');
+      expect(retornosLouvor.single['url'], endsWith('/minha-escala'));
+      expect(avisosLouvor, isEmpty, reason: 'Sem destinatários da comissão, ainda confirma ao solicitante.');
+      expect((await chamar('POST', '/api/minha-escala/sugestoes', token: token, json: corpo)).$1, 409);
+      await chamar('PUT', '/api/repertorio/$id', token: admin, json: {'observacoesInternas': 'Somente comissão'});
+      expect(retornosLouvor, hasLength(1));
+      final resultados = await Future.wait([for (var i = 0; i < 2; i++)
+        chamar('PUT', '/api/repertorio/$id', token: admin,
+          json: {'status': 'OK', 'justificativaSugestao': 'Aprovada para o próximo mês.'})]);
+      expect(resultados.every((r) => r.$1 == 200), true);
+      expect(retornosLouvor, hasLength(2));
+      final retorno = retornosLouvor.last['resumo'];
+      expect(retorno['situacao'], 'Aprovada');
+      expect(retorno['justificativa'], 'Aprovada para o próximo mês.');
+      expect(jsonEncode(retornosLouvor), isNot(contains('Somente comissão')));
+      expect(retorno.containsKey('observacoesInternas'), false);
+      await chamar('PUT', '/api/repertorio/$id', token: admin, json: {'justificativaSugestao': 'Texto revisado.'});
+      await chamar('PUT', '/api/repertorio/$id', token: admin, json: {'status': 'Inativo'});
+      expect(retornosLouvor, hasLength(2), reason: 'Edição comum ou inativação de música aprovada não são nova decisão.');
+      final minhas = (await chamar('GET', '/api/minha-escala/sugestoes', token: token)).$2;
+      expect(jsonEncode(minhas), isNot(contains('Somente comissão')));
+      expect(jsonEncode(minhas), isNot(contains('notificacao')));
+    });
+
+    test('solicitante é avisado da não aprovação com resposta e de uma nova decisão após reabertura', () async {
+      final token = await contaLouvor('recusa.sugere', email: 'bia@example.com');
+      final (_, nova) = await chamar('POST', '/api/minha-escala/sugestoes', token: token,
+        json: {'titulo': 'Sugestão avaliada', 'cantor': 'Cantor', 'referencia': 'https://youtu.be/AbCdEfGhIjK'});
+      final id = nova['id'];
+      expect((await chamar('PUT', '/api/repertorio/$id', token: admin, json: {'status': 'Inativo'})).$1, 400);
+      expect(retornosLouvor, hasLength(1));
+      await chamar('PUT', '/api/repertorio/$id', token: admin,
+        json: {'status': 'Inativo', 'justificativaSugestao': 'Não se encaixa neste momento.', 'observacoesInternas': 'Reservado'});
+      expect(retornosLouvor.last['resumo']['situacao'], 'Não aprovada');
+      expect(retornosLouvor.last['resumo']['justificativa'], 'Não se encaixa neste momento.');
+      expect(jsonEncode(retornosLouvor), isNot(contains('Reservado')));
+      await chamar('PUT', '/api/repertorio/$id', token: admin, json: {'status': 'Sugestão'});
+      expect(retornosLouvor, hasLength(2));
+      await chamar('PUT', '/api/repertorio/$id', token: admin, json: {'status': 'OK'});
+      expect(retornosLouvor, hasLength(3));
+      expect(retornosLouvor.last['resumo']['situacao'], 'Aprovada');
+    });
+
+    test('sem e-mail válido na ficha não envia retorno e usa cadastro atualizado na deliberação', () async {
+      final token = await contaLouvor('sememail.sugere');
+      final (_, nova) = await chamar('POST', '/api/minha-escala/sugestoes', token: token,
+        json: {'titulo': 'Sem email', 'cantor': 'Cantor', 'referencia': 'https://youtu.be/AbCdEfGhIjK'});
+      expect(retornosLouvor, isEmpty);
+      final id = nova['id'] as String;
+      final pessoaId = store.buscar('repertorio', id)!['sugestao']['membroId'] as String;
+      final pessoa = store.buscar('membros', pessoaId)!;
+      await store.salvar('membros', {...pessoa, 'email': 'invalido'});
+      await chamar('PUT', '/api/repertorio/$id', token: admin, json: {'status': 'OK'});
+      expect(retornosLouvor, isEmpty);
+      await chamar('PUT', '/api/repertorio/$id', token: admin, json: {'status': 'Sugestão'});
+      await store.salvar('membros', {...pessoa, 'email': 'novo@example.com'});
+      await chamar('PUT', '/api/repertorio/$id', token: admin, json: {'status': 'OK'});
+      expect(retornosLouvor.single['destinatario'], 'novo@example.com');
+    });
+
+    test('falha de e-mail ao solicitante não perde envio nem decisão e não reenvia ao salvar novamente', () async {
+      final token = await contaLouvor('falharetorno.sugere', email: 'ana@example.com');
+      await chamar('PUT', '/api/admin/configuracoes', token: admin, json: {'emailSugestoesLouvor': 'lider@example.com'});
+      falharRetornoLouvor = true;
+      final (st, nova) = await chamar('POST', '/api/minha-escala/sugestoes', token: token,
+        json: {'titulo': 'Falha retorno', 'cantor': 'Cantor', 'referencia': 'https://youtu.be/AbCdEfGhIjK'});
+      expect(st, 201);
+      expect(avisosLouvor, hasLength(1));
+      final id = nova['id'] as String;
+      expect(store.buscar('repertorio', id)!['sugestao']['notificacaoRecebimento'], 'falha');
+      expect((await chamar('PUT', '/api/repertorio/$id', token: admin, json: {'status': 'OK'})).$1, 200);
+      expect(store.buscar('repertorio', id)!['sugestao']['situacao'], 'Aprovada');
+      expect(store.buscar('repertorio', id)!['sugestao']['notificacaoDecisao'], 'falha');
+      await chamar('PUT', '/api/repertorio/$id', token: admin, json: {'status': 'OK'});
+      expect(retornosLouvor, hasLength(2));
+    });
+
+    test('SMTP lento não bloqueia outras músicas nem sobrescreve uma deliberação mais recente', () async {
+      final token = await contaLouvor('lentoretorno.sugere', email: 'ana@example.com');
+      final (_, nova) = await chamar('POST', '/api/minha-escala/sugestoes', token: token,
+        json: {'titulo': 'Envio lento', 'cantor': 'Cantor', 'referencia': 'https://youtu.be/AbCdEfGhIjK'});
+      final id = nova['id'] as String;
+      retornoIniciado = Completer<void>(); liberarRetorno = Completer<void>();
+      final decisao = chamar('PUT', '/api/repertorio/$id', token: admin, json: {'status': 'OK'});
+      await retornoIniciado!.future;
+      final outra = musica('Outra música durante SMTP');
+      try {
+        await outra.timeout(const Duration(seconds: 2));
+        await chamar('PUT', '/api/repertorio/$id', token: admin, json: {'status': 'Sugestão'}).timeout(const Duration(seconds: 2));
+      } finally {
+        liberarRetorno!.complete();
+        await decisao;
+        await outra;
+      }
+      expect(store.buscar('repertorio', id)!['sugestao']['situacao'], 'Em análise');
+      expect(store.buscar('repertorio', id)!['sugestao']['notificacaoDecisao'], 'nao_aplicavel');
+    });
+
+    test('retorno exige apenas SMTP de saída e não depende de destinatários administrativos', () async {
+      expect(servidor.cfg!.retornoSugestaoLouvorConfigurado, false);
+      expect((await chamar('PUT', '/api/admin/configuracoes', token: admin,
+        json: {'smtpHost': 'smtp.example.com', 'smtpRemetente': 'diako@example.com'})).$1, 200);
+      expect(servidor.cfg!.retornoSugestaoLouvorConfigurado, true);
+      expect(servidor.cfg!.avisoSugestaoLouvorConfigurado, false);
+      expect(servidor.cfg!.smtpConfigurado, false);
+    });
+
+    test('sem SMTP configurado o recebimento e a decisão continuam registrados', () async {
+      final token = await contaLouvor('semsmtp.sugere', email: 'ana@example.com');
+      handler = Servidor(store: store, auth: servidor.auth, holyrics: servidor.holyrics,
+        cartazes: servidor.cartazes, backup: backup, pastaWeb: servidor.pastaWeb,
+        urlOracao: servidor.cfg!.urlOracao, cartazesNoHolyrics: false,
+        historico: servidor.historico, cfg: servidor.cfg).handler;
+      final (st, nova) = await chamar('POST', '/api/minha-escala/sugestoes', token: token,
+        json: {'titulo': 'Sem SMTP', 'cantor': 'Cantor', 'referencia': 'https://youtu.be/AbCdEfGhIjK'});
+      expect(st, 201);
+      final id = nova['id'] as String;
+      expect(store.buscar('repertorio', id)!['sugestao']['notificacaoRecebimento'], 'nao_configurado');
+      expect((await chamar('PUT', '/api/repertorio/$id', token: admin, json: {'status': 'OK'})).$1, 200);
+      expect(store.buscar('repertorio', id)!['sugestao']['notificacaoDecisao'], 'nao_configurado');
+      expect(store.buscar('repertorio', id)!['sugestao']['situacao'], 'Aprovada');
+    });
 
     test('integrante sugere louvor em análise e acompanha só os próprios envios', () async {
       final ana = await contaLouvor('ana.sugere');

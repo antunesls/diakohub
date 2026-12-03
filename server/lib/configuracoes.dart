@@ -286,6 +286,9 @@ class Configuracoes {
       .split(RegExp(r'[,;\s]+')).where((e) => e.isNotEmpty).toSet().toList();
   bool get avisoSugestaoLouvorConfigurado => smtpHost.isNotEmpty && smtpRemetente.isNotEmpty &&
       destinatariosSugestoesLouvor.isNotEmpty && (smtpUsuario.isEmpty || smtpSenha.isNotEmpty);
+  /// Retornos individuais não dependem dos destinatários de avisos à comissão.
+  bool get retornoSugestaoLouvorConfigurado => smtpHost.isNotEmpty && smtpRemetente.isNotEmpty &&
+      (smtpUsuario.isEmpty || smtpSenha.isNotEmpty);
 
   /// Quem recebe o aviso de ficha nova no cadastro público (vários separados por vírgula).
   /// Vazio usa o destinatário geral dos avisos.

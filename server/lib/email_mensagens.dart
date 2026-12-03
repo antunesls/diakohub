@@ -69,6 +69,64 @@ Message montarEmailSugestaoLouvor(Map<String, dynamic> resumo, {required String 
   return mensagem;
 }
 
+/// Retorno individual transacional: confirmação de recebimento ou resultado da deliberação.
+Future<void> enviarEmailRetornoSugestaoLouvor(Configuracoes cfg, Map<String, dynamic> resumo,
+    String destinatario, String urlAcompanhar, {String? arquivoLogo}) async {
+  await send(montarEmailRetornoSugestaoLouvor(resumo, igreja: cfg.nomeIgreja, remetente: cfg.smtpRemetente,
+      destinatario: destinatario, urlAcompanhar: urlAcompanhar, arquivoLogo: arquivoLogo), _servidor(cfg));
+}
+
+Message montarEmailRetornoSugestaoLouvor(Map<String, dynamic> resumo, {required String igreja,
+    required String remetente, required String destinatario, required String urlAcompanhar, String? arquivoLogo}) {
+  final uri = Uri.tryParse(urlAcompanhar);
+  if (uri == null || !{'http', 'https'}.contains(uri.scheme) || uri.host.isEmpty || uri.userInfo.isNotEmpty) {
+    throw const FormatException('Link de acompanhamento inválido.');
+  }
+  if (destinatario.length > 254 || !RegExp(r'^[^@\s,;<>\"]+@[^@\s,;<>\"]+\.[^@\s,;<>\"]+$').hasMatch(destinatario)) {
+    throw const FormatException('Destinatário inválido.');
+  }
+  final situacao = resumo['situacao'] as String;
+  if (!{'Em análise', 'Aprovada', 'Não aprovada'}.contains(situacao)) {
+    throw const FormatException('Situação da sugestão inválida.');
+  }
+  final recebimento = situacao == 'Em análise';
+  final titulo = resumo['titulo'] as String? ?? '';
+  final cantor = resumo['cantor'] as String? ?? '';
+  final resposta = recebimento ? '' : resumo['justificativa'] as String? ?? '';
+  final avaliadaEm = DateTime.tryParse(resumo['avaliadaEm'] as String? ?? '');
+  final rotulo = recebimento ? 'Sugestão recebida' : 'Resultado da sua sugestão';
+  final descricao = recebimento
+      ? 'Recebemos sua sugestão de louvor. Ela está em análise pela comissão. Você será avisado por e-mail quando houver uma decisão.'
+      : 'A comissão avaliou sua sugestão de louvor. Confira a decisão e a resposta abaixo.';
+  final linhas = <(String, String)>[('Música', titulo), ('Intérprete', cantor),
+    ('Recebida em', _dataSugestaoLouvor(resumo)), ('Situação', situacao),
+    if (!recebimento && avaliadaEm != null) ('Avaliada em', _dataHoraBr(avaliadaEm))];
+  const esc = HtmlEscape(HtmlEscapeMode(escapeLtGt: true, escapeQuot: true, escapeApos: true));
+  String e(String s) => esc.convert(s);
+  final tabela = linhas.map((l) => '<tr>'
+      '<td style="padding:10px 0;border-top:1px solid #e4e0d6;color:#5f5c55;vertical-align:top">${e(l.$1)}</td>'
+      '<td style="padding:10px 0;border-top:1px solid #e4e0d6;color:#2e2d2a;font-weight:600;vertical-align:top">${e(l.$2)}</td></tr>').join();
+  final respostaHtml = resposta.isEmpty ? '' : '<h2 style="font-size:17px;color:#2e2d2a">Resposta da comissão</h2>'
+      '<p style="white-space:pre-wrap;color:#2e2d2a">${e(resposta)}</p>';
+  final logo = arquivoLogo != null && File(arquivoLogo).existsSync() ? File(arquivoLogo) : null;
+  final mensagem = Message()
+    ..from = Address(remetente, 'DiakoHub')
+    ..recipients.add(destinatario)
+    ..subject = recebimento ? 'DiakoHub: sua sugestão de louvor foi recebida' : 'DiakoHub: resultado da sua sugestão de louvor'
+    ..text = '$rotulo - $igreja\n\n$descricao\n\n${linhas.map((l) => '${l.$1}: ${l.$2}').join('\n')}'
+        '${resposta.isEmpty ? '' : '\n\nResposta da comissão:\n$resposta'}\n\nAcompanhar sugestão: $urlAcompanhar'
+    ..html = _htmlAvisoDiakoHub(igreja: igreja, urlRevisar: urlAcompanhar, comLogo: logo != null,
+      rotulo: rotulo, destaque: titulo, previa: recebimento ? 'Recebemos sua sugestão de louvor.' : 'Sua sugestão foi avaliada: $situacao.',
+      descricaoHtml: e(descricao), conteudoHtml: '<table role="presentation" width="100%" cellpadding="0" cellspacing="0">$tabela</table>$respostaHtml',
+      botao: 'Acompanhar sugestão', notaHtml: 'Entre com sua conta na Minha Escala para acompanhar suas sugestões.');
+  if (logo != null) {
+    mensagem.attachments.add(FileAttachment(logo, contentType: 'image/png')
+      ..location = Location.inline
+      ..cid = '<$_cidLogo>');
+  }
+  return mensagem;
+}
+
 /// Aviso de que o backup automático falhou. Sem detalhes do erro nem caminhos: só o link do /admin.
 Future<void> enviarEmailFalhaBackup(Configuracoes cfg, DateTime quando, String urlAdmin) async {
   String dois(int n) => n.toString().padLeft(2, '0');

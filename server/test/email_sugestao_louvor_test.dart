@@ -11,6 +11,40 @@ void main() {
   };
   const url = 'https://exemplo.com/painel?aba=repertorio&musica=123';
 
+  test('retorno ao solicitante confirma recebimento sem observações internas', () {
+    final mensagem = montarEmailRetornoSugestaoLouvor({...resumo, 'situacao': 'Em análise', 'justificativa': 'Rascunho reservado'},
+      igreja: 'Igreja', remetente: 'diako@example.com', destinatario: 'ana@example.com', urlAcompanhar: 'https://exemplo.com/minha-escala');
+    expect(mensagem.recipients, ['ana@example.com']);
+    expect(mensagem.ccRecipients, isEmpty);
+    expect(mensagem.bccRecipients, isEmpty);
+    expect(mensagem.subject, contains('recebida'));
+    expect(mensagem.text, contains('Em análise'));
+    expect(mensagem.html, contains('Acompanhar sugestão'));
+    expect(mensagem.html, contains('&lt;script&gt;'));
+    expect(mensagem.html, isNot(contains('<script>')));
+    for (final texto in [mensagem.text!, mensagem.html!]) {
+      expect(texto, isNot(contains('Não divulgar')));
+      expect(texto, isNot(contains('Rascunho reservado')));
+      expect(texto, isNot(contains('/painel')));
+    }
+  });
+
+  test('retorno da deliberação inclui somente decisão e resposta pública escapada', () {
+    for (final situacao in ['Aprovada', 'Não aprovada']) {
+      final mensagem = montarEmailRetornoSugestaoLouvor({...resumo, 'situacao': situacao,
+        'justificativa': 'Resposta <b>pública</b>\nSegunda linha', 'avaliadaEm': '2026-12-03T11:30:00'},
+        igreja: 'Igreja', remetente: 'diako@example.com', destinatario: 'ana@example.com', urlAcompanhar: 'https://exemplo.com/minha-escala');
+      expect(mensagem.text, contains(situacao));
+      expect(mensagem.text, contains('Resposta <b>pública</b>\nSegunda linha'));
+      expect(mensagem.html, contains('Resposta &lt;b&gt;pública&lt;/b&gt;'));
+      expect(mensagem.html, contains('03/12/2026 às 11:30'));
+      expect(mensagem.html, isNot(contains('Não divulgar')));
+      expect(mensagem.html, isNot(contains('Revisar sugestão')));
+    }
+    expect(() => montarEmailRetornoSugestaoLouvor({...resumo, 'situacao': 'Aprovada'}, igreja: 'Igreja',
+      remetente: 'diako@example.com', destinatario: 'ana@example.com', urlAcompanhar: 'javascript:alert(1)'), throwsFormatException);
+  });
+
   test('sugestão usa a identidade do aviso de membro e escapa dados', () {
     final html = htmlAvisoSugestaoLouvor(resumo, igreja: 'Igreja & Cia', urlRevisar: url);
     for (final trecho in ['#f7f5f0', '#1f5f5b', 'max-width:560px', 'border-radius:20px',

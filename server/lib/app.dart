@@ -94,6 +94,7 @@ class Servidor {
     this.enviarAvisoMensagem,
     this.enviarAvisoCadastro,
     this.enviarAvisoSugestaoLouvor,
+    this.enviarRetornoSugestaoLouvor,
     this.enviarAta,
     this.enviarDevocional,
     this.enviarEmailCasal,
@@ -225,6 +226,8 @@ class Servidor {
   /// Envia o aviso de ficha nova do cadastro público (substituível nos testes).
   final Future<void> Function(ResumoCadastro resumo, String urlRevisar)? enviarAvisoCadastro;
   final Future<void> Function(Map<String, dynamic> resumo, List<String> destinatarios, String urlRevisar)? enviarAvisoSugestaoLouvor;
+  /// Retorno individual ao autor; o resumo nunca contém observações internas.
+  final Future<void> Function(Map<String, dynamic> resumo, String destinatario, String urlAcompanhar)? enviarRetornoSugestaoLouvor;
   final _limiteSugestoesLouvor = LimiteTaxa(maximo: 5, janela: const Duration(minutes: 10));
   /// Consultas ao oEmbed disparam rede; limitadas por conta, separadas do envio.
   final _limiteYoutubeSugestao = LimiteTaxa(maximo: 20, janela: const Duration(minutes: 10));
@@ -4493,7 +4496,13 @@ class Servidor {
     }
   }
 
-  Future<Response> _editarMusicaRepertorio(Request req, String id) => store.serializarRepertorio(() => _editarMusicaRepertorioSerializada(req, id));
+  Future<Response> _editarMusicaRepertorio(Request req, String id) async {
+    RepertorioMusica? deliberada;
+    final resposta = await store.serializarRepertorio(() =>
+        _editarMusicaRepertorioSerializada(req, id, aoDeliberar: (musica) => deliberada = musica));
+    if (deliberada != null) await _notificarSolicitanteSugestao(deliberada!, recebimento: false);
+    return resposta;
+  }
 
   Map<String, dynamic>? _analiseSugestao(Request req, Map<String, dynamic> atual, Map<String, dynamic> corpo) {
     final anterior = atual['sugestao'] as Map?;
@@ -4514,11 +4523,14 @@ class Servidor {
     }
     if (!mudou && justificativa.trim() == anterior['justificativa']) return resultado;
     return {...resultado, 'situacao': situacao, 'justificativa': justificativa.trim(),
+      if (mudou) ...{'notificacaoDecisaoId': novoId(),
+        'notificacaoDecisao': situacao == 'Em análise' ? 'nao_aplicavel' : 'pendente'},
       'avaliadaEm': situacao == 'Em análise' ? '' : _agora().toIso8601String(),
       'avaliadaPor': Auth.contaDa(req)!.id};
   }
 
-  Future<Response> _editarMusicaRepertorioSerializada(Request req, String id) async {
+  Future<Response> _editarMusicaRepertorioSerializada(Request req, String id,
+      {void Function(RepertorioMusica)? aoDeliberar}) async {
     if (!_podeEditarRepertorio(req)) return _semPermissaoEscala(TipoEscala.louvor);
     final atual = store.buscar('repertorio', id);
     if (atual == null) return _erro(404, 'Música não encontrada.');
@@ -4540,7 +4552,12 @@ class Servidor {
         await _auditar(req, tipo: 'repertorio', acao: 'musica-editada',
             alvo: _alvoMusica(musica.titulo, musica.cantor), detalhe: detalhe);
       }
-      return _json(musica.toJson());
+      final situacao = musica.sugestao?['situacao'];
+      if (musica.sugestao != null && situacao != (atual['sugestao'] as Map?)?['situacao'] &&
+          (situacao == 'Aprovada' || situacao == 'Não aprovada')) {
+        aoDeliberar?.call(musica);
+      }
+      return _json(store.buscar('repertorio', id)!);
     } on FormatException catch (e) {
       return _erro(400, e.message);
     }
@@ -5304,7 +5321,8 @@ class Servidor {
         'id': novoId(), 'status': 'Sugestão', 'ativo': false,
         'solicitadoPor': _nomeMembro(_membroDaConta(req)!),
         'sugestao': {'usuarioId': conta.id, 'membroId': _membroDaConta(req), 'nome': _nomeMembro(_membroDaConta(req)!),
-          'enviadaEm': _agora().toIso8601String(), 'situacao': 'Em análise', 'justificativa': '', 'notificacao': 'pendente'},
+          'enviadaEm': _agora().toIso8601String(), 'situacao': 'Em análise', 'justificativa': '',
+          'notificacao': 'pendente', 'notificacaoRecebimento': 'pendente'},
       });
       final video = idVideoYoutube(musica.referencia);
       if (video == null) return _erro(400, 'Informe o link HTTPS de um vídeo válido do YouTube.');
@@ -5317,6 +5335,7 @@ class Servidor {
       });
       if (!criada) return _erro(409, 'Esta música ou vídeo já está no repertório ou aguarda análise.');
       await _auditar(req, tipo: 'repertorio', acao: 'louvor-sugerido', alvo: musica.titulo, detalhe: 'Nova sugestão de louvor em análise');
+      await _notificarSolicitanteSugestao(musica, recebimento: true);
       await _notificarSugestaoLouvor(musica);
       return _json(_sugestaoParaIntegrante(store.buscar('repertorio', musica.id)!), status: 201);
     } on FormatException catch (e) {
@@ -5351,6 +5370,49 @@ class Servidor {
       });
     } catch (_) {
       // A sugestão já está persistida; mantém "pendente" para conferência, sem reenvio automático.
+    }
+  }
+
+  /// A tentativa é reservada junto da gravação; SMTP roda fora da fila do repertório.
+  /// O registro já foi salvo; falha de SMTP ou do diagnóstico não desfaz o trabalho da comissão.
+  Future<void> _notificarSolicitanteSugestao(RepertorioMusica musica, {required bool recebimento}) async {
+    final sugestao = musica.sugestao!;
+    final membro = store.buscar('membros', sugestao['membroId'] as String);
+    final email = (membro?['email'] as String? ?? '').trim();
+    final configuracao = cfg;
+    final enviar = enviarRetornoSugestaoLouvor;
+    var estado = 'sem_email';
+    if (email.length <= 254 && _emailValido.hasMatch(email)) {
+      estado = 'nao_configurado';
+      if (enviar != null || configuracao?.retornoSugestaoLouvorConfigurado == true) {
+        // Lista explícita: nunca repassar o cadastro inteiro nem notas internas ao remetente.
+        final resumo = <String, dynamic>{'titulo': musica.titulo, 'cantor': musica.cantor,
+          'nome': sugestao['nome'], 'enviadaEm': sugestao['enviadaEm'], 'situacao': sugestao['situacao'],
+          'justificativa': recebimento ? '' : sugestao['justificativa'], 'avaliadaEm': sugestao['avaliadaEm'] ?? ''};
+        final url = '$_urlBase/minha-escala';
+        try {
+          await (enviar != null ? enviar(resumo, email, url)
+              : enviarEmailRetornoSugestaoLouvor(configuracao!, resumo, email, url,
+                  arquivoLogo: p.join(pastaWeb, 'logo.png'))).timeout(const Duration(seconds: 20));
+          estado = 'enviado';
+        } catch (_) {
+          // A desconexão pode ocorrer depois do aceite: não repetir automaticamente.
+          estado = 'falha';
+        }
+      }
+    }
+    try {
+      await store.serializarRepertorio(() async {
+        final atual = store.buscar('repertorio', musica.id);
+        if (atual == null) return;
+        final ultima = atual['sugestao'] as Map;
+        // Um retorno lento não altera o diagnóstico de outra decisão ou de uma reabertura.
+        if (!recebimento && ultima['notificacaoDecisaoId'] != sugestao['notificacaoDecisaoId']) return;
+        await store.salvar('repertorio', {...atual, 'sugestao': {...ultima,
+          recebimento ? 'notificacaoRecebimento' : 'notificacaoDecisao': estado}});
+      });
+    } catch (_) {
+      // A sugestão/decisão está persistida mesmo se não for possível gravar o diagnóstico.
     }
   }
 
