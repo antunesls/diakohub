@@ -85,6 +85,14 @@ test('cadastro vincula etiquetas antigas no painel e no celular', () => {
   assert.match(js, /code_128/);
 });
 
+test('ficha do patrimônio sem foto não escreve "null" na tela', () => {
+  const js = ler('patrimonio.js');
+  const ficha = js.slice(js.indexOf('async function fichaPatrimonio'), js.indexOf('// ---------- Formulários ----------'));
+  assert.match(ficha, /\.\.\.\(foto \? \[foto\] : \[\]\)/);
+  assert.match(ficha, /area\.replaceChildren\(\.\.\.partes\.filter\(Boolean\)\)/);
+  assert.doesNotMatch(ficha, /\n    foto,\n/, 'replaceChildren transforma null no texto "null"');
+});
+
 test('celular: aba Cadastrar abre a câmera traseira direto e também aceita a galeria', () => {
   const html = ler('patrimonio-celular.html');
   assert.match(html, /id="pc-cad-camera" accept="image\/\*" capture="environment"/);

@@ -373,7 +373,7 @@ async function fichaPatrimonio(id) {
     el('div', { class: 'pt-ficha-topo' },
       el('div', {}, el('p', { class: 'pt-codigo' }, `${b.codigo} · ${b.categoria || 'Sem categoria'}`), el('h2', {}, b.nome)),
       el('button', { type: 'button', class: 'pt-fechar', 'aria-label': 'Fechar ficha', onclick: () => { ptSelecionado = null; renderEquipamentosPatrimonio(); } }, '×')),
-    foto,
+    ...(foto ? [foto] : []),
     el('div', { class: 'pt-acoes' }, ptSituacao(b.estado), ptConservacao(b.conservacao)),
   ];
   if (emprestimo) {
@@ -417,7 +417,7 @@ async function fichaPatrimonio(id) {
       el('b', {}, PT_ACOES[h.acao] || h.acao || 'Registro'),
       el('span', { class: 'pt-detalhes-historico' }, ptDetalhesHistorico(h)),
       el('small', {}, `${ptData(h.data)} · ${h.autorNome || h.usuarioNome || h.por || ''}`)))));
-  area.replaceChildren(...partes);
+  area.replaceChildren(...partes.filter(Boolean));
 }
 
 // ---------- Formulários ----------
