@@ -117,10 +117,10 @@ test('sem imagens salvas não pede assinatura nem carimbo; erro do servidor fech
 test('aba Status mostra o QR dos devocionais e o da agenda (este só com a agenda no site), com projeção', () => {
   const html = web('painel.html');
   const painel = web('painel.js');
-  assert.match(html, /<img class="qr" src="\/qr-devocional\.png"/);
-  assert.match(html, /<div class="cartao" style="text-align:center" id="cartao-qr-agenda" hidden>/);
-  assert.match(html, /<img class="qr" src="\/qr-agenda\.png"/);
-  assert.match(html, /id="projetar-qr-agenda" data-permissao="projetar" hidden>Projetar QR da agenda</);
+  assert.match(html, /<img src="\/qr-devocional\.png"/);
+  assert.match(html, /<div class="qr-item" id="cartao-qr-agenda" hidden>/);
+  assert.match(html, /<img src="\/qr-agenda\.png"/);
+  assert.match(html, /id="projetar-qr-agenda" data-permissao="projetar" hidden>Projetar</);
   assert.match(painel, /\$\('cartao-qr-agenda'\)\.hidden = !estado\.agendaNoSite;/);
   assert.match(painel, /\$\('projetar-qr-agenda'\)\.hidden = !estado\.qrAgendaHolyrics;/);
   assert.match(painel, /file: estado\.qrAgendaHolyrics/);

@@ -978,15 +978,13 @@ function leitorPatrimonio(aoLer) {
 
 /** Cartão da Visão geral (painel.js chama quando a pessoa tem o patrimônio). */
 function resumoPatrimonioInicio(dados) {
-  const alvo = $('ck-patrimonio');
-  if (!alvo) return;
   const avisos = ptAtencao(dados);
   const atrasados = (dados.emprestimos || []).filter((e) => e.atrasado).length;
   const badge = $('badge-patrimonio');
   if (badge) { badge.textContent = atrasados; badge.hidden = !atrasados; }
-  alvo.replaceChildren(...(avisos.length ? avisos.slice(0, 4).map((a) => el('div', { class: 'linha-ck' },
-    el('div', { class: 'conteudo' }, el('span', { class: 'rotulo' }, a.tipo), el('span', { class: 'texto' }, a.texto))))
-    : [el('p', { class: 'vazio-ck' }, 'Nada pendente: empréstimos em dia e nenhuma conferência aberta.')]));
+  if (typeof linhaArea !== 'function') return;
+  linhaArea('la-patrimonio-emprestimos', String(atrasados), atrasados ? 'aviso' : '');
+  linhaArea('la-patrimonio-avisos', avisos.length ? `${avisos.length} · ${avisos[0].texto}` : 'nada pendente', avisos.length ? 'aviso' : 'ok');
 }
 
 $('pt-novo').addEventListener('click', ptAcao(() => cadastroPatrimonio()));

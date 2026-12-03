@@ -60,7 +60,32 @@
   .cartaz div { padding: 10px 12px; display: flex; flex-direction: column; gap: 8px; }
   .cartaz code { font-size: 13px; word-break: break-all; }
   .duas { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 16px; }
-  .status-linha { display: flex; justify-content: space-between; gap: 12px; padding: 10px 0; border-bottom: 1px solid var(--linha); }
+  /* Status: faixa do topo, serviços, QRs e telas. */
+  .faixa-status { display: flex; flex-wrap: wrap; align-items: center; gap: 16px 20px; padding: 22px 26px; margin-bottom: 8px;
+    border-radius: var(--raio); background: #e3f1e8; border: 1px solid #bcdcc8; color: #174a2c; }
+  .faixa-status.problema { background: #f9e0de; border-color: #ecb8b3; color: #6e1611; }
+  .faixa-status .faixa-icone { flex: 0 0 52px; height: 52px; border-radius: 50%; background: var(--ok) center / 26px no-repeat
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 12.5l4.5 4.5L19 7.5'/%3E%3C/svg%3E"); }
+  .faixa-status.problema .faixa-icone { background-color: var(--perigo);
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='2.5' stroke-linecap='round'%3E%3Cpath d='M12 6v8M12 18h.01'/%3E%3C/svg%3E"); }
+  .faixa-status .faixa-texto { flex: 1 1 280px; display: flex; flex-direction: column; }
+  .faixa-status h1 { margin: 0; font-size: 28px; }
+  .secao-status { margin-top: 16px; }
+  .secao-status h2 { font-size: 21px; margin: 0 0 6px; }
+  .status-linha { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; min-height: 52px; padding: 10px 0; border-top: 1px solid var(--linha); }
+  .status-linha .ponto { flex: 0 0 12px; height: 12px; margin: 0; border-radius: 50%; }
+  .status-linha strong { flex: 0 1 240px; }
+  .status-linha .detalhe { flex: 1 1 220px; color: var(--suave); }
+  .grade-qr { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(280px, 100%), 1fr)); gap: 14px; margin-top: 12px; }
+  .qr-item { display: flex; gap: 14px; padding: 14px; border: 1px solid var(--linha); border-radius: 14px; background: var(--campo); }
+  .qr-item > div { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
+  .qr-item > div > a { font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .qr-mini { flex: 0 0 84px; height: 84px; border-radius: 8px; border: 1px solid var(--linha); background: #fff; overflow: hidden; }
+  .qr-mini img { width: 100%; height: 100%; object-fit: contain; display: block; }
+  .qr-acoes { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 4px; }
+  .tela-linha { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; padding: 14px 0; border-top: 1px solid var(--linha); }
+  .tela-linha > div { flex: 1 1 320px; min-width: 0; display: flex; flex-direction: column; }
+  .tela-linha code { flex: 0 1 320px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 6px 10px; border-radius: 8px; background: var(--neutro); font-size: 13px; }
   .ponto { display: inline-block; width: 10px; height: 10px; border-radius: 5px; margin-right: 6px; }
   dialog { border: 0; border-radius: 16px; padding: 24px; width: min(560px, calc(100vw - 32px)); }
   .repertorio-filtros { display: grid; grid-template-columns: minmax(240px, 2fr) repeat(2, minmax(140px, 1fr)); gap: 12px; align-items: end; margin-bottom: 10px; }
@@ -83,8 +108,34 @@
   .indicador span { font-size: 14px; color: var(--suave); }
   .indicador strong { font-family: var(--fonte-titulo); font-size: clamp(30px, 8vw, 40px); font-weight: 600; line-height: 1.15; }
   .indicador small { font-size: 13px; color: var(--suave); }
-  .indicador.alerta { border-color: var(--primaria); }
-  .indicador.alerta strong { color: var(--primaria); }
+  .indicadores { grid-template-columns: repeat(auto-fit, minmax(min(150px, calc(50% - 8px)), 1fr)); }
+  .indicador { min-height: 132px; }
+  .indicador.alerta { background: var(--primaria); border-color: var(--primaria); }
+  .indicador.alerta span, .indicador.alerta strong, .indicador.alerta small { color: var(--primaria-texto); }
+  .indicador.atencao { background: #fbeed6; border-color: #ecd2a2; }
+  .indicador.atencao span, .indicador.atencao strong, .indicador.atencao small { color: #5c3600; }
+  .saudacao .espaco { flex: 1; }
+  .selo-sistema { display: inline-flex; align-items: center; gap: 8px; min-height: 36px; padding: 0 14px; border: 0; border-radius: 999px;
+    background: #e3f1e8; color: #1e5c39; font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; }
+  .selo-sistema::before { content: ''; width: 9px; height: 9px; border-radius: 50%; background: var(--ok); }
+  .selo-sistema.problema { background: #f9e0de; color: #8c1d17; }
+  .selo-sistema.problema::before { background: var(--perigo); }
+  /* Visão geral: uma área por assunto, com linhas que abrem a aba. */
+  .areas { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(420px, 100%), 1fr)); gap: 16px; }
+  .area { display: flex; flex-direction: column; padding: 18px 22px; }
+  .area h2 { font-size: 20px; margin: 0 0 6px; display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+  .linha-area { display: flex; justify-content: space-between; align-items: center; gap: 12px; min-height: 44px; padding: 10px 0;
+    border: 0; border-top: 1px solid var(--linha); background: none; font: inherit; color: inherit; text-align: left; cursor: pointer; }
+  .linha-area:hover span { color: var(--primaria); }
+  .linha-area strong { text-align: right; max-width: 65%; overflow-wrap: anywhere; }
+  .linha-area .ok, .area .ok { color: var(--ok); }
+  .linha-area .aviso, .area .aviso { color: #8a5200; }
+  .area-titulo { margin: 0; padding: 10px 0; border-top: 1px solid var(--linha); font-weight: 600; }
+  .area-extra:empty { display: none; }
+  .area-extra { padding: 0 0 10px; display: flex; flex-direction: column; gap: 6px; }
+  .area-bloco { border-top: 1px solid var(--linha); padding-top: 10px; display: flex; flex-direction: column; gap: 8px; }
+  .area-bloco h3 { margin: 0; font-family: var(--fonte); font-size: 14px; font-weight: 600; color: var(--suave); }
+  .area-bloco > div { display: flex; flex-direction: column; gap: 8px; }
   .cockpit { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 16px; }
   .cockpit .cartao { display: flex; flex-direction: column; gap: 12px; padding: 18px 20px; }
   .cockpit .cartao > div { display: flex; flex-direction: column; gap: 10px; }
@@ -712,24 +763,51 @@
   </nav>
   <main>
     <section data-painel="inicio">
-      <div class="saudacao"><h1 id="saudacao">Olá!</h1><span class="dica" id="hoje"></span></div>
-      <div class="indicadores">
-        <button type="button" class="indicador" id="ind-pedidos" data-ir="motivos"><span>Pedidos aguardando</span><strong>–</strong><small></small></button>
-        <button type="button" class="indicador" id="ind-mensagens" data-permissao="mensagens" data-ir="mensagens"><span>Mensagens novas</span><strong>–</strong><small></small></button>
-        <button type="button" class="indicador" id="ind-recados" data-ir="recados"><span>Recados no tablet</span><strong>–</strong><small></small></button>
-        <button type="button" class="indicador" id="ind-eventos" data-ir="agenda"><span>Eventos em 7 dias</span><strong>–</strong><small></small></button>
-        <button type="button" class="indicador" id="ind-casa" data-permissao="gestaoCasa" data-ir="gestaoCasa"><span>Gestão da Casa</span><strong>–</strong><small></small></button>
+      <div class="saudacao">
+        <h1 id="saudacao">Visão geral</h1><span class="dica" id="hoje"></span>
+        <span class="espaco"></span>
+        <button type="button" class="selo-sistema" id="selo-sistema" data-ir="status" hidden></button>
       </div>
-      <div class="cockpit">
-        <section class="cartao" data-permissao="visitantes"><h2>Visitantes de hoje <span class="acoes-ck"><button type="button" class="link" id="ck-acompanhamento" data-permissao="membros">Acompanhamento</button></span></h2><div id="ck-visitantes"></div></section>
-        <section class="cartao"><h2>Pedidos para aprovar <button type="button" class="link" data-ir="motivos">Ver todos</button></h2><div id="ck-pedidos"></div></section>
-        <section class="cartao"><h2>Próximos eventos <span class="acoes-ck"><button type="button" class="link" id="ck-novo-evento" data-permissao="agendaEditar" hidden>Novo</button><button type="button" class="link" data-ir="agenda">Agenda</button></span></h2><div id="ck-eventos"></div></section>
-        <section class="cartao" data-permissao="mensagens"><h2>Mensagens novas <button type="button" class="link" data-ir="mensagens">Abrir</button></h2><div id="ck-mensagens"></div></section>
-        <section class="cartao" id="ck-aniversarios-cartao" hidden><h2>Aniversários da semana <span class="acoes-ck"><button type="button" class="link" data-permissao="membros" data-ir="membros">Membros</button><button type="button" class="link" data-permissao="casais" data-ir="casais">Casais</button></span></h2><div id="ck-aniversarios" aria-live="polite"></div></section>
-        <section class="cartao"><h2>Recados no tablet <button type="button" class="link" data-ir="recados">Editar</button></h2><div id="ck-recados"></div></section>
-        <section class="cartao"><h2>Sistema <button type="button" class="link" data-ir="status">Detalhes</button></h2><div id="ck-sistema"></div></section>
-        <section class="cartao" data-permissao="patrimonio"><h2>Patrimônio <button type="button" class="link" data-ir="patrimonio">Abrir</button></h2><div id="ck-patrimonio"></div></section>
-        <section class="cartao" data-permissao="gestaoCasa"><h2>Casa: prazos <button type="button" class="link" data-ir="gestaoCasa">Ver tarefas</button></h2><div id="ck-casa"></div></section>
+      <!-- Números do dia: cada um abre a aba. Teal = espera ação; âmbar = atenção (vaga, prazo vencido). -->
+      <div class="indicadores">
+        <button type="button" class="indicador" id="ind-pedidos" data-permissao="motivosVer" data-ir="motivos"><span>Pedidos aguardando</span><strong>–</strong><small></small></button>
+        <button type="button" class="indicador" id="ind-mensagens" data-permissao="mensagens" data-ir="mensagens"><span>Mensagens novas</span><strong>–</strong><small></small></button>
+        <button type="button" class="indicador" id="ind-escala" data-permissao="escalasVer" data-ir="escalas"><span>Vagas na escala</span><strong>–</strong><small></small></button>
+        <button type="button" class="indicador" id="ind-visitantes" data-permissao="visitantes" data-ir="membros"><span>Visitantes hoje</span><strong>–</strong><small></small></button>
+        <button type="button" class="indicador" id="ind-eventos" data-permissao="agendaVer" data-ir="agenda"><span>Eventos em 7 dias</span><strong>–</strong><small></small></button>
+        <button type="button" class="indicador" id="ind-casa" data-permissao="gestaoCasa" data-ir="gestaoCasa"><span>Prazos da Casa</span><strong>–</strong><small></small></button>
+      </div>
+      <!-- Uma área por assunto; cada linha abre a aba. O JS esconde a área sem nenhuma linha visível. -->
+      <div class="areas">
+        <section class="cartao area" id="area-pessoas">
+          <h2>Pessoas <span class="acoes-ck"><button type="button" class="link" id="ck-acompanhamento" data-permissao="membros">Acompanhamento</button><button type="button" class="link" data-permissao="membros" data-ir="membros">Membros</button></span></h2>
+          <button type="button" class="linha-area" id="la-cadastros" data-permissao="membros" data-ir="membros"><span>Cadastros para revisar</span><strong>–</strong></button>
+          <button type="button" class="linha-area" id="la-visitantes" data-permissao="visitantes" data-ir="membros"><span>Visitantes hoje</span><strong>–</strong></button>
+          <div id="ck-visitantes" class="area-extra"></div>
+          <div id="ck-aniversarios-cartao" class="area-bloco" hidden>
+            <h3>Aniversários da semana</h3>
+            <div id="ck-aniversarios" aria-live="polite"></div>
+          </div>
+        </section>
+        <section class="cartao area" id="area-culto" data-permissao="escalasVer">
+          <h2>Próximo culto <button type="button" class="link" data-ir="escalas">Escalas</button></h2>
+          <p class="area-titulo" id="la-culto">Consultando…</p>
+          <div id="la-escalas"></div>
+        </section>
+        <section class="cartao area" id="area-comunicacao">
+          <h2>Comunicação <button type="button" class="link" data-permissao="recados" data-ir="recados">Recados</button></h2>
+          <button type="button" class="linha-area" id="la-recados" data-permissao="recados" data-ir="recados"><span>Recados no tablet</span><strong>–</strong></button>
+          <button type="button" class="linha-area" id="la-lista-oracao" data-permissao="motivosVer" data-ir="motivos"><span>Motivos na lista de oração</span><strong>–</strong></button>
+          <button type="button" class="linha-area" id="la-mensagens-analise" data-permissao="mensagens" data-ir="mensagens"><span>Mensagens em análise</span><strong>–</strong></button>
+          <button type="button" class="linha-area" id="la-evento" data-permissao="agendaVer" data-ir="agenda"><span>Próximo evento</span><strong>–</strong></button>
+        </section>
+        <section class="cartao area" id="area-casa">
+          <h2>Casa e patrimônio <span class="acoes-ck"><button type="button" class="link" data-permissao="gestaoCasa" data-ir="gestaoCasa">Gestão da Casa</button><button type="button" class="link" data-permissao="patrimonio" data-ir="patrimonio">Patrimônio</button></span></h2>
+          <button type="button" class="linha-area" id="la-casa-atrasadas" data-permissao="gestaoCasa" data-ir="gestaoCasa"><span>Tarefas atrasadas</span><strong>–</strong></button>
+          <button type="button" class="linha-area" id="la-casa-semana" data-permissao="gestaoCasa" data-ir="gestaoCasa"><span>Prazos nos próximos 7 dias</span><strong>–</strong></button>
+          <button type="button" class="linha-area" id="la-patrimonio-emprestimos" data-permissao="patrimonio" data-ir="patrimonioEmprestimos"><span>Empréstimos atrasados</span><strong>–</strong></button>
+          <button type="button" class="linha-area" id="la-patrimonio-avisos" data-permissao="patrimonio" data-ir="patrimonio"><span>Avisos do patrimônio</span><strong>–</strong></button>
+        </section>
       </div>
     </section>
 
@@ -1554,62 +1632,73 @@
     </section>
 
     <section data-painel="status" hidden>
-      <div class="duas">
-        <div class="cartao">
-          <h2 style="font-size:18px">Situação</h2>
-          <div id="status-linhas"></div>
-          <div style="margin-top:16px;display:flex;gap:8px;flex-wrap:wrap">
-            <button class="botao secundario" id="backup-agora" data-permissao="admin">Fazer backup agora</button>
-            <button class="botao secundario" id="projetar-qr" data-permissao="projetar">Projetar QR no telão</button>
-            <button class="botao secundario" id="projetar-qr-mensagens" data-permissao="projetar">Projetar QR de mensagens</button>
-            <button class="botao secundario" id="projetar-qr-visitante" data-permissao="projetar">Projetar QR de visitante</button>
-            <button class="botao secundario" id="projetar-qr-devocional" data-permissao="projetar">Projetar QR dos devocionais</button>
-            <button class="botao secundario" id="projetar-qr-agenda" data-permissao="projetar" hidden>Projetar QR da agenda</button>
-          </div>
-          <p id="resultado-status" role="status"></p>
+      <!-- Faixa do topo: tudo funcionando (verde) ou o que precisa de atenção (vermelho). -->
+      <div class="faixa-status" id="faixa-status">
+        <span class="faixa-icone" aria-hidden="true"></span>
+        <div class="faixa-texto">
+          <h1 id="faixa-status-titulo">Verificando…</h1>
+          <span id="faixa-status-sub"></span>
         </div>
-        <div class="cartao" style="text-align:center">
-          <h2 style="font-size:18px">QR code dos pedidos de oração</h2>
-          <a href="/qr-oracao.png" download="qr-oracao.png"><img class="qr" src="/qr-oracao.png" alt="QR code para a página de pedidos de oração"></a>
-          <p><a id="link-oracao" href="/oracao" target="_blank"></a></p>
-          <p class="dica">Clique na imagem para baixar e imprimir.</p>
-          <p class="dica" id="dica-acesso">Funciona para quem acessa este endereço.</p>
-        </div>
-        <div class="cartao" style="text-align:center">
-          <h2 style="font-size:18px">QR code da caixa de mensagens</h2>
-          <a href="/qr-mensagens.png" download="qr-mensagens.png"><img class="qr" src="/qr-mensagens.png" alt="QR code para dúvidas, sugestões e críticas"></a>
-          <p><a id="link-mensagens" href="/mensagens" target="_blank"></a></p>
-          <p class="dica">Clique na imagem para baixar e imprimir.</p>
-        </div>
-        <div class="cartao" style="text-align:center" id="cartao-qr-visitante">
-          <h2 style="font-size:18px">QR code do cadastro de visitante</h2>
-          <a href="/qr-visitante.png" download="qr-visitante.png"><img class="qr" src="/qr-visitante.png" alt="QR code para o cadastro de visitante"></a>
-          <p><a id="link-visitante" href="/visitante" target="_blank"></a></p>
-          <p class="dica">Deixe impresso na recepção: o visitante se cadastra pelo celular e já autoriza o uso dos dados (LGPD). Clique na imagem para baixar.</p>
-        </div>
-        <div class="cartao" style="text-align:center">
-          <h2 style="font-size:18px">QR code dos devocionais</h2>
-          <a href="/qr-devocional.png" download="qr-devocional.png"><img class="qr" src="/qr-devocional.png" alt="QR code para a página de devocionais"></a>
-          <p><a id="link-devocional" href="/devocional" target="_blank"></a></p>
-          <p class="dica">Abre o devocional da semana e a assinatura por e-mail. Clique na imagem para baixar e imprimir.</p>
-        </div>
-        <div class="cartao" style="text-align:center" id="cartao-qr-agenda" hidden>
-          <h2 style="font-size:18px">QR code da agenda da igreja</h2>
-          <a href="/qr-agenda.png" download="qr-agenda.png"><img class="qr" src="/qr-agenda.png" alt="QR code para assinar a agenda da igreja no celular"></a>
-          <p><a id="link-agenda" href="/agenda" target="_blank"></a></p>
-          <p class="dica">Quem lê assina a agenda no celular (iPhone ou Google Agenda) e recebe os eventos novos sozinho. Clique na imagem para baixar e imprimir.</p>
-        </div>
-        <div class="cartao">
-          <h2 style="font-size:18px">Mural da recepção</h2>
-          <p>Abra este endereço no navegador da TV (ou de um computador ligado a ela) e toque na tela para ficar em tela cheia:</p>
-          <p><strong>TV de informações:</strong> <a id="link-mural" href="/mural" target="_blank"></a></p>
-          <p class="dica">Mostra recados, cartazes, aniversariantes, motivos de oração públicos, orações respondidas e os QRs de pedidos e mensagens. Nenhum conteúdo da caixa de mensagens aparece no mural.</p>
-          <p><strong>TV de boas-vindas</strong> (logo depois da recepção): <a id="link-mural-boas-vindas" href="/mural" target="_blank"></a></p>
-          <p class="dica">Mostra "Sejam bem-vindos!" com os nomes dos visitantes de hoje que autorizaram ser citados (aparecem segundos depois do cadastro). Sem visitantes, mostra o QR do cadastro.</p>
-          <p><strong>Recepção (celular do obreiro):</strong> <a id="link-recepcao" href="/recepcao" target="_blank"></a></p>
-          <p class="dica">Crie para cada obreiro um usuário com o perfil <em>Recepção</em> em <a href="/acessos">Usuários e acessos</a>. Ele só cadastra visitantes e vê os do dia. <a href="/ajuda/visitantes" target="_blank">Como funciona</a></p>
-        </div>
+        <button type="button" class="botao secundario" id="verificar-status">Verificar agora</button>
       </div>
+      <p id="resultado-status" role="status"></p>
+
+      <section class="cartao secao-status">
+        <h2>Serviços</h2>
+        <div id="status-linhas"></div>
+      </section>
+
+      <section class="cartao secao-status">
+        <h2>QR codes</h2>
+        <p class="dica">Baixe para imprimir ou projete no telão. A arte de cada um se escolhe em Administração.</p>
+        <div class="grade-qr">
+          <div class="qr-item">
+            <a href="/qr-oracao.png" download="qr-oracao.png" class="qr-mini"><img src="/qr-oracao.png" alt="QR code para a página de pedidos de oração"></a>
+            <div><strong>Pedidos de oração</strong><a id="link-oracao" href="/oracao" target="_blank"></a>
+              <span class="qr-acoes"><a class="botao secundario pequeno" href="/qr-oracao.png" download="qr-oracao.png">Baixar</a><button class="botao pequeno" id="projetar-qr" data-permissao="projetar">Projetar</button></span></div>
+          </div>
+          <div class="qr-item">
+            <a href="/qr-mensagens.png" download="qr-mensagens.png" class="qr-mini"><img src="/qr-mensagens.png" alt="QR code para dúvidas, sugestões e críticas"></a>
+            <div><strong>Caixa de mensagens</strong><a id="link-mensagens" href="/mensagens" target="_blank"></a>
+              <span class="qr-acoes"><a class="botao secundario pequeno" href="/qr-mensagens.png" download="qr-mensagens.png">Baixar</a><button class="botao pequeno" id="projetar-qr-mensagens" data-permissao="projetar">Projetar</button></span></div>
+          </div>
+          <div class="qr-item" id="cartao-qr-visitante">
+            <a href="/qr-visitante.png" download="qr-visitante.png" class="qr-mini"><img src="/qr-visitante.png" alt="QR code para o cadastro de visitante"></a>
+            <div><strong>Cadastro de visitante</strong><a id="link-visitante" href="/visitante" target="_blank"></a>
+              <span class="qr-acoes"><a class="botao secundario pequeno" href="/qr-visitante.png" download="qr-visitante.png">Baixar</a><button class="botao pequeno" id="projetar-qr-visitante" data-permissao="projetar">Projetar</button></span></div>
+          </div>
+          <div class="qr-item">
+            <a href="/qr-devocional.png" download="qr-devocional.png" class="qr-mini"><img src="/qr-devocional.png" alt="QR code para a página de devocionais"></a>
+            <div><strong>Devocionais</strong><a id="link-devocional" href="/devocional" target="_blank"></a>
+              <span class="qr-acoes"><a class="botao secundario pequeno" href="/qr-devocional.png" download="qr-devocional.png">Baixar</a><button class="botao pequeno" id="projetar-qr-devocional" data-permissao="projetar">Projetar</button></span></div>
+          </div>
+          <div class="qr-item" id="cartao-qr-agenda" hidden>
+            <a href="/qr-agenda.png" download="qr-agenda.png" class="qr-mini"><img src="/qr-agenda.png" alt="QR code para assinar a agenda da igreja no celular"></a>
+            <div><strong>Agenda da igreja</strong><a id="link-agenda" href="/agenda" target="_blank"></a>
+              <span class="qr-acoes"><a class="botao secundario pequeno" href="/qr-agenda.png" download="qr-agenda.png">Baixar</a><button class="botao pequeno" id="projetar-qr-agenda" data-permissao="projetar" hidden>Projetar</button></span></div>
+          </div>
+        </div>
+      </section>
+
+      <section class="cartao secao-status">
+        <h2>Telas da igreja</h2>
+        <div class="tela-linha">
+          <div><strong>TV de informações (mural)</strong><span class="dica">Recados, cartazes, aniversariantes, motivos públicos, orações respondidas e os QRs. Nada da caixa de mensagens aparece aqui.</span></div>
+          <code id="link-mural"></code>
+          <span class="qr-acoes"><button type="button" class="botao secundario pequeno" data-copiar="link-mural">Copiar link</button><a class="botao secundario pequeno" id="abrir-mural" href="/mural" target="_blank">Abrir</a></span>
+        </div>
+        <div class="tela-linha">
+          <div><strong>TV de boas-vindas</strong><span class="dica">Nomes dos visitantes de hoje que autorizaram ser citados; sem visitantes, o QR do cadastro.</span></div>
+          <code id="link-mural-boas-vindas"></code>
+          <span class="qr-acoes"><button type="button" class="botao secundario pequeno" data-copiar="link-mural-boas-vindas">Copiar link</button><a class="botao secundario pequeno" id="abrir-mural-boas-vindas" href="/mural" target="_blank">Abrir</a></span>
+        </div>
+        <div class="tela-linha">
+          <div><strong>Recepção (celular do obreiro)</strong><span class="dica">Crie para cada obreiro um usuário com o perfil <em>Recepção</em> em <a href="/acessos">Usuários e acessos</a>. <a href="/ajuda/visitantes" target="_blank">Como funciona</a></span></div>
+          <code id="link-recepcao"></code>
+          <span class="qr-acoes"><button type="button" class="botao secundario pequeno" data-copiar="link-recepcao">Copiar link</button><a class="botao secundario pequeno" id="abrir-recepcao" href="/recepcao" target="_blank">Abrir</a></span>
+        </div>
+        <p class="dica">Na TV, abra o endereço no navegador e toque na tela para ficar em tela cheia.</p>
+      </section>
     </section>
   </main>
   </div>
@@ -2103,14 +2192,14 @@
 <script src="/primeiro-acesso.js?v=1"></script>
 <script src="/form-visitante.js?v=2"></script>
 <script src="/menu-lateral.js?v=19"></script>
-<script src="/gestao-casa.js?v=3"></script>
+<script src="/gestao-casa.js?v=4"></script>
 <script src="/atas.js?v=3"></script>
 <script src="/encontros.js?v=7"></script>
 <script src="/materiais.js?v=1"></script>
 <script src="/casais.js?v=9"></script>
 <script src="/devocionais.js?v=4"></script>
 <script src="/aniversarios-inicio.js?v=1"></script>
-<script src="/painel.js?v=45"></script>
+<script src="/painel.js?v=46"></script>
 <script src="/certificado.js?v=1"></script>
 <script src="/acessos-escala.js?v=4"></script>
 <script src="/ministerios.js?v=3"></script>
@@ -2129,6 +2218,6 @@
 <script src="/aviso-whatsapp.js?v=5"></script>
 <script src="/escalas.js?v=30"></script>
 <script src="/bazar.js?v=9"></script>
-<script src="/patrimonio.js?v=8"></script>
+<script src="/patrimonio.js?v=9"></script>
 </body>
 </html>

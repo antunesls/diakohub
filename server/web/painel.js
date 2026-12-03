@@ -152,23 +152,45 @@ document.querySelectorAll('[data-ir]').forEach((b) => b.addEventListener('click'
 const diaIso = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 const ddmm = (d) => d.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' });
 
-function indicador(id, valor, detalhe, alerta = false) {
+/** Número do topo da Visão geral. [nivel]: true (espera ação, teal), 'atencao' (âmbar) ou false. */
+function indicador(id, valor, detalhe, nivel = false) {
   const b = $(id);
   b.querySelector('strong').textContent = valor;
   b.querySelector('small').textContent = detalhe;
-  b.classList.toggle('alerta', alerta);
+  b.classList.toggle('alerta', nivel === true);
+  b.classList.toggle('atencao', nivel === 'atencao');
+}
+
+/** Valor de uma linha de área da Visão geral; [tom]: 'ok', 'aviso' ou nada. */
+function linhaArea(id, valor, tom = '') {
+  const v = $(id)?.querySelector('strong');
+  if (!v) return;
+  v.textContent = valor;
+  v.className = tom;
+}
+
+/** Área sem nenhuma linha que a conta possa ver fica escondida. */
+function esconderAreasVazias() {
+  document.querySelectorAll('[data-painel="inicio"] .area').forEach((a) => {
+    const linhas = [...a.querySelectorAll('.linha-area, #ck-aniversarios-cartao, #la-culto')];
+    a.hidden = !linhas.some((l) => !l.classList.contains('sem-permissao') && !l.closest('.sem-permissao') &&
+      (l.id !== 'ck-aniversarios-cartao' || !l.hidden));
+  });
 }
 
 const vazioCk = (texto) => el('p', { class: 'vazio-ck' }, texto);
 
 async function carregarInicio() {
   const agora = new Date();
-  const hora = agora.getHours();
-  $('saudacao').textContent = hora < 12 ? 'Bom dia!' : hora < 18 ? 'Boa tarde!' : 'Boa noite!';
-  $('hoje').textContent = agora.toLocaleDateString('pt-BR', { weekday: 'long', day: 'numeric', month: 'long' });
-  carregarSistemaInicio();
+  $('hoje').textContent = agora.toLocaleDateString('pt-BR', { weekday: 'long', day: 'numeric', month: 'long' }) +
+    ' · atualizado às ' + agora.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+  carregarSistemaInicio().catch(() => {});
+  if (pode('escalasVer')) carregarCultoInicio(agora).catch(() => {
+    $('la-culto').textContent = 'Não foi possível consultar a escala.';
+  });
+  esconderAreasVazias();
 
-  // Só busca o que o perfil pode ver (os cartões sem permissão já estão escondidos).
+  // Só busca o que o perfil pode ver (as linhas sem permissão já estão escondidas).
   const se = (permissao, caminho, vazio) => (pode(permissao) ? api('GET', caminho) : Promise.resolve(vazio));
   const [listaMotivos, listaMensagens, listaRecados, agenda, membros, cadastros] = await Promise.all([
     se('motivosVer', '/api/motivos', []), se('mensagens', '/api/mensagens', []), se('recados', '/api/recados', []),
@@ -184,125 +206,129 @@ async function carregarInicio() {
 
   const hoje = diaIso(agora);
   const daquiUmaSemana = diaIso(new Date(agora.getFullYear(), agora.getMonth(), agora.getDate() + 7));
+  const plural = (n, um, varios) => `${n} ${n === 1 ? um : varios}`;
 
   // Pedidos
-  const aguardando = motivos.filter((m) => m.status === 'aguardando').sort((a, b) => b.criadoEm.localeCompare(a.criadoEm));
+  const aguardando = motivos.filter((m) => m.status === 'aguardando').length;
   const naLista = motivos.filter((m) => m.status === 'pendente').length;
-  indicador('ind-pedidos', aguardando.length, naLista + ' na lista de oração', aguardando.length > 0);
-  $('ck-pedidos').replaceChildren(...(aguardando.length
-    ? aguardando.slice(0, 3).map((m) => el('div', { class: 'linha-ck' },
-        el('div', { class: 'conteudo' },
-          el('strong', { class: 'texto' }, m.para || m.motivo),
-          el('span', { class: 'sub' }, [TIPOS[m.tipo], dataCurta(m.criadoEm), m.publico ? null : 'particular'].filter(Boolean).join(' · '))),
-        pode('motivosEditar') ? botao('Aprovar', () => api('POST', `/api/motivos/${m.id}/aprovar`).then(carregarInicio), 'pequeno') : null))
-    : [vazioCk('Nenhum pedido aguardando aprovação.')]));
+  indicador('ind-pedidos', aguardando, naLista + ' na lista de oração', aguardando > 0);
+  linhaArea('la-lista-oracao', String(naLista));
 
   // Mensagens
-  const novas = mensagensRecebidas.filter((m) => m.status === 'nova').sort((a, b) => b.criadoEm.localeCompare(a.criadoEm));
+  const novas = mensagensRecebidas.filter((m) => m.status === 'nova').length;
   const emAnalise = mensagensRecebidas.filter((m) => m.status === 'emAnalise').length;
-  indicador('ind-mensagens', novas.length, emAnalise + ' em análise', novas.length > 0);
-  $('ck-mensagens').replaceChildren(...(novas.length
-    ? novas.slice(0, 3).map((m) => el('div', { class: 'linha-ck' },
-        el('div', { class: 'conteudo' },
-          el('span', { class: 'rotulo' }, (nomesMensagem[m.tipo] || m.tipo) + ' · ' + dataCurta(m.criadoEm)),
-          el('span', { class: 'texto' }, m.texto))))
-    : [vazioCk('Nenhuma mensagem nova.')]));
+  indicador('ind-mensagens', novas, emAnalise + ' em análise', novas > 0);
+  linhaArea('la-mensagens-analise', String(emAnalise), emAnalise ? 'aviso' : '');
+
+  // Cadastros feitos pelo link público, esperando revisão.
+  const revisar = cadastros.filter((s) => s.estado === 'pendente' || s.estado === 'processando').length;
+  linhaArea('la-cadastros', String(revisar), revisar ? 'aviso' : '');
 
   // Recados
-  const ativos = listaRecados
-    .filter((r) => !r.validoAte || r.validoAte.slice(0, 10) >= hoje)
-    .sort((a, b) => (b.fixo - a.fixo) || (a.ordem - b.ordem));
+  const ativos = listaRecados.filter((r) => !r.validoAte || r.validoAte.slice(0, 10) >= hoje);
   const vencendo = ativos.filter((r) => r.validoAte && r.validoAte.slice(0, 10) <= daquiUmaSemana).length;
-  indicador('ind-recados', ativos.length,
-    vencendo === 0 ? 'nenhum vence esta semana' : vencendo === 1 ? '1 vence esta semana' : vencendo + ' vencem esta semana');
-  $('ck-recados').replaceChildren(...(ativos.length
-    ? [...ativos.slice(0, 4).map((r) => {
-        const vence = r.validoAte && r.validoAte.slice(0, 10) <= daquiUmaSemana;
-        return el('div', { class: 'linha-ck' },
-          el('div', { class: 'conteudo' },
-            el('span', { class: 'texto' }, r.titulo,
-              r.fixo ? el('span', { class: 'etiqueta' }, 'Fixo') : null,
-              vence ? el('span', { class: 'etiqueta', style: 'color:var(--perigo)' }, 'vence ' + ddmm(new Date(r.validoAte))) : null)));
-      }),
-      ativos.length > 4 ? el('span', { class: 'dica' }, '+ ' + (ativos.length - 4) + ' recados') : null].filter(Boolean)
-    : [vazioCk('Nenhum recado no tablet.')]));
+  linhaArea('la-recados', ativos.length + (vencendo ? ' · ' + plural(vencendo, 'vence', 'vencem') + ' na semana' : ''),
+    vencendo ? 'aviso' : '');
 
   // Agenda
-  $('ck-novo-evento').hidden = !agenda.editavel;
   if (!agenda.configurada) {
     indicador('ind-eventos', '–', 'agenda não configurada');
-    $('ck-eventos').replaceChildren(el('p', { class: 'vazio-ck' }, 'Agenda do Google não configurada.',
-      pode('admin') ? [' ', el('a', { href: '/admin#agenda' }, 'Configurar em Administração'), '.'] : null));
+    linhaArea('la-evento', 'agenda não configurada');
   } else {
     const eventos = agenda.eventos;
-    indicador('ind-eventos', eventos.length, eventos.length ? 'próximo: ' + eventos[0].dia.split(',')[0].toLowerCase() + ', ' + eventos[0].horario : 'nada marcado');
-    $('ck-eventos').replaceChildren(...(eventos.length
-      ? eventos.slice(0, 4).map((e) => {
-          const inicio = new Date(e.inicio);
-          return el('div', { class: 'linha-ck' },
-            el('span', { class: 'data-ck' + (diaIso(inicio) === hoje ? ' hoje' : '') },
-              inicio.toLocaleDateString('pt-BR', { weekday: 'short' }).replace('.', ''),
-              el('strong', {}, String(inicio.getDate()))),
-            el('div', { class: 'conteudo' },
-              el('strong', { class: 'texto' }, e.titulo),
-              el('span', { class: 'sub' }, [e.horario, e.local].filter(Boolean).join(' · '))));
-        })
-      : [vazioCk('Nenhum evento nos próximos 7 dias.')]));
+    const proximo = eventos[0];
+    indicador('ind-eventos', eventos.length, proximo ? 'próximo: ' + proximo.dia.split(',')[0].toLowerCase() + ', ' + proximo.horario : 'nada marcado');
+    linhaArea('la-evento', proximo ? `${proximo.titulo} · ${proximo.dia.split(',')[0].toLowerCase()}, ${proximo.horario}` : 'nada nos próximos 7 dias');
   }
 
   // Aniversários pessoais e de casamento (hoje e nos próximos 6 dias).
   await carregarAniversariosInicio(membros, agora);
 
-  if (pode('visitantes')) carregarVisitantesInicio().catch(() => {});
+  if (pode('visitantes')) await carregarVisitantesInicio().catch(() => {});
+  esconderAreasVazias();
 }
 
-/** Cartão "Visitantes de hoje": quem chegou, quem pode ser citado e o botão do telão. */
+/** Visitantes de hoje: o número, quem falta citar e o botão do telão. */
 async function carregarVisitantesInicio() {
   const doDia = (await api('GET', '/api/visitas?desde=' + diaIso(new Date()))).filter((v) => v.data === diaIso(new Date()));
   const pendentes = doDia.filter((v) => v.mencionar && !v.mencionadaEm);
-  $('ck-visitantes').replaceChildren(...(doDia.length ? [
-    ...doDia.slice().reverse().map((v) => el('div', { class: 'par' },
-      el('span', {}, v.nome, ' ', el('span', { class: 'dica' }, v.primeiraVez ? '· 1ª visita' : '· voltou')),
-      !v.mencionar ? el('span', { class: 'dica' }, 'não citar')
-        : v.mencionadaEm ? el('span', { class: 'dica' }, 'citado ✓')
-          : el('strong', { style: 'color:var(--primaria)' }, 'citar'))),
-    pode('projetar') && pendentes.length
-      ? el('p', { style: 'margin:10px 0 0' }, botao(`Projetar boas-vindas (${pendentes.length})`, async (e) => {
-        e.target.disabled = true;
-        try {
-          const r = await api('POST', '/api/projetar/boas-vindas');
-          if (r.status && r.status !== 'ok') throw new Error(r.error || 'O Holyrics não aceitou.');
-          await carregarVisitantesInicio();
-        } catch (err) {
-          e.target.disabled = false;
-          $('ck-visitantes').append(el('p', { class: 'erro' }, err.message));
-        }
-      }, 'pequeno'))
-      : null,
-  ].filter(Boolean) : [vazioCk('Nenhum visitante cadastrado hoje.')]));
+  const primeira = doDia.filter((v) => v.primeiraVez).length;
+  indicador('ind-visitantes', doDia.length,
+    doDia.length ? `${primeira} na 1ª visita · ${pendentes.length} para citar` : 'nenhum cadastrado hoje', pendentes.length ? 'atencao' : false);
+  linhaArea('la-visitantes', doDia.length ? `${doDia.length} · ${pendentes.length} para citar` : '0', pendentes.length ? 'aviso' : '');
+  $('ck-visitantes').replaceChildren(...(pode('projetar') && pendentes.length
+    ? [el('p', { style: 'margin:0' }, botao(`Projetar boas-vindas (${pendentes.length})`, async (e) => {
+      e.target.disabled = true;
+      try {
+        const r = await api('POST', '/api/projetar/boas-vindas');
+        if (r.status && r.status !== 'ok') throw new Error(r.error || 'O Holyrics não aceitou.');
+        await carregarVisitantesInicio();
+      } catch (err) {
+        e.target.disabled = false;
+        $('ck-visitantes').append(el('p', { class: 'erro' }, err.message));
+      }
+    }, 'pequeno'))]
+    : []));
 }
 $('ck-acompanhamento').addEventListener('click', async () => {
   await carregarMembros();
   abrirAcompanhamento();
 });
 
-/** O estado consulta o Holyrics e pode demorar; carrega à parte para não segurar o resto. */
+/** Próximo culto da escala (deste mês ou do próximo) e as vagas de cada escala que a conta vê. */
+async function carregarCultoInicio(agora) {
+  const mes = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+  const hoje = diaIso(agora);
+  let dados = await api('GET', '/api/escalas?mes=' + mes(agora));
+  let culto = dados.cultos.filter((c) => c.data >= hoje).sort((a, b) => (a.data + a.hora).localeCompare(b.data + b.hora))[0];
+  if (!culto) {
+    dados = await api('GET', '/api/escalas?mes=' + mes(new Date(agora.getFullYear(), agora.getMonth() + 1, 1)));
+    culto = dados.cultos.slice().sort((a, b) => (a.data + a.hora).localeCompare(b.data + b.hora))[0];
+  }
+  if (!culto) {
+    indicador('ind-escala', '–', 'nenhum culto na escala');
+    $('la-culto').textContent = 'Nenhum culto marcado na escala.';
+    $('la-escalas').replaceChildren();
+    return;
+  }
+  const dia = new Date(culto.data + 'T12:00:00').toLocaleDateString('pt-BR', { weekday: 'short', day: 'numeric', month: 'numeric' }).replace('.', '');
+  $('la-culto').textContent = `${culto.nome || 'Culto'} · ${dia}, ${culto.horaTexto || culto.hora}${culto.ceia ? ' · Santa Ceia' : ''}`;
+  let vagas = 0;
+  const faltas = [];
+  const linhas = dados.escalas.map((t) => {
+    const daEscala = typeof cultosDaEscala === 'function' ? cultosDaEscala([culto], t.id).length > 0 : true;
+    const funcoes = daEscala ? (culto.funcoes[t.id] || []) : [];
+    const vazias = funcoes.filter((f) => !((culto[t.id] || {})[f] || []).length);
+    vagas += vazias.length;
+    if (vazias.length) faltas.push(t.nome.toLowerCase());
+    const valor = !funcoes.length ? 'sem escala neste culto' : vazias.length ? `falta ${vazias.length} · ${vazias.join(', ').toLowerCase()}` : 'completa';
+    return el('button', { type: 'button', class: 'linha-area', onclick: () => mostrarAba('escalas') },
+      el('span', {}, t.nome), el('strong', { class: !funcoes.length ? '' : vazias.length ? 'aviso' : 'ok' }, valor));
+  });
+  $('la-escalas').replaceChildren(...linhas);
+  indicador('ind-escala', vagas, vagas ? `${dia.split(',')[0]}: ${faltas.join(', ')}` : `${dia.split(',')[0]}: escala completa`, vagas ? 'atencao' : false);
+}
+
+/** Selo do sistema no topo da Visão geral: os detalhes ficam na aba Status. */
 async function carregarSistemaInicio() {
-  const [est, historico] = await Promise.all([api('GET', '/api/estado'), api('GET', '/api/historico?limite=1')]);
+  const est = await api('GET', '/api/estado');
   estado = est;
-  const situacao = (ok, texto) => el('strong', { style: 'color:' + (ok ? 'var(--ok)' : 'var(--perigo)') },
-    el('span', { class: 'ponto', style: 'background:currentColor' }), texto);
-  const ultima = historico[0];
-  $('ck-sistema').replaceChildren(...[
-    est.modo === 'agente'
-      ? el('div', { class: 'par' }, el('span', {}, 'PC da igreja (agente)'), situacao(est.agenteConectado, est.agenteConectado ? 'Conectado' : 'Desconectado'))
-      : null,
-    el('div', { class: 'par' }, el('span', {}, 'Holyrics'), situacao(est.holyricsConectado, est.holyricsConectado ? 'Conectado' : 'Sem conexão')),
-    el('div', { class: 'par' }, el('span', {}, 'Último backup'),
-      est.backupConfigurado ? el('strong', {}, est.ultimoBackup ? dataCurta(est.ultimoBackup) : 'ainda não feito') : situacao(false, 'Desativado')),
-    el('div', { class: 'par' }, el('span', {}, 'Última projeção'),
-      el('strong', {}, ultima ? dataCurta(ultima.quando) : 'nenhuma')),
-    ...(est.alertasBackup || []).map((a) => el('p', { class: 'erro', role: 'alert' }, a))].filter(Boolean));
+  const problemas = problemasDoSistema(est);
+  const selo = $('selo-sistema');
+  selo.hidden = false;
+  selo.classList.toggle('problema', problemas.length > 0);
+  selo.textContent = problemas.length ? problemas[0] + (problemas.length > 1 ? ` (+${problemas.length - 1})` : '') : 'Sistema ok';
+  selo.title = problemas.length ? problemas.join('\n') : 'Ver detalhes em Status';
+}
+
+/** O que precisa de atenção no servidor, em frases curtas (vazio = tudo funcionando). */
+function problemasDoSistema(est) {
+  return [
+    est.modo === 'agente' && !est.agenteConectado ? 'PC da igreja desconectado' : null,
+    !est.holyricsConectado ? 'Holyrics sem conexão' : null,
+    !est.backupConfigurado ? 'Backup desativado' : null,
+    ...(est.alertasBackup || []),
+  ].filter(Boolean);
 }
 
 // ---------- Caixa de mensagens (privada) ----------
@@ -771,7 +797,6 @@ function recarregarAgendaVisivel() {
 }
 
 $('novo-evento').addEventListener('click', () => editarEvento(null));
-$('ck-novo-evento').addEventListener('click', () => editarEvento(null));
 
 async function criarRecadoDoEvento(e) {
   cartazes = await api('GET', '/api/cartazes');
@@ -2404,23 +2429,48 @@ let estado = {};
 
 async function carregarStatus() {
   estado = await api('GET', '/api/estado');
-  const linha = (rotulo, valor, ok) => el('div', { class: 'status-linha' },
-    el('span', {}, rotulo),
-    el('strong', {}, ok === undefined ? null : el('span', { class: 'ponto', style: 'background:' + (ok ? 'var(--ok)' : 'var(--perigo)') }), valor));
+  const verificado = new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+
+  // Faixa do topo: verde com tudo certo; vermelha com a lista do que precisa de atenção.
+  const problemas = problemasDoSistema(estado);
+  $('faixa-status').classList.toggle('problema', problemas.length > 0);
+  $('faixa-status-titulo').textContent = problemas.length
+    ? (problemas.length === 1 ? problemas[0] : `${problemas.length} pontos precisam de atenção`) : 'Tudo funcionando';
+  $('faixa-status-sub').textContent = (problemas.length > 1 ? problemas.join(' · ') + ' — ' : '') +
+    `Verificado às ${verificado} · servidor na versão ${estado.versao}`;
+
+  // Serviços: ponto verde/vermelho (cinza = só informação), detalhe e a ação, quando há.
+  const linha = (nome, detalhe, ok, acao = null) => el('div', { class: 'status-linha' },
+    el('span', { class: 'ponto', style: 'background:' + (ok === undefined ? 'var(--borda)' : ok ? 'var(--ok)' : 'var(--perigo)') }),
+    el('strong', {}, nome), el('span', { class: 'detalhe' }, detalhe), acao);
+  const alertas = estado.alertasBackup || [];
+  const fazerBackup = pode('admin') && estado.backupConfigurado ? botao('Fazer backup agora', async (e) => {
+    e.target.disabled = true;
+    try {
+      const r = await api('POST', '/api/backup');
+      mensagem($('resultado-status'), 'Backup gravado em ' + r.arquivo);
+      await carregarStatus();
+    } catch (err) {
+      e.target.disabled = false;
+      mensagem($('resultado-status'), err.message, false);
+    }
+  }) : null;
   $('status-linhas').replaceChildren(...[
+    linha('Holyrics', estado.holyricsConectado ? (estado.modo === 'agente' ? 'Conectado pelo PC da igreja' : 'Conectado') : 'Sem conexão', estado.holyricsConectado),
     estado.modo === 'agente'
-      ? linha('PC da igreja (agente)', estado.agenteConectado ? 'Conectado' + (estado.agenteVersao ? ' · ' + estado.agenteVersao : '') : 'Desconectado' + (estado.agenteVistoEm ? ' · visto ' + dataCurta(estado.agenteVistoEm) : ''), estado.agenteConectado)
+      ? linha('PC da igreja (agente)', estado.agenteConectado
+        ? 'Conectado' + (estado.agenteVersao ? ' · agente ' + estado.agenteVersao : '')
+        : 'Desconectado' + (estado.agenteVistoEm ? ' · visto ' + dataCurta(estado.agenteVistoEm) : ''), estado.agenteConectado)
       : null,
-    linha('Holyrics', estado.holyricsConectado ? 'Conectado' : 'Sem conexão', estado.holyricsConectado),
-    linha('Cartazes no Holyrics', estado.cartazesNoHolyrics ? 'Sim' : 'Não configurado', estado.cartazesNoHolyrics),
-    linha('Backup', estado.backupConfigurado ? (estado.ultimoBackup ? 'Último: ' + dataCurta(estado.ultimoBackup) : 'Ainda não feito') : 'Desativado',
-      estado.backupConfigurado && !(estado.alertasBackup || []).length),
+    linha('Cartazes no Holyrics', estado.cartazesNoHolyrics ? 'Configurado' : 'Não configurado', estado.cartazesNoHolyrics),
+    linha('Backup no servidor', estado.backupConfigurado
+      ? (estado.ultimoBackup ? 'Último: ' + dataCurta(estado.ultimoBackup) : 'Ainda não feito') : 'Desativado',
+    estado.backupConfigurado && !alertas.length, fazerBackup),
     estado.modo === 'agente'
-      ? linha('Cópia do backup no PC da igreja', estado.copiaBackupPc ? dataCurta(estado.copiaBackupPc) : 'Ainda não feita', !!estado.copiaBackupPc)
+      ? linha('Cópia do backup no PC', estado.copiaBackupPc ? dataCurta(estado.copiaBackupPc) : 'Ainda não feita', !!estado.copiaBackupPc)
       : null,
-    linha('Pedidos aguardando', String(estado.aguardandoAprovacao)),
     linha('Versão do servidor', estado.versao),
-    ...(estado.alertasBackup || []).map((a) => el('p', { class: 'erro', role: 'alert' }, a))].filter(Boolean));
+    ...alertas.map((a) => el('p', { class: 'erro', role: 'alert' }, a))].filter(Boolean));
   $('link-oracao').textContent = estado.urlOracao;
   $('link-oracao').href = estado.urlOracao;
   $('link-mensagens').textContent = estado.urlMensagens;
@@ -2444,26 +2494,27 @@ async function carregarStatus() {
   }
   const urlMural = estado.urlOracao.replace(/\/oracao$/, '/mural') +
     (estado.chaveMural ? '?chave=' + encodeURIComponent(estado.chaveMural) : '');
-  $('link-mural').textContent = urlMural;
-  $('link-mural').href = urlMural;
   const urlBoasVindas = urlMural + (urlMural.includes('?') ? '&' : '?') + 'tela=boas-vindas';
-  $('link-mural-boas-vindas').textContent = urlBoasVindas;
-  $('link-mural-boas-vindas').href = urlBoasVindas;
   const urlRecepcao = estado.urlOracao.replace(/\/oracao$/, '/recepcao');
-  $('link-recepcao').textContent = urlRecepcao;
-  $('link-recepcao').href = urlRecepcao;
-  $('backup-agora').disabled = !estado.backupConfigurado;
+  for (const [id, url] of [['mural', urlMural], ['mural-boas-vindas', urlBoasVindas], ['recepcao', urlRecepcao]]) {
+    $('link-' + id).textContent = url;
+    $('abrir-' + id).href = url;
+  }
 }
 
-$('backup-agora').addEventListener('click', async () => {
-  try {
-    const r = await api('POST', '/api/backup');
-    mensagem($('resultado-status'), 'Backup gravado em ' + r.arquivo);
-    carregarStatus();
-  } catch (err) {
-    mensagem($('resultado-status'), err.message, false);
-  }
+$('verificar-status').addEventListener('click', async (e) => {
+  e.target.disabled = true;
+  try { await carregarStatus(); } catch (err) { mensagem($('resultado-status'), err.message, false); }
+  e.target.disabled = false;
 });
+document.querySelectorAll('[data-copiar]').forEach((b) => b.addEventListener('click', async () => {
+  try {
+    await navigator.clipboard.writeText($(b.dataset.copiar).textContent);
+    mensagem($('resultado-status'), 'Link copiado.', true);
+  } catch (_) {
+    mensagem($('resultado-status'), 'Não foi possível copiar. Selecione o endereço e copie à mão.', false);
+  }
+}));
 
 $('projetar-qr').addEventListener('click', async () => {
   const r = await api('POST', '/api/holyrics/ShowImage', { file: estado.qrHolyrics });

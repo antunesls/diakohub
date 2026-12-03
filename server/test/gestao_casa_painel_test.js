@@ -29,7 +29,8 @@ test('painel e menu mostram atrasadas e próximas, e diálogo da Casa permite fo
   const html = fs.readFileSync(path.join(__dirname, '../web/painel.html'), 'utf8');
   const script = fs.readFileSync(path.join(__dirname, '../web/gestao-casa.js'), 'utf8');
   assert.match(html, /id="ind-casa"[^>]*data-permissao="gestaoCasa"/);
-  assert.match(html, /id="ck-casa"/);
+  assert.match(html, /id="la-casa-atrasadas"[^>]*data-permissao="gestaoCasa"/);
+  assert.match(html, /id="la-casa-semana"[^>]*data-permissao="gestaoCasa"/);
   assert.match(script, /function atualizarResumoCasa\(/);
   assert.match(script, /badge\.textContent\s*=\s*[^;]*proxim/);
   assert.match(html, /dialog\.dialogo-largo form\.casa-form\s*\{[^}]*overflow-y:\s*auto/);

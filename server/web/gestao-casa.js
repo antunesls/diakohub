@@ -26,13 +26,13 @@ function atualizarResumoCasa(dados) {
   const pendentes = dados.tarefas.filter((t) => !['concluida', 'cancelada'].includes(t.estado));
   const atrasadas = pendentes.filter((t) => t.prazo < hoje);
   const proximas = pendentes.filter((t) => t.prazo >= hoje && t.prazo <= semana);
-  indicador('ind-casa', atrasadas.length, `${proximas.length} vencem nos próximos 7 dias`, atrasadas.length > 0);
-  $('ck-casa').replaceChildren(...(atrasadas.length || proximas.length
-    ? [...atrasadas, ...proximas].slice(0, 4).map((t) =>
-        el('div', { class: 'linha-ck' }, el('div', { class: 'conteudo' },
-          el('strong', { class: 'texto' }, t.titulo),
-          el('span', { class: 'sub' }, `${t.prazo < hoje ? 'Atrasada' : 'Prazo'} · ${dataCasa(t.prazo)} · ${t.local || 'Local não informado'}`))))
-    : [el('p', { class: 'vazio-ck' }, 'Nenhum prazo atrasado ou próximo.')]));
+  indicador('ind-casa', atrasadas.length,
+    atrasadas.length ? `${atrasadas.length === 1 ? 'venceu' : 'venceram'} · ${proximas.length} nos próximos 7 dias` : `${proximas.length} vencem nos próximos 7 dias`,
+    atrasadas.length > 0 ? 'atencao' : false);
+  // Linhas da área Casa e patrimônio: a primeira atrasada (ou próxima) aparece pelo nome.
+  const primeira = (lista) => lista.length ? ` · ${lista[0].titulo}` : '';
+  linhaArea('la-casa-atrasadas', atrasadas.length + primeira(atrasadas), atrasadas.length ? 'aviso' : '');
+  linhaArea('la-casa-semana', proximas.length + primeira(proximas));
 }
 
 async function carregarCasa() {
