@@ -747,13 +747,15 @@ $('escala-imagem')?.addEventListener('click', async () => {
       semanas,
       formato: 'paisagem',
       semana: '',
-      blocosPara: (formato, semana) => montarImagemEscala({
+      qualidade: 'alta',
+      blocosPara: (formato, semana, qualidade) => montarImagemEscala({
         titulo: tipoEscala(tipo).titulo,
         subtitulo: semana ? `Semana de ${rotuloSemanaEscala(semana)} · ${mesTexto}` : mesTexto,
         tipo,
         mes: escala.mes,
         formato,
         semana,
+        qualidade,
         ordemFuncoes: tipoEscala(tipo).funcoes,
         nomes: escala.nomesGrade || {},
         rodape: location.origin + '/minha-escala',

@@ -229,7 +229,7 @@ pw.Widget _celula(String texto,
     bool negrito = false,
     pw.Alignment alinhamento = pw.Alignment.centerLeft,
     bool alternada = false,
-    double tamanho = 9}) {
+    double tamanho = 10}) {
   return pw.Container(
     padding: const pw.EdgeInsets.symmetric(vertical: 6, horizontal: 5),
     color: fundo ?? (alternada ? _linhaAlternada : null),
@@ -253,17 +253,17 @@ pw.Widget _celulaCulto(CultoEscalaPdf c, {required bool alternada}) {
         pw.Column(crossAxisAlignment: pw.CrossAxisAlignment.start, children: [
       pw.Text('${c.rotulo} · ${c.hora}',
           style: pw.TextStyle(
-              fontSize: 9.5,
+              fontSize: 10.5,
               fontWeight: pw.FontWeight.bold,
               color: _verdeEscuro)),
       if (detalhe.isNotEmpty)
-        pw.Text(detalhe, style: pw.TextStyle(fontSize: 8, color: _cinza)),
+        pw.Text(detalhe, style: pw.TextStyle(fontSize: 9, color: _cinza)),
       if (c.observacao.isNotEmpty)
         pw.Padding(
           padding: const pw.EdgeInsets.only(top: 3),
           child: pw.Text('Obs.: ${_notaResumo(c.observacao)}',
               style: pw.TextStyle(
-                  fontSize: 7.5,
+                  fontSize: 8.5,
                   fontStyle: pw.FontStyle.italic,
                   color: _verde)),
         ),
@@ -283,7 +283,7 @@ pw.Widget _celulaMusicas(CultoEscalaPdf c, {required bool alternada}) =>
               children: [
                 for (final (i, m) in c.musicas.indexed)
                   pw.Text('${i + 1}. ${m.texto}',
-                      style: const pw.TextStyle(fontSize: 8.5)),
+                      style: const pw.TextStyle(fontSize: 9.5)),
               ],
             ),
     );
@@ -315,7 +315,7 @@ pw.Widget _cartao(CultoEscalaPdf c, {required bool comMusicas}) {
                   fontWeight: pw.FontWeight.bold,
                   color: _verdeEscuro)),
           if (detalhe.isNotEmpty)
-            pw.Text(detalhe, style: pw.TextStyle(fontSize: 9, color: _cinza)),
+            pw.Text(detalhe, style: pw.TextStyle(fontSize: 10, color: _cinza)),
         ],
       ),
       if (c.funcoes.isNotEmpty)
@@ -332,7 +332,7 @@ pw.Widget _cartao(CultoEscalaPdf c, {required bool comMusicas}) {
                               pw.BorderSide(color: _bordaClara, width: .5))),
                   child: pw.Text(f.nome,
                       style: pw.TextStyle(
-                          fontSize: 9,
+                          fontSize: 10,
                           fontWeight: pw.FontWeight.bold,
                           color: _verde)),
                 ),
@@ -344,7 +344,7 @@ pw.Widget _cartao(CultoEscalaPdf c, {required bool comMusicas}) {
                           bottom:
                               pw.BorderSide(color: _bordaClara, width: .5))),
                   child: pw.Text(f.pessoas.join(', '),
-                      style: const pw.TextStyle(fontSize: 10)),
+                      style: const pw.TextStyle(fontSize: 11)),
                 ),
               ]),
           ],
@@ -356,7 +356,7 @@ pw.Widget _cartao(CultoEscalaPdf c, {required bool comMusicas}) {
           color: _linhaAlternada,
           child: pw.Text('Obs.: ${_notaResumo(c.observacao)}',
               style: pw.TextStyle(
-                  fontSize: 9.5,
+                  fontSize: 10.5,
                   fontStyle: pw.FontStyle.italic,
                   color: _verdeEscuro)),
         ),
@@ -368,12 +368,12 @@ pw.Widget _cartao(CultoEscalaPdf c, {required bool comMusicas}) {
               children: [
                 pw.Text('Músicas',
                     style: pw.TextStyle(
-                        fontSize: 10,
+                        fontSize: 11,
                         fontWeight: pw.FontWeight.bold,
                         color: _verdeEscuro)),
                 for (final (i, m) in c.musicas.indexed)
                   pw.Text('${i + 1}. ${m.texto}',
-                      style: const pw.TextStyle(fontSize: 10)),
+                      style: const pw.TextStyle(fontSize: 11)),
               ]),
         ),
     ]),

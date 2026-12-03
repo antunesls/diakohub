@@ -8,6 +8,20 @@ const FONTE_IMAGEM_ESCALA = 'Inter, "Segoe UI", system-ui, -apple-system, Arial,
 const fonteImagemEscala = (peso, px) => `${peso} ${px}px ${FONTE_IMAGEM_ESCALA}`;
 const CORES_IMAGEM_ESCALA = { fundo: '#f7f5f0', cartao: '#ffffff', borda: '#e4e0d6', texto: '#2e2d2a', suave: '#5f5c55', primaria: '#1f5f5b', primariaEscura: '#16443f', linhaAlternada: '#faf8f4', neutro: '#f1eee6' };
 
+/** Qualidade escolhida vira fator de pixels; Alta (2×) é o padrão. */
+const FATORES_IMAGEM_ESCALA = { padrao: 1, alta: 2, maxima: 3 };
+function escalaImagemEscala(qualidade) {
+  if (typeof qualidade === 'number') return Math.min(3, Math.max(1, Math.round(qualidade)));
+  return FATORES_IMAGEM_ESCALA[qualidade] || 2;
+}
+
+/** Limite de altura do canvas (celulares antigos): cai para 2× e depois 1× se precisar. */
+function fatorImagemEscala(blocos, alturaLogica = 0) {
+  let fator = escalaImagemEscala(blocos?.qualidade);
+  while (fator > 1 && alturaLogica * fator > 20000) fator -= 1;
+  return fator;
+}
+
 /** Só cultos com pelo menos uma pessoa na aba pedida (mesma regra do PDF). */
 function cultosDaImagemEscala(cultos, tipo) {
   return (cultos || []).filter((c) => (c?.funcoes?.[tipo] || []).some((f) => (c[tipo]?.[f] || []).length > 0));
@@ -40,7 +54,7 @@ function primeiroNomeImagemEscala(nome) {
 }
 
 /** Conteúdo da imagem em blocos de texto: sem HTML, sem dado interno e sem culto vazio. */
-function montarImagemEscala({ titulo, subtitulo, tipo, mes, formato = 'retrato', semana = '', cultos, ordemFuncoes = [], nomes = {}, rodape }) {
+function montarImagemEscala({ titulo, subtitulo, tipo, mes, formato = 'retrato', semana = '', qualidade = 'alta', cultos, ordemFuncoes = [], nomes = {}, rodape }) {
   const lista = cultosDaImagemEscala(cultos, tipo).map((c) => ({
     data: `${c.rotulo} · ${c.horaTexto}`,
     nome: c.nome || '',
@@ -59,6 +73,7 @@ function montarImagemEscala({ titulo, subtitulo, tipo, mes, formato = 'retrato',
     mes,
     formato: formato === 'paisagem' ? 'paisagem' : 'retrato',
     semana: semana || '',
+    qualidade: FATORES_IMAGEM_ESCALA[qualidade] ? qualidade : 'alta',
     rodape: String(rodape || ''),
     colunas: colunasImagemEscala(lista, tipo, ordemFuncoes),
     cultos: lista,
@@ -370,20 +385,26 @@ function carregarImagemEscala(url) {
   });
 }
 
-/** Monta o canvas na largura do formato e na altura do conteúdo. */
+/** Monta o canvas na largura do formato e na altura do conteúdo, no fator da qualidade. */
 async function gerarImagemEscala(blocos) {
   // As fontes da página precisam estar disponíveis antes de medir o texto.
   try {
     await Promise.all([document.fonts.load(fonteImagemEscala(700, 38)), document.fonts.load(fonteImagemEscala(400, 22))]);
   } catch (_) { /* segue com a fonte de reserva */ }
+  const largura = larguraImagemEscala(blocos);
   const logo = await carregarImagemEscala('/logo.png');
+  // Medir no tamanho lógico: o fator não pode estourar o limite de dimensão do canvas.
+  const medida = document.createElement('canvas');
+  medida.width = largura;
+  medida.height = 20000;
+  const alturaLogica = desenharImagemEscala(medida.getContext('2d'), blocos, { medir: true, logo });
+  const fator = fatorImagemEscala(blocos, alturaLogica);
   const canvas = document.createElement('canvas');
-  canvas.width = larguraImagemEscala(blocos);
-  canvas.height = 30000;
+  canvas.width = Math.round(largura * fator);
+  canvas.height = Math.round(Math.max(alturaLogica, 600) * fator);
   const ctx = canvas.getContext('2d');
-  const altura = desenharImagemEscala(ctx, blocos, { medir: true, logo });
-  canvas.height = Math.min(Math.max(altura, 600), 30000);
-  desenharImagemEscala(canvas.getContext('2d'), blocos, { logo });
+  ctx.setTransform(fator, 0, 0, fator, 0, 0);
+  desenharImagemEscala(ctx, blocos, { logo });
   return canvas;
 }
 
@@ -396,6 +417,7 @@ function blobImagemEscala(canvas) {
 // ---------- Janela de prévia (só no navegador) ----------
 
 const imagemEscalaAtual = { canvas: null, blob: null, nome: '' };
+let qualidadePreferidaImagemEscala = 'alta'; // Alta (2×) é o padrão
 let gerandoImagemEscala = false;
 
 function podeCompartilharImagemEscala(blob, nome) {
@@ -419,7 +441,27 @@ function controlesImagemEscala({ semanas, escolhido, aoMudar }) {
   const pintarFormatos = () => {
     for (const b of formatos.querySelectorAll('[data-formato]')) b.setAttribute('aria-pressed', String(b.dataset.formato === escolhido.formato));
   };
-  const partes = [el('div', { class: 'campo' }, el('label', {}, 'Formato'), formatos)];
+
+  const qualidades = el('div', { class: 'imagem-escala-qualidades', role: 'radiogroup', 'aria-label': 'Qualidade da imagem' },
+    ...[['padrao', 'Padrão', '1×'], ['alta', 'Alta', '2×'], ['maxima', 'Máxima', '3×']]
+      .map(([valor, nome, rotulo]) => el('button', {
+        type: 'button', 'data-qualidade': valor, 'aria-pressed': String(escolhido.qualidade === valor),
+        onclick: () => {
+          escolhido.qualidade = valor;
+          qualidadePreferidaImagemEscala = valor;
+          pintarQualidades();
+          aoMudar();
+        },
+      }, el('strong', {}, nome), el('span', {}, rotulo))));
+  const pintarQualidades = () => {
+    for (const b of qualidades.querySelectorAll('[data-qualidade]')) b.setAttribute('aria-pressed', String(b.dataset.qualidade === escolhido.qualidade));
+  };
+
+  const partes = [
+    el('div', { class: 'campo' }, el('label', {}, 'Formato'), formatos),
+    el('div', { class: 'campo' }, el('label', {}, 'Qualidade'), qualidades,
+      el('p', { class: 'dica' }, 'Alta (2×) já fica nítida no celular; Máxima (3×) vale para imprimir ou enviar como documento.')),
+  ];
   if (semanas.length > 1) {
     const select = el('select', { id: 'imagem-escala-semana' },
       new Option('Todas as semanas', ''),
@@ -433,16 +475,16 @@ function controlesImagemEscala({ semanas, escolhido, aoMudar }) {
 }
 
 /**
- * Abre a prévia. `blocosPara(formato, semana)` devolve o conteúdo já montado para a escolha atual.
+ * Abre a prévia. `blocosPara(formato, semana, qualidade)` devolve o conteúdo já montado.
  */
-async function abrirImagemEscala({ semanas = [], formato = 'retrato', semana = '', blocosPara }) {
+async function abrirImagemEscala({ semanas = [], formato = 'retrato', semana = '', qualidade = '', blocosPara }) {
   const dlg = $('dlg-imagem-escala');
   if (!dlg || dlg.open || gerandoImagemEscala) return; // clique duplo não abre duas janelas
   const controles = $('imagem-escala-controles');
   const previa = $('imagem-escala-previa');
   const resultado = $('imagem-escala-resultado');
   const compartilhar = $('imagem-escala-compartilhar');
-  const escolhido = { formato, semana };
+  const escolhido = { formato, semana, qualidade: FATORES_IMAGEM_ESCALA[qualidade] ? qualidade : qualidadePreferidaImagemEscala };
   let versao = 0;
 
   async function atualizar() {
@@ -454,7 +496,7 @@ async function abrirImagemEscala({ semanas = [], formato = 'retrato', semana = '
     if (compartilhar) compartilhar.hidden = true;
     previa.replaceChildren(el('p', { class: 'dica' }, 'Gerando a imagem…'));
     try {
-      const blocos = blocosPara(escolhido.formato, escolhido.semana);
+      const blocos = blocosPara(escolhido.formato, escolhido.semana, escolhido.qualidade);
       if (!blocos.cultos.length) {
         previa.replaceChildren(el('p', { class: 'dica' }, 'Nenhuma pessoa escalada neste período.'));
         mensagem(resultado, 'Nenhuma pessoa escalada neste período.', false);
@@ -525,6 +567,7 @@ if (typeof module !== 'undefined' && module.exports) {
   module.exports = {
     cultosDaImagemEscala, linhaMusicaEscala, montarImagemEscala, quebrarTextoEscala, nomeArquivoImagemEscala, primeiroNomeImagemEscala,
     colunasImagemEscala, notaExtensaImagemEscala, notaResumoImagemEscala, larguraImagemEscala,
+    escalaImagemEscala, fatorImagemEscala,
     LARGURA_RETRATO_IMAGEM_ESCALA, LARGURA_PAISAGEM_IMAGEM_ESCALA,
   };
 }

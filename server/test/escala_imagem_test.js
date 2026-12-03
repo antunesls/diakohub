@@ -5,6 +5,7 @@ const path = require('node:path');
 const {
   cultosDaImagemEscala, linhaMusicaEscala, montarImagemEscala, quebrarTextoEscala, nomeArquivoImagemEscala,
   colunasImagemEscala, notaExtensaImagemEscala, notaResumoImagemEscala, larguraImagemEscala, primeiroNomeImagemEscala,
+  escalaImagemEscala, fatorImagemEscala,
 } = require('../web/escala-imagem.js');
 
 const web = (nome) => fs.readFileSync(path.join(__dirname, '../web', nome), 'utf8');
@@ -137,6 +138,33 @@ test('nomes curtos como no PDF: primeiro nome, título junto e inicial quando o 
   assert.deepEqual(blocos.cultos[0].funcoes.map((f) => f.pessoas), [['Ana P.'], ['Bia', 'Caio']]);
 });
 
+test('qualidade vira fator de pixels e Alta (2×) é o padrão', () => {
+  assert.equal(escalaImagemEscala('padrao'), 1);
+  assert.equal(escalaImagemEscala('alta'), 2);
+  assert.equal(escalaImagemEscala('maxima'), 3);
+  assert.equal(escalaImagemEscala(undefined), 2, 'sem escolha usa Alta');
+  assert.equal(escalaImagemEscala('outra'), 2);
+  assert.equal(escalaImagemEscala(1), 1);
+  assert.equal(escalaImagemEscala(3), 3);
+  assert.equal(escalaImagemEscala(9), 3, 'limita em 3×');
+
+  assert.equal(fatorImagemEscala({ qualidade: 'maxima' }, 1000), 3);
+  assert.equal(fatorImagemEscala({ qualidade: 'maxima' }, 9000), 2, '3× passaria de 20.000 px de altura');
+  assert.equal(fatorImagemEscala({ qualidade: 'maxima' }, 12000), 1);
+  assert.equal(fatorImagemEscala({ qualidade: 'alta' }, 30000), 1);
+
+  const blocos = montarImagemEscala({ titulo: 'Escala', subtitulo: 'Dezembro', tipo: 'louvor', mes: '2026-12', cultos: CULTOS });
+  assert.equal(blocos.qualidade, 'alta');
+  assert.equal(montarImagemEscala({ tipo: 'louvor', qualidade: 'maxima', cultos: [] }).qualidade, 'maxima');
+  assert.equal(montarImagemEscala({ tipo: 'louvor', qualidade: 'xyz', cultos: [] }).qualidade, 'alta');
+});
+
+test('logo do PDF tem pixels de sobra para o cabeçalho', () => {
+  const b = fs.readFileSync(path.join(__dirname, '../web/logo.png'));
+  assert.equal(b.subarray(0, 8).toString('hex'), '89504e470d0a1a0a');
+  assert.ok(b.readUInt32BE(16) >= 1200, 'largura mínima de 1200 px');
+});
+
 test('painel oferece a imagem ao lado do PDF, com formatos, período e sem HTML inseguro', () => {
   const html = web('painel.html');
   const iImprimir = html.indexOf('id="escala-imprimir"');
@@ -147,7 +175,8 @@ test('painel oferece a imagem ao lado do PDF, com formatos, período e sem HTML 
   assert.match(html, /id="imagem-escala-previa"/);
   assert.match(html, /id="imagem-escala-baixar"/);
   assert.match(html, /id="imagem-escala-compartilhar"/);
-  assert.match(html, /\.imagem-escala-escolhas \{ display: grid; grid-template-columns: minmax\(0, 1fr\) minmax\(180px, 230px\)/);
+  assert.match(html, /\.imagem-escala-escolhas \{ display: grid; grid-template-columns: minmax/);
+  assert.match(html, /\.imagem-escala-qualidades button\[aria-pressed="true"\]/);
   assert.match(html, /imagem-escala-previa canvas \{ display: block; width: 100%; height: auto; \}/);
 
   const js = web('escala-imagem.js');
@@ -158,7 +187,11 @@ test('painel oferece a imagem ao lado do PDF, com formatos, período e sem HTML 
   assert.match(js, /Paisagem · quadro do mês/);
   assert.match(js, /Retrato · cartões por culto/);
   assert.match(js, /Todas as semanas/);
+  assert.match(js, /'padrao', 'Padrão', '1×'/, 'controle de qualidade');
+  assert.match(js, /Alta \(2×\) já fica nítida/);
   assert.match(web('escalas.js'), /nomes: escala\.nomesGrade \|\| \{\}/);
+  assert.match(web('escalas.js'), /qualidade: 'alta'/);
+  assert.match(web('escalas.js'), /blocosPara: \(formato, semana, qualidade\) => montarImagemEscala\(/);
   assert.match(web('escalas.js'), /rodape: location\.origin \+ '\/minha-escala'/);
   assert.match(web('escalas.js'), /cultosDaImagemEscala\(d\.cultos, tipo\)/);
 });
