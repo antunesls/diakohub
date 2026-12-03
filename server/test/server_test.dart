@@ -12,6 +12,7 @@ import 'package:diako_server/holyrics.dart';
 import 'package:diako_server/qr_oracao.dart';
 import 'package:diako_server/store.dart';
 import 'package:http/http.dart' as http;
+import 'package:image/image.dart' as img;
 import 'package:http/testing.dart';
 import 'package:path/path.dart' as p;
 import 'package:shelf/shelf.dart';
@@ -447,10 +448,21 @@ void main() {
       expect(texto, isNot(contains('Zé')));
       final slides = (jsonDecode(texto) as Map)['slides'] as List;
       expect(slides.map((s) => s['tipo']), ['imagem', 'texto', 'lista', 'qr', 'qr']);
-      expect(slides.last['imagem'], '/qr-mensagens.png');
+      expect(slides[3]['imagem'], '/mural/qr-oracao.png');
+      expect(slides.last['imagem'], '/mural/qr-mensagens.png');
       expect(slides[0]['imagem'], '/cartazes/retiro.png');
       expect(slides[2]['itens'], ['Bia — Saúde']);
       expect((await req('GET', '/mural', autenticado: false)).statusCode, 404); // mural.html não existe no teste
+    });
+
+    test('QR do mural é quadrado (a arte larga do telão seria cortada)', () async {
+      for (final rota in ['/mural/qr-oracao.png', '/mural/qr-mensagens.png']) {
+        final r = await req('GET', rota, autenticado: false);
+        expect(r.statusCode, 200, reason: rota);
+        expect(r.headers['content-type'], 'image/png');
+        final imagem = img.decodePng(Uint8List.fromList(await r.read().expand((b) => b).toList()))!;
+        expect(imagem.width, imagem.height, reason: rota);
+      }
     });
 
     test('backup inclui o histórico', () async {

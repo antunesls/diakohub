@@ -251,6 +251,7 @@ class Servidor {
   String get chaveAgente => cfg?.chaveAgente ?? _chaveAgenteFixa;
   String get chaveMural => cfg?.chaveMural ?? _chaveMuralFixa;
   String get nomeIgreja => cfg?.nomeIgreja ?? Configuracoes.nomeIgrejaPadrao;
+  String get _urlMensagens => cfg?.urlMensagens ?? urlOracao.replaceFirst(RegExp(r'/oracao$'), '/mensagens');
 
   /// false quando "pastaImagensHolyrics" não foi configurada (cartazes ficam em data/cartazes).
   final bool cartazesNoHolyrics;
@@ -348,6 +349,11 @@ class Servidor {
       ..get('/agente/backups/<nome>', _agenteBaixarBackup)
       ..get('/qr-oracao.png', (Request _) => _arquivo(File(p.join(cartazes.pasta, arquivoQr))))
       ..get('/qr-mensagens.png', (Request _) => _arquivo(File(p.join(cartazes.pasta, arquivoQrMensagens))))
+      // Mural da recepção: QR quadrado e simples. A arte do telão é larga e o mural a cortaria.
+      ..get('/mural/qr-oracao.png', (Request _) => Response.ok(gerarPngQrQuadrado(urlOracao),
+          headers: {'content-type': 'image/png', 'cache-control': 'no-cache'}))
+      ..get('/mural/qr-mensagens.png', (Request _) => Response.ok(gerarPngQrQuadrado(_urlMensagens),
+          headers: {'content-type': 'image/png', 'cache-control': 'no-cache'}))
       // O mesmo que vai ao telão (com a arte escolhida em Administração); sem o arquivo, o QR simples.
       ..get('/qr-devocional.png', (Request _) {
         final projetado = File(p.join(cartazes.pasta, arquivoQrDevocional));
@@ -1556,7 +1562,7 @@ class Servidor {
       'holyricsConectado': await holyrics.conectado(),
       'urlOracao': urlOracao,
       'qrHolyrics': qrHolyrics,
-      'urlMensagens': cfg?.urlMensagens ?? urlOracao.replaceFirst(RegExp(r'/oracao$'), '/mensagens'),
+      'urlMensagens': _urlMensagens,
       'urlVisitante': '$_urlBase/visitante',
       'visitanteQrAtivo': cfg?.visitanteQrAtivo ?? true,
       'qrMensagensHolyrics': '${Config.subpastaHolyrics}/$arquivoQrMensagens',
@@ -6156,8 +6162,8 @@ class Servidor {
       motivos: _motivos(),
       agora: _agora(),
       urlCartaz: _urlCartaz,
-      urlQr: '/qr-oracao.png',
-      urlQrMensagens: '/qr-mensagens.png',
+      urlQr: '/mural/qr-oracao.png',
+      urlQrMensagens: '/mural/qr-mensagens.png',
       motivosPorSlide: cfg?.motivosPorSlide ?? 5,
       eventos: _eventosDoMural(),
       diasEventos: cfg?.agendaDiasMural ?? 7,
