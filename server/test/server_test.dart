@@ -152,9 +152,14 @@ void main() {
     test('todo QR do painel pode ser baixado com um clique', () async {
       final html = File('web/painel.html').readAsStringSync();
       final qrs = RegExp(r'<img class="qr" src="([^"]+)"').allMatches(html).map((m) => m[1]!).toList();
-      expect(qrs, contains('/qr-oracao.png'));
-      for (final qr in qrs) {
+      // Aba Status: cada QR em cartão, com a miniatura e o botão Baixar.
+      final status = RegExp(r'class="qr-mini"><img src="([^"]+)"').allMatches(html).map((m) => m[1]!).toList();
+      expect(status, containsAll(['/qr-oracao.png', '/qr-mensagens.png', '/qr-visitante.png', '/qr-devocional.png']));
+      for (final qr in [...qrs, ...status]) {
         expect(html, contains('<a href="$qr" download='), reason: '$qr sem link de download');
+      }
+      for (final qr in status) {
+        expect(html, contains('<a class="botao secundario pequeno" href="$qr" download='), reason: '$qr sem botão Baixar');
       }
     });
 
