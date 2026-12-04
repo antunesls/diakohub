@@ -6,6 +6,7 @@ import 'package:diako_core/diako_core.dart';
 import 'auth.dart';
 import 'casais.dart';
 import 'email_casais.dart';
+import 'modelos_casais.dart';
 import 'permissoes.dart';
 import 'store.dart';
 
@@ -14,14 +15,21 @@ class MinisterioCasais {
   MinisterioCasais(this.store,
       {DateTime Function()? agora,
       String Function()? igreja,
+      ({String whatsapp, String email}) Function()? modelos,
       Future<void> Function(EmailCasais)? enviar})
       : _agora = agora ?? DateTime.now,
         _igreja = igreja ?? (() => 'Igreja'),
+        _modelos = modelos ??
+            (() => (
+                  whatsapp: modeloCasaisWhatsappPadrao,
+                  email: modeloCasaisEmailPadrao
+                )),
         _enviar = enviar;
 
   final Store store;
   final DateTime Function() _agora;
   final String Function() _igreja;
+  final ({String whatsapp, String email}) Function() _modelos;
   final Future<void> Function(EmailCasais)? _enviar;
   final Map<String, ({String hash, String usuarioId, DateTime validade})>
       _previas = {};
@@ -95,7 +103,8 @@ class MinisterioCasais {
       email: montarEmailCasais(casal,
           destinatario: email.trim(),
           igreja: _igreja(),
-          texto: texto as String?)
+          texto: texto as String?,
+          modelo: _modelos().email)
     );
   }
 
@@ -277,6 +286,10 @@ class MinisterioCasais {
           .firstOrNull;
       return {...casal, 'contatosHistory': historico, 'parabenizado': parabens};
     }).toList();
+    // O painel preenche os modelos com os dados de cada casal ao preparar a mensagem.
+    final modelos = _modelos();
+    resultado['modelos'] = {'whatsapp': modelos.whatsapp, 'email': modelos.email};
+    resultado['igreja'] = _igreja();
     return resultado;
   }
 

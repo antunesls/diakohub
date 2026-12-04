@@ -116,6 +116,7 @@ function preencher() {
     if ($(id) && document.activeElement !== $(id)) $(id).value = cfg[id] ?? '';
   }
   $('siteAtivo').checked = cfg.siteAtivo !== false;
+  if (typeof preencherModelosMensagem === 'function') preencherModelosMensagem();
   participacaoCultos = structuredClone(cfg.cultosEscalas || {});
   preencherParticipacaoCultos();
   $('siteAgenda').checked = cfg.siteAgenda === true;

@@ -126,6 +126,33 @@ void main() {
       expect(c['sessoes'], 1);
     });
 
+    test('modelos de mensagem de Casais: edita, registra quem salvou e volta ao original', () async {
+      final c = await corpo(await req('GET', '/api/admin/configuracoes')) as Map;
+      expect(c['modelosCasais']['campos'], containsPair('nomes', isA<String>()));
+      expect(c['modelosCasais']['whatsappPadrao'], contains('{nomes}'));
+      expect(c['modeloCasaisWhatsapp'], '');
+
+      var r = await req('PUT', '/api/admin/configuracoes', json: {'modeloCasaisWhatsapp': 'Oi {nomes}, {tempo}!'});
+      expect(r.statusCode, 200);
+      final salvo = await corpo(r) as Map;
+      expect(salvo['modeloCasaisWhatsapp'], 'Oi {nomes}, {tempo}!');
+      expect(salvo['modeloCasaisWhatsappEdicao']['por'], 'Administrador');
+      expect(cfg.modeloCasaisWhatsapp, 'Oi {nomes}, {tempo}!');
+
+      r = await req('PUT', '/api/admin/configuracoes', json: {'modeloCasaisEmail': 'Oi {nome}'});
+      expect(r.statusCode, 400);
+      expect((await corpo(r))['erro'], contains('{nome}'));
+
+      // O painel de Casais recebe o modelo salvo para preencher com cada casal.
+      final casais = await corpo(await req('GET', '/api/casais?mes=11&ano=2026')) as Map;
+      expect(casais['modelos']['whatsapp'], 'Oi {nomes}, {tempo}!');
+      expect(casais['modelos']['email'], contains('{igreja}'));
+
+      r = await req('PUT', '/api/admin/configuracoes', json: {'modeloCasaisWhatsapp': ''});
+      expect((await corpo(r))['modeloCasaisWhatsapp'], '');
+      expect(cfg.modeloCasaisWhatsapp, contains('Feliz aniversário de casamento'));
+    });
+
     test('salvar valida, persiste e aparece no site público', () async {
       final r = await req('PUT', '/api/admin/configuracoes', json: {
         'nomeIgreja': 'Igreja Teste',

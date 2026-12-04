@@ -3,6 +3,12 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const vm = require('node:vm');
 const codigo = fs.readFileSync(require('node:path').join(__dirname, '../web/casais.js'), 'utf8');
+const codigoModelos = fs.readFileSync(require('node:path').join(__dirname, '../web/modelos-casais.js'), 'utf8');
+// Modelos como o servidor manda (Administração › Modelos de mensagem).
+const modelos = {
+  whatsapp: '💍 *Feliz aniversário de casamento!*\n\nQueridos *{nomes}*,\n\nCelebrar *{tempo}* é uma bênção!',
+  email: 'Queridos {nomes},\n\nNeste dia {data}, celebramos com carinho a história de vocês: {tempo}! 💍\n\nCom carinho,\n{igreja}',
+};
 function ambiente(gerenciar = true) {
   class No {
     constructor(tag, props = {}, filhos = []) { this.tag = tag; this.props = props; this.children = filhos.flat().filter(Boolean); this.value = props.value || ''; this.events = {}; }
@@ -20,9 +26,10 @@ function ambiente(gerenciar = true) {
     el: (t, p, ...f) => new No(t, p, f), botao: (t, fn) => new No('button', { onclick: fn }, [t]),
     mensagem: (n, t) => n.textContent = t, confirm: () => true,
     navigator: { clipboard: { writeText: async t => copias.push(t) } }, window: { addEventListener() {}, open() {} },
-    api: async (m, u, b) => { chamadas.push({ m, u, b }); if (m === 'GET') return { casais: lista };
+    api: async (m, u, b) => { chamadas.push({ m, u, b }); if (m === 'GET') return { casais: lista, modelos, igreja: 'Igreja Teste' };
       if (u.endsWith('/previa')) return { previaId: 'p', texto: b.texto, html: '<html><body><img src="cid:logo@diakohub">Cartão de aniversário</body></html>', assunto: 'Parabéns', destinatario: 'ana@example.test' };
       return { estado: 'aceito_smtp' }; } });
+  vm.runInContext(codigoModelos, contexto);
   vm.runInContext(codigo, contexto);
   const todos = n => [n, ...(n.children || []).flatMap(x => typeof x === 'object' ? todos(x) : [])];
   return { contexto, nos, chamadas, copias, todos, lista, run: c => vm.runInContext(c, contexto),
@@ -77,7 +84,7 @@ test('WhatsApp usa singular no primeiro aniversário', async () => {
   assert.match(campo.value, /1 ano de casamento/);
   assert.doesNotMatch(campo.value, /1 anos/);
   const email = a.todos(a.nos.get('casais-lista')).filter(n => n.tag === 'textarea')[1];
-  assert.match(email.value, /seu 1 ano de casamento/);
+  assert.match(email.value, /vocês: 1 ano de casamento!/);
 });
 test('clique duplo envia uma vez; edição invalida confirmação anterior', async () => {
   const a = ambiente(); await a.run('carregarCasais()'); await a.botao('Preparar mensagem').props.onclick();

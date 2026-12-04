@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'configuracoes.dart';
 import 'email_devocionais.dart';
+import 'modelos_casais.dart';
 
 class EmailCasais {
   const EmailCasais(
@@ -17,27 +18,19 @@ class EmailCasais {
 }
 
 EmailCasais montarEmailCasais(Map<String, dynamic> casal,
-    {required String destinatario, required String igreja, String? texto}) {
+    {required String destinatario,
+    required String igreja,
+    String? texto,
+    String? modelo}) {
   final anos = casal['anos'];
   final nomes = '${casal['nome']} e ${casal['conjugeNome'] ?? 'seu cônjuge'}';
   final tempo = '$anos ${anos == 1 ? 'ano' : 'anos'} de casamento';
   final data =
       (casal['dataAniversario'] as String? ?? '').split('-').reversed.join('/');
+  // Sem texto editado, usa o modelo da Administração (ou o original).
   final mensagem = texto ??
-      'Queridos $nomes,\n\n'
-          'Neste dia $data, celebramos com carinho ${anos == 1 ? 'seu' : 'seus'} $tempo! 💍\n\n'
-          'Cada ano dessa caminhada representa uma história construída com amor, '
-          'companheirismo e dedicação. Entre alegrias, aprendizados e desafios, '
-          'vocês seguem escrevendo juntos uma história única e preciosa. ❤️\n\n'
-          '🙏 Nossa oração é que Deus continue sendo o centro dessa união, '
-          'renovando a cada dia a amizade, a paciência e a disposição de cuidar '
-          'um do outro. Que o lar de vocês seja sempre um lugar de paz, '
-          'acolhimento e fé.\n\n'
-          'Que os próximos capítulos sejam repletos de cumplicidade, sonhos '
-          'compartilhados e motivos para agradecer. Que nunca faltem diálogo, '
-          'ternura e a alegria de caminhar lado a lado! ✨\n\n'
-          'Recebam nosso carinho e nossas orações. Feliz aniversário de casamento!\n\n'
-          'Com carinho,\nMinistério de Casais e Família\n$igreja';
+      preencherModeloCasais(modelo ?? modeloCasaisEmailPadrao, casal,
+          igreja: igreja);
   const escapar = HtmlEscape(HtmlEscapeMode.element);
   const fonte =
       "Inter,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif";

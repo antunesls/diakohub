@@ -6,6 +6,9 @@ let casaisIniciado = false;
 let casaisEdicao = false;
 let casaisConsultando = false;
 let casaisEditorAtivo = null;
+// Textos padrão (Administração › Modelos de mensagem) e nome da igreja, vindos da consulta.
+let casaisModelos = { whatsapp: '', email: '' };
+let casaisIgreja = '';
 
 function confirmarSaidaCasais() {
   if (casaisEdicao && !confirm('Descartar a mensagem de Casais e Família em edição?')) return false;
@@ -36,6 +39,8 @@ async function consultarCasais() {
     const mes = Number($('casais-mes').value), ano = Number($('casais-ano').value);
     if (!Number.isInteger(mes) || mes < 1 || mes > 12 || !Number.isInteger(ano) || ano < 1900 || ano > 2200) throw new Error('Informe mês e ano válidos.');
     const r = await api('GET', `/api/casais?mes=${mes}&ano=${ano}`);
+    casaisModelos = r.modelos || casaisModelos;
+    casaisIgreja = r.igreja || '';
     $('casais-lista').replaceChildren(...r.casais.map(cartaoCasal));
     casaisEdicao = false;
     casaisEditorAtivo = null;
@@ -115,12 +120,10 @@ function abrirMensagemCasal(casal, editor, resultado) {
   const contatos = casal.contatos || [];
   const destinatario = el('select', { 'aria-label': 'Destinatário da mensagem' }, ...contatos.map(c => el('option', { value: c.membroId }, c.nome)));
   destinatario.value = contatos[0]?.membroId || '';
-  const nomes = `${casal.nome} e ${casal.conjugeNome || 'seu cônjuge'}`;
-  const tempo = `${casal.anos} ${casal.anos === 1 ? 'ano' : 'anos'} de casamento`;
   const texto = el('textarea', { rows: 12, maxlength: 10000, 'aria-label': 'Mensagem editável de WhatsApp' });
-  texto.value = `💍 *Feliz aniversário de casamento!*\n\nQueridos *${nomes}*,\n\nCelebrar *${tempo}* é uma bênção! Que alegria compartilhar essa data especial com vocês! ❤️\n\n🙏 Que Deus continue sendo o centro dessa união, renovando o amor, a amizade e o cuidado de um pelo outro. Que o lar de vocês seja sempre cheio de paz, acolhimento e fé.\n\n✨ Que venham novos capítulos de cumplicidade, sonhos compartilhados e motivos para agradecer!\n\nRecebam nosso carinho e nossas orações. Parabéns por essa linda história!\n\n*Ministério de Casais e Família*`;
+  texto.value = preencherModeloCasais(casaisModelos.whatsapp, casal, casaisIgreja);
   const textoEmail = el('textarea', { rows: 15, maxlength: 10000, 'aria-label': 'Mensagem editável de e-mail' });
-  textoEmail.value = `Queridos ${nomes},\n\nNeste dia ${diaCasal(casal.dataAniversario)}, celebramos com carinho ${casal.anos === 1 ? 'seu' : 'seus'} ${tempo}! 💍\n\nCada ano dessa caminhada representa uma história construída com amor, companheirismo e dedicação. Entre alegrias, aprendizados e desafios, vocês seguem escrevendo juntos uma história única e preciosa. ❤️\n\n🙏 Nossa oração é que Deus continue sendo o centro dessa união, renovando a cada dia a amizade, a paciência e a disposição de cuidar um do outro. Que o lar de vocês seja sempre um lugar de paz, acolhimento e fé.\n\nQue os próximos capítulos sejam repletos de cumplicidade, sonhos compartilhados e motivos para agradecer. Que nunca faltem diálogo, ternura e a alegria de caminhar lado a lado! ✨\n\nRecebam nosso carinho e nossas orações. Feliz aniversário de casamento!\n\nCom carinho,\nMinistério de Casais e Família`;
+  textoEmail.value = preencherModeloCasais(casaisModelos.email, casal, casaisIgreja);
   const previa = el('div', { class: 'casais-previa' });
   let revisada = null;
   const invalidar = () => { revisada = null; previa.replaceChildren(); casaisEdicao = true; };
@@ -129,7 +132,8 @@ function abrirMensagemCasal(casal, editor, resultado) {
   destinatario.addEventListener('change', invalidar);
   const pedido = () => ({ ...baseCasal(casal), ocorrencia: casal.dataAniversario, destinatarioMembroId: destinatario.value, texto: textoEmail.value });
   editor.append(el('label', {}, 'Contato selecionado', destinatario),
-    el('p', { class: 'dica' }, 'Cada canal tem sua própria mensagem. Você pode editar as duas antes de enviar.'),
+    el('p', { class: 'dica' }, 'Cada canal tem sua própria mensagem. Você pode editar as duas antes de enviar.',
+      ...(pode('admin') ? [' Para mudar o texto que vem pronto, use ', el('a', { href: '/admin#modelos-mensagem' }, 'Administração › Modelos de mensagem'), '.'] : [])),
     el('label', {}, '💬 Mensagem para WhatsApp', texto),
     el('div', { class: 'casais-acoes' },
       acaoCasal('Copiar mensagem', async () => { await navigator.clipboard.writeText(texto.value); mensagem(resultado, 'Texto copiado; contato não registrado.'); }, resultado),

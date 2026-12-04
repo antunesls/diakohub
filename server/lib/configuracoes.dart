@@ -7,6 +7,7 @@ import 'agenda_google_api.dart';
 import 'auth.dart';
 import 'config.dart';
 import 'lgpd.dart';
+import 'modelos_casais.dart';
 import 'pagina_inicial.dart';
 import 'qr_oracao.dart';
 
@@ -91,6 +92,9 @@ class Configuracoes {
       'siteWhatsapp': '',
       'termoLgpdTexto': '', // vazio: termo padrão (termoLgpdPadrao)
       'termoLgpdVersao': 1,
+      // Modelos de mensagem de Casais e Família: vazio usa o texto original (modelos_casais.dart).
+      'modeloCasaisWhatsapp': '',
+      'modeloCasaisEmail': '',
       // Certificado de batismo (aba Membros): quem assina e as imagens salvas
       // (assinatura desenhada/enviada e carimbo, em data/imagens-certificado).
       'certPastor': '',
@@ -143,6 +147,11 @@ class Configuracoes {
 
   /// Sobe a cada mudança do texto: cada autorização guarda a versão que a pessoa leu.
   int get termoLgpdVersao => _i('termoLgpdVersao', 1);
+
+  /// Modelos das mensagens de aniversário de casamento (Administração › Modelos de mensagem).
+  String get modeloCasaisWhatsapp =>
+      _s('modeloCasaisWhatsapp').isEmpty ? modeloCasaisWhatsappPadrao : _s('modeloCasaisWhatsapp');
+  String get modeloCasaisEmail => _s('modeloCasaisEmail').isEmpty ? modeloCasaisEmailPadrao : _s('modeloCasaisEmail');
 
   /// Cadastro de visitante pelo QR code da recepção (/visitante).
   bool get visitanteQrAtivo => _valores['visitanteQrAtivo'] as bool? ?? true;
@@ -309,7 +318,8 @@ class Configuracoes {
       };
 
   /// Aplica alterações vindas do painel, validando cada campo. Lança [FormatException].
-  Future<void> atualizar(Map<String, dynamic> mudancas) async {
+  /// [autor] é quem salvou: fica registrado ao lado dos modelos de mensagem editados.
+  Future<void> atualizar(Map<String, dynamic> mudancas, {String? autor}) async {
     final novos = <String, dynamic>{};
     String texto(String k, int max, {bool vazio = true}) {
       final v = (mudancas[k] as String? ?? '').trim();
@@ -464,6 +474,20 @@ class Configuracoes {
             novos['termoLgpdVersao'] = termoLgpdVersao + 1;
           }
           novos[k] = v == termoLgpdPadrao(nomeIgreja) ? '' : v;
+        case 'modeloCasaisWhatsapp' || 'modeloCasaisEmail':
+          // Vazio (ou igual ao original) volta ao texto original.
+          final v = texto(k, 10000);
+          final desconhecidos = camposDesconhecidosCasais(v);
+          if (desconhecidos.isNotEmpty) {
+            throw FormatException('Campo desconhecido no modelo: ${desconhecidos.join(', ')}. '
+                'Use ${camposModeloCasais.keys.map((c) => '{$c}').join(', ')}.');
+          }
+          final padrao = k == 'modeloCasaisWhatsapp' ? modeloCasaisWhatsappPadrao : modeloCasaisEmailPadrao;
+          final novo = v == padrao ? '' : v;
+          if (novo != _s(k)) {
+            novos['${k}Edicao'] = {'por': autor ?? 'Administrador', 'em': DateTime.now().toIso8601String()};
+          }
+          novos[k] = novo;
         case 'certPastor':
           novos[k] = texto(k, 80);
         case 'certCargo':
@@ -516,6 +540,7 @@ class Configuracoes {
       'smtpHost', 'smtpPorta', 'smtpSsl', 'smtpUsuario', 'smtpRemetente', 'smtpDestinatario', 'emailCadastros', 'emailSugestoesLouvor',
       'siteAtivo', 'siteAgenda', 'sitePix', 'siteGaleria', 'siteCultos', 'cultosEscalas', 'siteEndereco', 'sitePixChave', 'sitePixNome', 'sitePixCidade',
       'siteInstagram', 'siteYoutube', 'siteWhatsapp', 'diakoPlayerUrl', 'termoLgpdTexto', 'termoLgpdVersao', 'visitanteQrAtivo', 'muralBoasVindas',
+      'modeloCasaisWhatsapp', 'modeloCasaisEmail', 'modeloCasaisWhatsappEdicao', 'modeloCasaisEmailEdicao',
       'textoMotivos', 'muralFundoCor', 'muralFundoImagem', 'muralFundoEscurecer',
       'boasVindasFundoCor', 'boasVindasFundoImagem', 'boasVindasFundoEscurecer',
       'certPastor', 'certCargo', 'certAssinatura', 'certCarimbo',

@@ -55,6 +55,7 @@ import 'casais_ministerio.dart';
 import 'encontros.dart';
 import 'materiais.dart';
 import 'email_casais.dart';
+import 'modelos_casais.dart';
 import 'email_inscricao.dart';
 import 'inscricao_link.dart';
 import 'devocionais.dart';
@@ -144,7 +145,12 @@ class Servidor {
   final Store store;
   late final InscricoesPeloLink inscricoesLink = InscricoesPeloLink(store, agora: _agora);
   late final MinisterioCasais ministerioCasais = MinisterioCasais(store, agora: _agora,
-      igreja: () => nomeIgreja, enviar: (email) async {
+      igreja: () => nomeIgreja,
+      modelos: () => (
+            whatsapp: cfg?.modeloCasaisWhatsapp ?? modeloCasaisWhatsappPadrao,
+            email: cfg?.modeloCasaisEmail ?? modeloCasaisEmailPadrao
+          ),
+      enviar: (email) async {
         if (enviarEmailCasal != null) return enviarEmailCasal!(email);
         final configuracao = cfg;
         if (configuracao == null || !configuracao.smtpConfigurado) {
@@ -6646,6 +6652,11 @@ class Servidor {
       'senhaMinima': senhaMinima,
       'agenda': agenda?.estado(),
       'termoLgpdEmVigor': c.termoLgpdTexto,
+      'modelosCasais': {
+        'campos': camposModeloCasais,
+        'whatsappPadrao': modeloCasaisWhatsappPadrao,
+        'emailPadrao': modeloCasaisEmailPadrao,
+      },
     });
   }
 
@@ -6657,7 +6668,7 @@ class Servidor {
     final urlAntes = c.urlOracao;
     final agendaAntes = '${c.agendaUrl}|${c.agendaCalendarioId}';
     try {
-      await c.atualizar(corpo);
+      await c.atualizar(corpo, autor: Auth.contaDa(req)?.nome);
     } on FormatException catch (e) {
       return _erro(400, e.message);
     }
