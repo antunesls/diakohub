@@ -10,7 +10,30 @@ let casaisEditorAtivo = null;
 let casaisModelos = { whatsapp: '', email: '' };
 let casaisIgreja = '';
 
+// Editor dos textos padrão na própria área (quem gerencia Casais), montado na primeira abertura.
+let casaisEditorTextos = null;
+
+function abrirTextosCasais(abrir) {
+  if (!abrir && casaisEditorTextos?.alterado() && !confirm('Descartar as mudanças que ainda não foram salvas no texto padrão?')) return;
+  if (abrir && !casaisEditorTextos) {
+    casaisEditorTextos = montarEditorModelosCasais($('casais-editor-textos'), {
+      grupo: false,
+      // O próximo "Preparar mensagem" já usa o texto salvo.
+      aoSalvar: (r) => { casaisModelos = { whatsapp: r.modelos.whatsapp.texto, email: r.modelos.email.texto }; },
+    });
+  }
+  if (!abrir && casaisEditorTextos) {
+    // Fecha sem guardar rascunho: a próxima abertura mostra o texto salvo.
+    casaisEditorTextos = null;
+    $('casais-editor-textos').replaceChildren();
+  }
+  $('casais-textos').hidden = !abrir;
+  $('casais-abrir-textos').setAttribute('aria-expanded', String(abrir));
+  if (abrir) $('casais-textos').scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+
 function confirmarSaidaCasais() {
+  if (casaisEditorTextos?.alterado() && !confirm('Descartar as mudanças no texto padrão de Casais e Família?')) return false;
   if (casaisEdicao && !confirm('Descartar a mensagem de Casais e Família em edição?')) return false;
   casaisEdicao = false;
   return true;
@@ -24,7 +47,9 @@ async function carregarCasais() {
     $('casais-mes').value = String(agora.getMonth() + 1);
     $('casais-ano').value = String(agora.getFullYear());
     $('casais-filtro').addEventListener('submit', (e) => { e.preventDefault(); consultarCasais(); });
-    window.addEventListener('beforeunload', (e) => { if (casaisEdicao) { e.preventDefault(); e.returnValue = ''; } });
+    window.addEventListener('beforeunload', (e) => { if (casaisEdicao || casaisEditorTextos?.alterado()) { e.preventDefault(); e.returnValue = ''; } });
+    $('casais-abrir-textos').addEventListener('click', () => abrirTextosCasais(true));
+    $('casais-fechar-textos').addEventListener('click', () => abrirTextosCasais(false));
     casaisIniciado = true;
   }
   await consultarCasais();
@@ -133,7 +158,7 @@ function abrirMensagemCasal(casal, editor, resultado) {
   const pedido = () => ({ ...baseCasal(casal), ocorrencia: casal.dataAniversario, destinatarioMembroId: destinatario.value, texto: textoEmail.value });
   editor.append(el('label', {}, 'Contato selecionado', destinatario),
     el('p', { class: 'dica' }, 'Cada canal tem sua própria mensagem. Você pode editar as duas antes de enviar.',
-      ...(pode('admin') ? [' Para mudar o texto que vem pronto, use ', el('a', { href: '/admin#modelos-mensagem' }, 'Administração › Modelos de mensagem'), '.'] : [])),
+      ' Para mudar o texto que já vem pronto, use o botão "Textos padrão" no alto da página.'),
     el('label', {}, '💬 Mensagem para WhatsApp', texto),
     el('div', { class: 'casais-acoes' },
       acaoCasal('Copiar mensagem', async () => { await navigator.clipboard.writeText(texto.value); mensagem(resultado, 'Texto copiado; contato não registrado.'); }, resultado),

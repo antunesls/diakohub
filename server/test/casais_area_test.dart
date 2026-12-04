@@ -34,6 +34,7 @@ void main() {
   late Store store;
   late Handler handler;
   late String admin, lider;
+  late Usuarios usuarios;
   Future<(int, dynamic)> chamar(String metodo, String url, {String? token, Object? dados}) async {
     final r = await handler(Request(metodo, Uri.parse('http://x$url'), headers: {
       if (token != null) 'authorization': 'Bearer $token', 'content-type': 'application/json',
@@ -47,7 +48,7 @@ void main() {
     store = Store(config.pastaDados);
     await store.carregar();
     final cfg = await Configuracoes.carregar(config, urlDetectada: 'http://igreja.test');
-    final usuarios = Usuarios(config.pastaDados);
+    usuarios = Usuarios(config.pastaDados);
     final auth = Auth(conferirSenha: cfg.conferirSenha, pastaDados: config.pastaDados, usuarios: usuarios);
     await usuarios.criar(nome: 'Líder', login: 'lider', perfil: Perfil.porNome('liderCasais') ?? Perfil.semAcesso('liderCasais'), senha: 'senha-lider-123');
     handler = Servidor(store: store, auth: auth,
@@ -86,6 +87,18 @@ void main() {
     expect((await chamar('PUT', '/api/membros/a', token: lider, dados: {'nome': 'Alterado'})).$1, 403);
     expect((await chamar('GET', '/api/casais')).$1, 401);
     expect((await chamar('GET', '/api/public/casais')).$1, 404);
+  });
+  test('líder de Casais edita os textos padrão na própria área; quem só consulta não', () async {
+    await usuarios.criar(nome: 'Secretária', login: 'sec', perfil: Perfil.secretaria, senha: 'senha-sec-12345');
+    final sec = (await chamar('POST', '/api/login', dados: {'usuario': 'sec', 'senha': 'senha-sec-12345'})).$2['token'] as String;
+    expect((await chamar('GET', '/api/casais/modelos', token: sec)).$1, 200);
+    expect((await chamar('PUT', '/api/casais/modelos', token: sec, dados: {'whatsapp': 'Oi {nomes}'})).$1, 403);
+
+    final (st, j) = await chamar('PUT', '/api/casais/modelos', token: lider, dados: {'whatsapp': 'Oi {nomes}'});
+    expect(st, 200, reason: '$j');
+    expect(j['modelos']['whatsapp']['edicao']['por'], 'Líder');
+    final (_, casais) = await chamar('GET', '/api/casais?mes=11&ano=2026', token: lider);
+    expect(casais['modelos']['whatsapp'], 'Oi {nomes}');
   });
   test('normaliza 29 de fevereiro e valida mês e ano estritamente', () async {
     final (_, j) = await chamar('GET', '/api/casais?mes=2&ano=2025', token: lider);

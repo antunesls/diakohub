@@ -116,7 +116,6 @@ function preencher() {
     if ($(id) && document.activeElement !== $(id)) $(id).value = cfg[id] ?? '';
   }
   $('siteAtivo').checked = cfg.siteAtivo !== false;
-  if (typeof preencherModelosMensagem === 'function') preencherModelosMensagem();
   participacaoCultos = structuredClone(cfg.cultosEscalas || {});
   preencherParticipacaoCultos();
   $('siteAgenda').checked = cfg.siteAgenda === true;
@@ -764,6 +763,8 @@ async function iniciar() {
     await carregar();
     await carregarTablets();
     await carregarTrilhas();
+    const editorModelos = montarEditorModelosCasais($('editor-modelos-casais'));
+    window.addEventListener('beforeunload', (e) => { if (editorModelos.alterado()) { e.preventDefault(); e.returnValue = ''; } });
   } catch (err) {
     if (token) mensagem($('res-igreja'), 'Não foi possível carregar as configurações: ' + err.message, false);
   }

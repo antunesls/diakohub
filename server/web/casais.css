@@ -234,3 +234,8 @@ input.interruptor:focus-visible { outline: 3px solid var(--primaria-suave); outl
 [data-painel="encontros"] .encontro-aba h3 { margin: 24px 0 8px; }
 [data-painel="encontros"] .encontro-aba > h3:first-child { margin-top: 4px; }
 .encontro-mais-menu .botao { justify-content: flex-start; }
+
+/* Textos padrão (editor em modelos-mensagem.js) aberto na própria área. */
+#casais-textos { margin: 16px 0 24px; }
+.casais-textos-topo { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
+.casais-textos-topo h2 { margin: 0; }

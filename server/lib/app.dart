@@ -410,6 +410,9 @@ class Servidor {
       ..post('/api/casais/parabens/previa', (Request req) => _operacaoCasais(() async =>
           ministerioCasais.previaParabens(await _corpo(req), conta: Auth.contaDa(req)!)))
       ..post('/api/casais/parabens/email', _enviarParabensCasais)
+      // Textos padrão: o líder de Casais (gestão) edita na própria área; a Administração usa as mesmas rotas.
+      ..get('/api/casais/modelos', (Request req) => _operacaoCasais(_modelosCasais))
+      ..put('/api/casais/modelos', _salvarModelosCasais)
       ..get('/api/casais/contatos', (Request req) => _operacaoCasais(() =>
           ministerioCasais.listarContatos(mes: _numeroCasais(req, 'mes', _agora().month),
               ano: _numeroCasais(req, 'ano', _agora().year), conta: Auth.contaDa(req)!)))
@@ -1028,6 +1031,44 @@ class Servidor {
     return _operacaoCasais(() async =>
         ministerioCasais.enviarParabens(await _corpo(req), conta: Auth.contaDa(req)!));
   }
+
+  static const _chavesModelosCasais = {'whatsapp': 'modeloCasaisWhatsapp', 'email': 'modeloCasaisEmail'};
+
+  /// Os dois textos padrão de Casais: o texto em uso, o original e quem editou por último.
+  Map<String, dynamic> _modelosCasais() {
+    final c = cfg;
+    if (c == null) throw StateError('Configurações indisponíveis.');
+    final valores = c.publicas();
+    return {
+      'campos': camposModeloCasais,
+      'igreja': c.nomeIgreja,
+      'modelos': {
+        for (final MapEntry(key: tipo, value: chave) in _chavesModelosCasais.entries)
+          tipo: {
+            'texto': tipo == 'whatsapp' ? c.modeloCasaisWhatsapp : c.modeloCasaisEmail,
+            'original': tipo == 'whatsapp' ? modeloCasaisWhatsappPadrao : modeloCasaisEmailPadrao,
+            'personalizado': (valores[chave] as String? ?? '').isNotEmpty,
+            'edicao': valores['${chave}Edicao'],
+          },
+      },
+    };
+  }
+
+  /// PUT /api/casais/modelos — corpo `{"whatsapp": "..."}` e/ou `{"email": "..."}`; vazio volta ao original.
+  Future<Response> _salvarModelosCasais(Request req) => _operacaoCasais(() async {
+        final conta = Auth.contaDa(req)!;
+        if (!conta.pode(Permissao.casaisGerenciar)) {
+          throw StateError('Sem permissão para editar os textos de Casais e Família.');
+        }
+        final c = cfg;
+        if (c == null) throw StateError('Configurações indisponíveis.');
+        final corpo = await _corpo(req);
+        if (corpo.isEmpty || corpo.keys.any((k) => !_chavesModelosCasais.containsKey(k))) {
+          throw const FormatException('Informe o texto de "whatsapp" ou de "email".');
+        }
+        await c.atualizar({for (final e in corpo.entries) _chavesModelosCasais[e.key]!: e.value}, autor: conta.nome);
+        return _modelosCasais();
+      });
 
   Response _consultarCasais(Request req) {
     try {
@@ -6652,11 +6693,6 @@ class Servidor {
       'senhaMinima': senhaMinima,
       'agenda': agenda?.estado(),
       'termoLgpdEmVigor': c.termoLgpdTexto,
-      'modelosCasais': {
-        'campos': camposModeloCasais,
-        'whatsappPadrao': modeloCasaisWhatsappPadrao,
-        'emailPadrao': modeloCasaisEmailPadrao,
-      },
     });
   }
 

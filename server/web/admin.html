@@ -11,6 +11,7 @@
 <meta name="theme-color" content="#121318">
 <meta name="apple-mobile-web-app-title" content="DiakoHub">
 <link rel="stylesheet" href="/estilo.css?v=5">
+<link rel="stylesheet" href="/modelos-mensagem.css?v=1">
 <style>
   .topo { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; padding: 14px max(20px, calc((100% - 1060px) / 2)); background: var(--superficie); border-bottom: 1px solid var(--linha); }
   .topo img { height: 40px; width: auto; }
@@ -60,29 +61,6 @@
   .previa-arte-qr { width: 100%; height: auto; aspect-ratio: 16 / 9; border-radius: 8px; border: 1px solid var(--linha); display: block; background: #fff; }
   .modos-arte-qr { display: flex; flex-wrap: wrap; gap: 6px 18px; margin-bottom: 12px; }
   .arte-qr textarea { width: 100%; }
-  /* Modelos de mensagem: lista à esquerda, editor e prévia à direita. */
-  .modelos-grade { display: grid; grid-template-columns: minmax(200px, 240px) minmax(0, 1fr); gap: 20px; }
-  .modelos-lista { display: flex; flex-direction: column; gap: 4px; }
-  .modelos-grupo { margin: 0 0 4px; font-size: 12px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--suave); }
-  .modelos-lista button { text-align: left; padding: 10px 12px; border-radius: 10px; border: 1px solid transparent; background: none; font: inherit; color: var(--texto); cursor: pointer; display: flex; flex-direction: column; gap: 2px; min-height: 44px; }
-  .modelos-lista button:hover { background: var(--neutro); }
-  .modelos-lista button[aria-pressed="true"] { background: var(--primaria-suave); color: var(--primaria-escura); font-weight: 600; }
-  .modelos-lista button .dica { font-weight: 400; font-size: 13px; }
-  .modelos-editor h3 { font-size: 18px; margin-bottom: 2px; }
-  .modelos-editor > .dica { margin: 0 0 12px; }
-  .modelos-colunas { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 20px; }
-  .modelos-colunas textarea { width: 100%; }
-  .modelos-campos { background: var(--neutro); border-radius: 12px; padding: 12px 14px; }
-  .modelos-campos p { margin: 0 0 8px; }
-  .modelos-campos .dica { margin: 8px 0 0; font-size: 13px; }
-  #modelo-campos { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 6px 12px; align-items: center; font-size: 14px; }
-  #modelo-campos button { font: 600 13px ui-monospace, Consolas, monospace; color: var(--primaria-escura); background: var(--superficie); border: 1px solid var(--primaria); border-radius: 999px; padding: 4px 10px; cursor: pointer; min-height: 32px; }
-  .modelo-previa { border-radius: 12px; padding: 14px; font-size: 14px; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; max-height: 420px; overflow: auto; }
-  .modelo-previa.whatsapp { background: #e6ddd3; }
-  .modelo-previa.whatsapp .balao { background: #dcf8c6; color: #1c1c1a; border-radius: 12px 12px 2px 12px; padding: 10px 12px; }
-  .modelo-previa.email { background: var(--superficie); border: 1px solid var(--linha); }
-  .modelo-previa .desconhecido { background: #fde7e5; color: var(--perigo); border-radius: 4px; padding: 0 3px; font-weight: 600; }
-  @media (max-width: 760px) { .modelos-grade { grid-template-columns: 1fr; } }
 </style>
 </head>
 <body>
@@ -454,38 +432,8 @@
 
       <section class="cartao" id="modelos-mensagem">
         <h2>Modelos de mensagem</h2>
-        <p class="dica">Textos que o DiakoHub deixa prontos para enviar. Os campos entre chaves, como {nomes}, são trocados pelos dados de cada pessoa. Quem envia ainda pode ajustar a mensagem antes de mandar.</p>
-        <div class="modelos-grade">
-          <nav class="modelos-lista" aria-label="Modelos de mensagem">
-            <p class="modelos-grupo">Casais e Família</p>
-            <button type="button" data-modelo="whatsapp" aria-pressed="true">Aniversário de casamento · WhatsApp<span class="dica" id="modelo-situacao-whatsapp"></span></button>
-            <button type="button" data-modelo="email" aria-pressed="false">Aniversário de casamento · E-mail<span class="dica" id="modelo-situacao-email"></span></button>
-          </nav>
-          <div class="modelos-editor">
-            <h3 id="modelo-titulo">Aniversário de casamento · WhatsApp</h3>
-            <p class="dica" id="modelo-edicao"></p>
-            <div class="modelos-colunas">
-              <div>
-                <div class="campo"><label for="modelo-texto">Texto</label><textarea id="modelo-texto" maxlength="10000" rows="16"></textarea></div>
-                <p class="erro" id="modelo-aviso" role="alert" hidden></p>
-                <div class="acoes">
-                  <button class="botao" type="button" id="modelo-salvar">Salvar</button>
-                  <button class="botao secundario" type="button" id="modelo-original">Restaurar o original</button>
-                  <span id="res-modelo" role="status"></span>
-                </div>
-              </div>
-              <div>
-                <div class="modelos-campos">
-                  <p><strong>Campos disponíveis</strong></p>
-                  <div id="modelo-campos"></div>
-                  <p class="dica">Clique num campo para inserir onde está o cursor.</p>
-                </div>
-                <p style="margin:16px 0 6px"><strong>Prévia</strong> <span class="dica">(casal de exemplo)</span></p>
-                <div id="modelo-previa" class="modelo-previa whatsapp" aria-live="polite"></div>
-              </div>
-            </div>
-          </div>
-        </div>
+        <p class="dica">Textos que o DiakoHub deixa prontos para enviar. Os campos entre chaves, como {nomes}, são trocados pelos dados de cada pessoa. Quem envia ainda pode ajustar a mensagem antes de mandar. Quem gerencia Casais e Família também edita estes textos na própria área do painel.</p>
+        <div id="editor-modelos-casais"><p class="dica">Carregando…</p></div>
       </section>
 
       <section class="cartao" id="backup">
@@ -591,8 +539,8 @@
 <script src="/primeiro-acesso.js?v=1"></script>
 <script src="/arte-qr.js?v=4"></script>
 <script src="/horarios-escalas.js?v=2"></script>
-<script src="/admin.js?v=23"></script>
 <script src="/modelos-casais.js?v=1"></script>
-<script src="/modelos-mensagem.js?v=1"></script>
+<script src="/modelos-mensagem.js?v=2"></script>
+<script src="/admin.js?v=24"></script>
 </body>
 </html>

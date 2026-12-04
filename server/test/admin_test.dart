@@ -127,29 +127,31 @@ void main() {
     });
 
     test('modelos de mensagem de Casais: edita, registra quem salvou e volta ao original', () async {
-      final c = await corpo(await req('GET', '/api/admin/configuracoes')) as Map;
-      expect(c['modelosCasais']['campos'], containsPair('nomes', isA<String>()));
-      expect(c['modelosCasais']['whatsappPadrao'], contains('{nomes}'));
-      expect(c['modeloCasaisWhatsapp'], '');
+      var m = await corpo(await req('GET', '/api/casais/modelos')) as Map;
+      expect(m['campos'], containsPair('nomes', isA<String>()));
+      expect(m['modelos']['whatsapp']['texto'], contains('{nomes}'));
+      expect(m['modelos']['whatsapp']['personalizado'], isFalse);
+      expect(m['modelos']['email']['original'], contains('{igreja}'));
 
-      var r = await req('PUT', '/api/admin/configuracoes', json: {'modeloCasaisWhatsapp': 'Oi {nomes}, {tempo}!'});
+      var r = await req('PUT', '/api/casais/modelos', json: {'whatsapp': 'Oi {nomes}, {tempo}!'});
       expect(r.statusCode, 200);
-      final salvo = await corpo(r) as Map;
-      expect(salvo['modeloCasaisWhatsapp'], 'Oi {nomes}, {tempo}!');
-      expect(salvo['modeloCasaisWhatsappEdicao']['por'], 'Administrador');
+      m = await corpo(r) as Map;
+      expect(m['modelos']['whatsapp']['texto'], 'Oi {nomes}, {tempo}!');
+      expect(m['modelos']['whatsapp']['personalizado'], isTrue);
+      expect(m['modelos']['whatsapp']['edicao']['por'], 'Administrador');
       expect(cfg.modeloCasaisWhatsapp, 'Oi {nomes}, {tempo}!');
 
-      r = await req('PUT', '/api/admin/configuracoes', json: {'modeloCasaisEmail': 'Oi {nome}'});
+      r = await req('PUT', '/api/casais/modelos', json: {'email': 'Oi {nome}'});
       expect(r.statusCode, 400);
       expect((await corpo(r))['erro'], contains('{nome}'));
+      expect((await req('PUT', '/api/casais/modelos', json: {'outro': 'x'})).statusCode, 400);
 
       // O painel de Casais recebe o modelo salvo para preencher com cada casal.
       final casais = await corpo(await req('GET', '/api/casais?mes=11&ano=2026')) as Map;
       expect(casais['modelos']['whatsapp'], 'Oi {nomes}, {tempo}!');
-      expect(casais['modelos']['email'], contains('{igreja}'));
 
-      r = await req('PUT', '/api/admin/configuracoes', json: {'modeloCasaisWhatsapp': ''});
-      expect((await corpo(r))['modeloCasaisWhatsapp'], '');
+      r = await req('PUT', '/api/casais/modelos', json: {'whatsapp': ''});
+      expect((await corpo(r))['modelos']['whatsapp']['personalizado'], isFalse);
       expect(cfg.modeloCasaisWhatsapp, contains('Feliz aniversário de casamento'));
     });
 

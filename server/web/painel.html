@@ -11,7 +11,8 @@
 <meta name="theme-color" content="#121318">
 <meta name="apple-mobile-web-app-title" content="DiakoHub">
 <link rel="stylesheet" href="/estilo.css?v=5">
-<link rel="stylesheet" href="/casais.css?v=9">
+<link rel="stylesheet" href="/casais.css?v=10">
+<link rel="stylesheet" href="/modelos-mensagem.css?v=1">
 <link rel="stylesheet" href="/repertorio.css?v=7">
 <link rel="stylesheet" href="/musicas-culto.css?v=3">
 <link rel="stylesheet" href="/bazar.css?v=8">
@@ -1416,7 +1417,16 @@
         <a class="botao secundario pequeno" href="#" data-ir="encontros" data-permissao="encontros">Encontros e inscrições ›</a>
         <a class="botao secundario pequeno" href="#" data-ir="encontros" data-sub="materiais" data-permissao="encontros">Materiais e roteiros ›</a>
         <a class="botao secundario pequeno" href="#" data-ir="devocionais" data-permissao="devocionais">Devocionais ›</a>
+        <button class="botao secundario pequeno" type="button" id="casais-abrir-textos" data-permissao="casaisGerenciar" aria-expanded="false" aria-controls="casais-textos">Textos padrão</button>
       </nav>
+      <section id="casais-textos" class="cartao" aria-labelledby="casais-textos-titulo" hidden>
+        <div class="casais-textos-topo">
+          <h2 id="casais-textos-titulo">Textos padrão das mensagens</h2>
+          <button class="botao secundario pequeno" type="button" id="casais-fechar-textos">Fechar</button>
+        </div>
+        <p class="dica">O texto que já vem pronto em "Preparar mensagem". Os campos entre chaves, como {nomes}, são trocados pelos dados de cada casal. Mudar aqui não muda mensagens já enviadas.</p>
+        <div id="casais-editor-textos"></div>
+      </section>
       <section aria-labelledby="casais-titulo">
         <h2 id="casais-titulo">Aniversários de casamento</h2>
         <form id="casais-filtro" class="barra">
@@ -2197,7 +2207,8 @@
 <script src="/encontros.js?v=7"></script>
 <script src="/materiais.js?v=1"></script>
 <script src="/modelos-casais.js?v=1"></script>
-<script src="/casais.js?v=10"></script>
+<script src="/modelos-mensagem.js?v=2"></script>
+<script src="/casais.js?v=11"></script>
 <script src="/devocionais.js?v=4"></script>
 <script src="/aniversarios-inicio.js?v=1"></script>
 <script src="/painel.js?v=46"></script>

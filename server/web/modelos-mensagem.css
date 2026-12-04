@@ -1,0 +1,24 @@
+/* Editor dos textos padrão (modelos-mensagem.js): lista à esquerda, editor e prévia à direita. */
+.modelos-grade { display: grid; grid-template-columns: minmax(200px, 240px) minmax(0, 1fr); gap: 20px; }
+.modelos-lista { display: flex; flex-direction: column; gap: 4px; }
+.modelos-grupo { margin: 0 0 4px; font-size: 12px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--suave); }
+.modelos-lista button { text-align: left; padding: 10px 12px; border-radius: 10px; border: 1px solid transparent; background: none; font: inherit; color: var(--texto); cursor: pointer; display: flex; flex-direction: column; gap: 2px; min-height: 44px; }
+.modelos-lista button:hover { background: var(--neutro); }
+.modelos-lista button[aria-pressed="true"] { background: var(--primaria-suave); color: var(--primaria-escura); font-weight: 600; }
+.modelos-lista button .dica { font-weight: 400; font-size: 13px; }
+.modelos-editor h3 { font-size: 18px; margin-bottom: 2px; }
+.modelos-editor > .dica { margin: 0 0 12px; }
+.modelos-colunas { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 20px; }
+.modelos-colunas textarea { width: 100%; }
+.modelos-campos { background: var(--neutro); border-radius: 12px; padding: 12px 14px; }
+.modelos-campos p { margin: 0 0 8px; }
+.modelos-campos .dica { margin: 8px 0 0; font-size: 13px; }
+.modelos-campos-lista { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 6px 12px; align-items: center; font-size: 14px; }
+.modelos-campos-lista button { font: 600 13px ui-monospace, Consolas, monospace; color: var(--primaria-escura); background: var(--superficie); border: 1px solid var(--primaria); border-radius: 999px; padding: 4px 10px; cursor: pointer; min-height: 32px; }
+.modelos-previa-titulo { margin: 16px 0 6px; }
+.modelo-previa { border-radius: 12px; padding: 14px; font-size: 14px; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; max-height: 420px; overflow: auto; }
+.modelo-previa.whatsapp { background: #e6ddd3; }
+.modelo-previa.whatsapp .balao { background: #dcf8c6; color: #1c1c1a; border-radius: 12px 12px 2px 12px; padding: 10px 12px; }
+.modelo-previa.email { background: var(--superficie); border: 1px solid var(--linha); }
+.modelo-previa .desconhecido { background: #fde7e5; color: var(--perigo); border-radius: 4px; padding: 0 3px; font-weight: 600; }
+@media (max-width: 760px) { .modelos-grade { grid-template-columns: 1fr; } }
