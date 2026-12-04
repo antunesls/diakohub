@@ -4979,6 +4979,7 @@ class Servidor {
             ],
             musicas: [for (final m in c.musicas) MusicaEscalaPdf(m.titulo, m.tom, _primeiraNota(m, repertorio))],
             observacao: c.observacoes[tipo] ?? '',
+            observacaoDestaque: c.observacoesDestaque.contains(tipo),
           ),
       ],
       tipo: tipo.name,
@@ -5174,9 +5175,41 @@ class Servidor {
           if (e.key != tipo.name) e.key: e.value,
         if (novo.isNotEmpty) tipo.name: novo,
       };
+      if (novo.isEmpty) {
+        // Observação apagada leva o destaque junto (não volta sozinho numa observação nova).
+        final destaques = [for (final n in (atual['observacoesDestaque'] as List? ?? const [])) if (n != tipo.name) n];
+        if (destaques.isEmpty) {
+          doc.remove('observacoesDestaque');
+        } else {
+          doc['observacoesDestaque'] = destaques;
+        }
+      }
       if (antes != novo) {
         eventos.add((tipo: 'escala', acao: 'observacao-alterada',
             detalhe: '${tipo.titulo}: ${novo.isEmpty ? 'observação apagada' : '"$novo"'}'));
+      }
+    }
+    if (corpo.containsKey('observacaoDestaque')) {
+      // Opcional: a observação sai em negrito e vermelho em todos os lugares da escala.
+      final tipo = TipoEscala.porNome(corpo['tipo']);
+      if (tipo == null) return _erro(400, 'Escala inválida.');
+      if (!_podeEscala(req, tipo)) return _semPermissaoEscala(tipo);
+      final destacar = corpo['observacaoDestaque'];
+      if (destacar is! bool) return _erro(400, 'Destaque da observação inválido.');
+      final texto = ((doc['observacoes'] ?? atual['observacoes']) as Map?)?[tipo.name] as String? ?? '';
+      final antes = (atual['observacoesDestaque'] as List? ?? const []).cast<String>();
+      final novos = [
+        for (final t in TipoEscala.values)
+          if (t == tipo ? destacar && texto.trim().isNotEmpty : antes.contains(t.name)) t.name
+      ];
+      if (novos.isEmpty) {
+        doc.remove('observacoesDestaque');
+      } else {
+        doc['observacoesDestaque'] = novos;
+      }
+      if (antes.contains(tipo.name) != novos.contains(tipo.name)) {
+        eventos.add((tipo: 'escala', acao: 'observacao-alterada',
+            detalhe: '${tipo.titulo}: observação ${novos.contains(tipo.name) ? 'em destaque' : 'sem destaque'}'));
       }
     }
     if (corpo.containsKey('observacaoInterna')) {
@@ -5587,7 +5620,8 @@ class Servidor {
   /// Observações das escalas [tipos] do culto, na ordem das abas.
   static List<Map<String, dynamic>> _observacoesDoCulto(CultoEscala c, Set<TipoEscala> tipos) => [
         for (final t in TipoEscala.values)
-          if (tipos.contains(t) && c.observacoes[t] != null) {'tipo': t.name, 'titulo': t.titulo, 'texto': c.observacoes[t]},
+          if (tipos.contains(t) && c.observacoes[t] != null)
+            {'tipo': t.name, 'titulo': t.titulo, 'texto': c.observacoes[t], if (c.observacoesDestaque.contains(t)) 'destaque': true},
       ];
 
   /// POST /api/public/convidado {token} — a página /convidado: cultos do convidado, a equipe de cada
@@ -5635,6 +5669,7 @@ class Servidor {
                     if (youtube(m.repertorioId) case final link?) 'youtube': link,
                     // "Observações para a banda" da ficha da música no repertório.
                     if (repertorio[m.repertorioId]?.observacoes.trim() case final obs? when obs.isNotEmpty) 'observacoes': obs,
+                    if (repertorio[m.repertorioId] case final r? when r.observacoesDestaque) 'observacoesDestaque': true,
                   },
             ],
           },
@@ -5730,6 +5765,7 @@ class Servidor {
                     if (youtube(m.repertorioId) case final link?) 'youtube': link,
                     // "Observações para a banda" da ficha da música no repertório.
                     if (repertorio[m.repertorioId]?.observacoes.trim() case final obs? when obs.isNotEmpty) 'observacoes': obs,
+                    if (repertorio[m.repertorioId] case final r? when r.observacoesDestaque) 'observacoesDestaque': true,
                   },
               ],
             },

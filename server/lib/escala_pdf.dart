@@ -40,6 +40,7 @@ class CultoEscalaPdf {
     required this.funcoes,
     required this.musicas,
     this.observacao = '',
+    this.observacaoDestaque = false,
   });
   final String rotulo;
   final String hora;
@@ -50,7 +51,19 @@ class CultoEscalaPdf {
 
   /// Observação da escala para este culto ("Ensaio sábado 17h"); vazia omite.
   final String observacao;
+
+  /// Observação marcada para destaque: sai em negrito e vermelho.
+  final bool observacaoDestaque;
 }
+
+// Observação em destaque: o mesmo vermelho do site (--perigo) e um fundo rosado claro.
+final _alerta = PdfColor.fromHex('b3261e');
+final _fundoAlerta = PdfColor.fromHex('fde7e5');
+
+/// Estilo da observação: itálico na cor dada, ou negrito vermelho se estiver em destaque.
+pw.TextStyle _estiloObs(CultoEscalaPdf c, double tamanho, PdfColor cor) => c.observacaoDestaque
+    ? pw.TextStyle(fontSize: tamanho, fontWeight: pw.FontWeight.bold, color: _alerta)
+    : pw.TextStyle(fontSize: tamanho, fontStyle: pw.FontStyle.italic, color: cor);
 
 // Cores do site (estilo.css): o impresso mantém a identidade da igreja.
 final _verde = verdeRelatorio;
@@ -131,6 +144,7 @@ Future<Uint8List> gerarEscalaPdf({
                 textoLatin1(m.primeiraNota)),
         ],
         observacao: textoLatin1(c.observacao),
+        observacaoDestaque: c.observacaoDestaque,
       ),
   ];
 
@@ -169,7 +183,9 @@ Future<Uint8List> gerarEscalaPdf({
               pw.Paragraph(
                   text: linha,
                   margin: const pw.EdgeInsets.only(bottom: 3),
-                  style: const pw.TextStyle(fontSize: 10, lineSpacing: 1)),
+                  style: culto.observacaoDestaque
+                      ? pw.TextStyle(fontSize: 10, lineSpacing: 1, fontWeight: pw.FontWeight.bold, color: _alerta)
+                      : const pw.TextStyle(fontSize: 10, lineSpacing: 1)),
           ],
       ],
     ],
@@ -262,10 +278,7 @@ pw.Widget _celulaCulto(CultoEscalaPdf c, {required bool alternada}) {
         pw.Padding(
           padding: const pw.EdgeInsets.only(top: 3),
           child: pw.Text('Obs.: ${_notaResumo(c.observacao)}',
-              style: pw.TextStyle(
-                  fontSize: 8.5,
-                  fontStyle: pw.FontStyle.italic,
-                  color: _verde)),
+              style: _estiloObs(c, 8.5, _verde)),
         ),
     ]),
   );
@@ -353,12 +366,9 @@ pw.Widget _cartao(CultoEscalaPdf c, {required bool comMusicas}) {
         pw.Container(
           margin: const pw.EdgeInsets.only(top: 8),
           padding: const pw.EdgeInsets.symmetric(vertical: 5, horizontal: 8),
-          color: _linhaAlternada,
+          color: c.observacaoDestaque ? _fundoAlerta : _linhaAlternada,
           child: pw.Text('Obs.: ${_notaResumo(c.observacao)}',
-              style: pw.TextStyle(
-                  fontSize: 10.5,
-                  fontStyle: pw.FontStyle.italic,
-                  color: _verdeEscuro)),
+              style: _estiloObs(c, 10.5, _verdeEscuro)),
         ),
       if (comMusicas && c.musicas.isNotEmpty)
         pw.Padding(

@@ -124,6 +124,7 @@
     const obs = !estado.fim && m && m.observacoes ? m.observacoes : '';
     q('.ens-obs').textContent = obs ? '📝 ' + obs : '';
     q('.ens-obs').hidden = !obs;
+    q('.ens-obs').classList.toggle('obs-alerta', !!obs && !!m.observacoesDestaque);
     const play = q('.ens-play');
     play.replaceChildren(icone(estado.tocando ? 'pausa' : 'play'));
     play.setAttribute('aria-label', estado.tocando ? 'Pausar' : 'Tocar');

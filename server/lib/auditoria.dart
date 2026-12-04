@@ -106,7 +106,7 @@ class Auditoria {
     const campos = {
       'titulo': 'título', 'cantor': 'cantor', 'compositor': 'compositor', 'ano': 'ano',
       'referencia': 'link', 'solicitadoPor': 'solicitado por', 'observacoes': 'observações',
-      'observacoesInternas': 'observações internas',
+      'observacoesInternas': 'observações internas', 'observacoesDestaque': 'observação em destaque',
       'status': 'status', 'tomOriginal': 'tom original', 'tomDiakonia': 'tom Diakonia',
       'tomSelecionado': 'tom selecionado', 'bpm': 'bpm', 'primeiraNota': 'primeira nota',
       'biografiaCantor': 'biografia do cantor', 'biografiaCompositor': 'biografia do compositor',

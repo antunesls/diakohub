@@ -147,7 +147,7 @@ function desenharEscala() {
         el('span', { class: 'culto-funcao-nome' }, f), celulaEscala(c, tipo, f, podeTipo)))),
       tipo === 'louvor' ? musicasDoCartao(c, d.pode.louvor) : null,
       obs || interna ? el('div', { class: 'culto-rodape' },
-        obs ? el('div', { class: 'obs-culto', title: 'Observação desta escala' }, '📝 ' + obs) : null,
+        obs ? el('div', { class: 'obs-culto' + ((c.observacoesDestaque || []).includes(tipo) ? ' obs-alerta' : ''), title: 'Observação desta escala' }, '📝 ' + obs) : null,
         interna ? el('div', { class: 'obs-culto obs-interna', title: 'Observação interna: não aparece para a escala' }, '🔒 ' + interna) : null) : null);
   }
   $('escala-grade').replaceChildren(...blocos);
@@ -383,8 +383,10 @@ function abrirObservacao(c, tipo) {
   $('titulo-observacao').textContent = `${c.rotulo} · ${c.horaTexto}`;
   $('observacao-texto').value = (c.observacoes || {})[tipo] || '';
   $('observacao-interna-texto').value = (c.observacoesInternas || {})[tipo] || '';
+  $('observacao-destaque').checked = (c.observacoesDestaque || []).includes(tipo);
   abrirDialogo($('dlg-observacao'), $('erro-observacao'), async () => {
-    await api('PUT', '/api/escalas/' + c.id, { tipo, observacao: $('observacao-texto').value, observacaoInterna: $('observacao-interna-texto').value });
+    await api('PUT', '/api/escalas/' + c.id, { tipo, observacao: $('observacao-texto').value, observacaoInterna: $('observacao-interna-texto').value,
+      observacaoDestaque: $('observacao-destaque').checked && !!$('observacao-texto').value.trim() });
     await carregarEscalas();
   });
   $('observacao-texto').focus();

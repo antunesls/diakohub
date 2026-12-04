@@ -74,6 +74,7 @@ class RepertorioMusica {
     this.solicitadoPor = '',
     this.observacoes = '',
     this.observacoesInternas = '',
+    this.observacoesDestaque = false,
     this.status = 'Ok',
     this.tomOriginal = '',
     this.tomDiakonia = '',
@@ -91,6 +92,8 @@ class RepertorioMusica {
   final String id, titulo, cantor, compositor, ano, referencia, solicitadoPor, observacoes;
   /// Anotação de quem administra o repertório; não aparece para a banda (Minha Escala, convidado, ensaio).
   final String observacoesInternas;
+  /// Observação para a banda em destaque (negrito e vermelho) na Minha Escala, no convidado e no ensaio.
+  final bool observacoesDestaque;
   final String status, tomOriginal, tomDiakonia, bpm, biografiaCantor, biografiaCompositor;
   /// Nota em que a voz entra, cadastrada no Tom Diakonia ([tomPadrao]); vazio enquanto ninguém preencheu.
   final String primeiraNota;
@@ -113,6 +116,7 @@ class RepertorioMusica {
         if (tomSelecionado != null) 'tomSelecionado': tomSelecionado,
         if (primeiraNota.isNotEmpty) 'primeiraNota': primeiraNota,
         if (observacoesInternas.isNotEmpty) 'observacoesInternas': observacoesInternas,
+        if (observacoesDestaque && observacoes.isNotEmpty) 'observacoesDestaque': true,
         // Compatibilidade somente para pendências antigas ainda não atribuídas com segurança.
         if (biografiaCantor.isNotEmpty) 'biografiaCantor': biografiaCantor,
         if (biografiaCompositor.isNotEmpty) 'biografiaCompositor': biografiaCompositor,
@@ -141,6 +145,9 @@ class RepertorioMusica {
     final id = campo('id', 100), titulo = campo('titulo', 120), cantor = campo('cantor', 120);
     if (titulo.isEmpty || cantor.isEmpty) throw const FormatException('Título e cantor são obrigatórios.');
     if (j['ativo'] != null && j['ativo'] is! bool) throw const FormatException('Status ativo inválido.');
+    if (j['observacoesDestaque'] != null && j['observacoesDestaque'] is! bool) {
+      throw const FormatException('Destaque da observação inválido.');
+    }
     const notas = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
     final tomSelecionado = j['tomSelecionado'] == null ? null : campo('tomSelecionado', 3);
     if (tomSelecionado != null && tomSelecionado.isNotEmpty &&
@@ -155,6 +162,7 @@ class RepertorioMusica {
       ano: campo('ano', 40), referencia: campo('referencia', 500),
       solicitadoPor: campo('solicitadoPor', 120), observacoes: campo('observacoes', 4000),
       observacoesInternas: campo('observacoesInternas', 4000),
+      observacoesDestaque: j['observacoesDestaque'] == true && campo('observacoes', 4000).isNotEmpty,
        status: campo('status', 80), tomOriginal: campo('tomOriginal', 120),
        tomDiakonia: campo('tomDiakonia', 500), tomSelecionado: tomSelecionado, bpm: campo('bpm', 40),
       primeiraNota: primeiraNota,

@@ -1420,6 +1420,48 @@ void main() {
       expect(pub['cultos'].single['musicas'].single['observacoes'], 'Intro só teclado; bateria entra no refrão');
     });
 
+    test('observação em destaque (opcional) chega à Minha Escala, sai com o texto apagado e vale para a música', () async {
+      await chamar('PUT', '/api/admin/configuracoes', token: admin, json: {'siteCultos': 'Domingo — 19h'});
+      await chamar('POST', '/api/escalas/gerar', token: admin, json: {'mes': '2026-11'});
+      await liberarMes('2026-11');
+      final bruno = await membro('Bruno Reis', ministerios: ['Louvor']);
+      final (_, mus) = await chamar('POST', '/api/repertorio', token: admin,
+          json: {'titulo': 'Abertura', 'cantor': 'Cantor', 'observacoes': 'Só teclado', 'observacoesDestaque': true});
+      expect(mus['observacoesDestaque'], isTrue);
+      final d01 = culto(await mes('2026-11'), '2026-11-01')['id'];
+      await chamar('PUT', '/api/escalas/$d01', token: admin, json: {'tipo': 'louvor', 'funcao': 'Violão', 'membros': [bruno]});
+      await chamar('PUT', '/api/escalas/$d01', token: admin, json: {'musicas': [{'repertorioId': mus['id'], 'tom': 'G'}]});
+
+      expect((await chamar('PUT', '/api/escalas/$d01', token: admin,
+          json: {'tipo': 'louvor', 'observacaoDestaque': 'sim'})).$1, 400);
+      final (st, c01) = await chamar('PUT', '/api/escalas/$d01', token: admin,
+          json: {'tipo': 'louvor', 'observacao': 'Chegar 18h', 'observacaoDestaque': true});
+      expect(st, 200);
+      expect(c01['observacoesDestaque'], ['louvor']);
+
+      final tok = await criarUsuario('bruno.reis', Perfil.integrante);
+      final usuarioId = ((await chamar('GET', '/api/acessos-escala', token: admin)).$2['usuarios'] as List).firstWhere((u) => u['login'] == 'bruno.reis')['id'];
+      await chamar('POST', '/api/acessos-escala/vincular', token: admin, json: {'usuarioId': usuarioId, 'membroId': bruno});
+      final c = ((await chamar('GET', '/api/minha-escala', token: tok)).$2 as Map)['cultos'].single as Map;
+      expect(c['observacoes'].single['destaque'], isTrue);
+      expect(c['musicas'].single['observacoesDestaque'], isTrue);
+
+      // PDF com a observação em destaque é gerado normalmente.
+      for (final formato in ['retrato', 'paisagem']) {
+        final pdf = await handler(Request('GET', Uri.parse('http://x/api/escalas/pdf?mes=2026-11&tipo=louvor&formato=$formato'),
+            headers: {'authorization': 'Bearer $admin'}));
+        expect(pdf.statusCode, 200, reason: formato);
+      }
+
+      // Tirar o destaque; depois apagar o texto não deixa destaque escondido para a próxima observação.
+      final (_, semDestaque) = await chamar('PUT', '/api/escalas/$d01', token: admin, json: {'tipo': 'louvor', 'observacaoDestaque': false});
+      expect(semDestaque.containsKey('observacoesDestaque'), isFalse);
+      await chamar('PUT', '/api/escalas/$d01', token: admin, json: {'tipo': 'louvor', 'observacaoDestaque': true});
+      await chamar('PUT', '/api/escalas/$d01', token: admin, json: {'tipo': 'louvor', 'observacao': ''});
+      final (_, nova) = await chamar('PUT', '/api/escalas/$d01', token: admin, json: {'tipo': 'louvor', 'observacao': 'Outra'});
+      expect(nova.containsKey('observacoesDestaque'), isFalse);
+    });
+
     test('observação interna: só quem monta a escala vê; nunca vai para Minha Escala, convidado ou WhatsApp', () async {
       await chamar('PUT', '/api/admin/configuracoes', token: admin, json: {'siteCultos': 'Domingo — 19h'});
       await chamar('POST', '/api/escalas/gerar', token: admin, json: {'mes': '2026-11'});

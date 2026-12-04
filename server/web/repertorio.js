@@ -356,6 +356,16 @@ function cartaoVideoRepertorio(d, aoMudar, { compacto = false } = {}) {
 
 // ---------- Ficha em página ----------
 
+/** Caixa "Destacar" da observação para a banda: negrito e vermelho na Minha Escala, no convidado e no ensaio. */
+function caixaDestaqueObservacao(marcado, aoMudar) {
+  const caixa = el('input', { type: 'checkbox', id: 'rep-observacoesDestaque' });
+  caixa.checked = marcado;
+  caixa.addEventListener('change', () => aoMudar(caixa.checked));
+  return el('label', { class: 'marcar rep-largo rep-destaque-obs', for: 'rep-observacoesDestaque' }, caixa,
+    el('span', {}, 'Destacar a observação em negrito e vermelho', el('br'),
+      el('span', { class: 'dica' }, 'Na Minha Escala, no link do convidado e no modo ensaio.')));
+}
+
 const camposRepertorio = ['titulo', 'cantor', 'compositor', 'ano', 'bpm', 'tomOriginal', 'tomDiakonia',
   'referencia', 'solicitadoPor', 'observacoes', 'observacoesInternas'];
 
@@ -792,6 +802,7 @@ function fichaRepertorio() {
   d.justificativaSugestao = m?.sugestao?.justificativa || '';
   d.tomSelecionado = m ? tomDaMusica(m) : '';
   d.primeiraNota = m?.primeiraNota || '';
+  d.observacoesDestaque = !!m?.observacoesDestaque;
   d.status = m ? statusParaFiltro(m) : 'OK';
   const erro = el('p', { class: 'erro', role: 'alert' });
   const previa = el('div'), aviso = el('div'), dicaYoutube = el('p', { class: 'dica rep-largo', role: 'status' });
@@ -853,6 +864,7 @@ function fichaRepertorio() {
     const corpo = Object.fromEntries(camposRepertorio.map((c) => [c, String(d[c] || '').trim()]));
     corpo.tomSelecionado = d.tomSelecionado;
     corpo.primeiraNota = d.primeiraNota;
+    corpo.observacoesDestaque = d.observacoesDestaque && !!corpo.observacoes;
     corpo.status = d.status;
     corpo.cantorIds = [...d.cantorIds];
     corpo.compositorIds = [...d.compositorIds];
@@ -904,7 +916,8 @@ function fichaRepertorio() {
           el('div', { class: 'rep-grade3' }, el('div', { class: 'campo' }, el('label', { for: 'rep-tomSelecionado' }, 'Tom Diakonia'), tom),
             campo('bpm', 'BPM', { max: 40, numerico: true }), campo('tomOriginal', 'Tom original', { dica: '(da gravação)' })),
           el('div', { class: 'campo' }, el('span', { class: 'rep-rotulo' }, 'Primeira nota ', el('span', { class: 'dica' }, '(em que a voz entra, no tom Diakonia; acompanha a transposição)')), notas),
-          campo('observacoes', 'Observações para a banda', { area: 2, max: 4000, largo: true })),
+          campo('observacoes', 'Observações para a banda', { area: 2, max: 4000, largo: true }),
+          caixaDestaqueObservacao(d.observacoesDestaque, (v) => { d.observacoesDestaque = v; })),
         el('details', { class: 'rep-bloco' }, el('summary', {}, '3 · Sobre a música (opcional)'),
           el('div', { class: 'rep-grade' }, campo('ano', 'Ano', { max: 40 }), campo('solicitadoPor', 'Pedida por'),
             campo('tomDiakonia', 'Anotações antigas do tom', { area: 2, max: 500, largo: true, dica: '(preservadas; não mudam o tom)' })))),

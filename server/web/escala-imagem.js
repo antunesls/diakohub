@@ -6,7 +6,10 @@ const LARGURA_RETRATO_IMAGEM_ESCALA = 1080;
 const LARGURA_PAISAGEM_IMAGEM_ESCALA = 1920;
 const FONTE_IMAGEM_ESCALA = 'Inter, "Segoe UI", system-ui, -apple-system, Arial, sans-serif';
 const fonteImagemEscala = (peso, px) => `${peso} ${px}px ${FONTE_IMAGEM_ESCALA}`;
-const CORES_IMAGEM_ESCALA = { fundo: '#f7f5f0', cartao: '#ffffff', borda: '#e4e0d6', texto: '#2e2d2a', suave: '#5f5c55', primaria: '#1f5f5b', primariaEscura: '#16443f', linhaAlternada: '#faf8f4', neutro: '#f1eee6' };
+const CORES_IMAGEM_ESCALA = { fundo: '#f7f5f0', cartao: '#ffffff', borda: '#e4e0d6', texto: '#2e2d2a', suave: '#5f5c55', primaria: '#1f5f5b', primariaEscura: '#16443f', linhaAlternada: '#faf8f4', neutro: '#f1eee6', alerta: '#b3261e' };
+
+/** Observação marcada como "Destacar": negrito e vermelho; as outras, normal e cinza. */
+const estiloObsImagemEscala = (culto) => (culto.observacaoDestaque ? { peso: 700, cor: CORES_IMAGEM_ESCALA.alerta } : { peso: 400, cor: CORES_IMAGEM_ESCALA.suave });
 
 /** Qualidade escolhida vira fator de pixels; Alta (2×) é o padrão. */
 const FATORES_IMAGEM_ESCALA = { padrao: 1, alta: 2, maxima: 3 };
@@ -65,6 +68,7 @@ function montarImagemEscala({ titulo, subtitulo, tipo, mes, formato = 'retrato',
       .filter((f) => f.pessoas.length),
     musicas: tipo === 'louvor' ? (c.musicas || []).map(linhaMusicaEscala) : [],
     observacao: (c.observacoes || {})[tipo] || '',
+    observacaoDestaque: !!(c.observacoes || {})[tipo] && (c.observacoesDestaque || []).includes(tipo),
   }));
   return {
     titulo: String(titulo || ''),
@@ -105,7 +109,7 @@ function layoutCultoImagemEscala(ctx, culto, largura) {
     nome: f.nome,
     linhas: quebrarTextoEscala(ctx, f.pessoas.join(', '), largura - 48 - 210),
   }));
-  ctx.font = fonteImagemEscala(400, 20);
+  ctx.font = fonteImagemEscala(estiloObsImagemEscala(culto).peso, 20);
   const observacao = culto.observacao ? quebrarTextoEscala(ctx, culto.observacao, largura - 48) : [];
   let altura = 22 + 38 + 8 + 20; // topo, data, respiro e rodapé
   altura += linhasNome.length * 30;
@@ -181,7 +185,7 @@ function desenharRetratoImagemEscala(ctx, blocos, { medir = false, logo = null }
     if (layout.observacao.length) {
       cy += 8;
       layout.observacao.forEach((linha, i) => {
-        escrever((i === 0 ? 'Observação: ' : '') + linha, margem + 24, cy, { px: 20, cor: cor.suave });
+        escrever((i === 0 ? 'Observação: ' : '') + linha, margem + 24, cy, { px: 20, ...estiloObsImagemEscala(culto) });
         cy += 27;
       });
     }
@@ -219,7 +223,7 @@ function layoutPaisagemImagemEscala(ctx, blocos, largura) {
     const data = quebrarTextoEscala(ctx, culto.data, larguraCulto - pad * 2);
     ctx.font = fonteImagemEscala(400, 15);
     const detalheLinhas = detalhe ? quebrarTextoEscala(ctx, detalhe, larguraCulto - pad * 2) : [];
-    ctx.font = fonteImagemEscala(400, 14);
+    ctx.font = fonteImagemEscala(estiloObsImagemEscala(culto).peso, 14);
     const obsLinhas = obs ? quebrarTextoEscala(ctx, 'Obs.: ' + obs, larguraCulto - pad * 2) : [];
     let altura = data.length * passo.data + detalheLinhas.length * passo.detalhe + obsLinhas.length * passo.obs + pad * 2;
 
@@ -322,7 +326,8 @@ function desenharPaisagemImagemEscala(ctx, blocos, { medir = false, logo = null 
     let cy = y + 10;
     linha.data.forEach((l) => { textoNaCelula(l, x + 10, cy, larguraCulto - 20, { peso: 700, px: 17 }); cy += linha.passo.data; });
     linha.detalheLinhas.forEach((l) => { textoNaCelula(l, x + 10, cy, larguraCulto - 20, { px: 15, c: cor.suave }); cy += linha.passo.detalhe; });
-    linha.obsLinhas.forEach((l) => { textoNaCelula(l, x + 10, cy, larguraCulto - 20, { px: 14, c: cor.suave }); cy += linha.passo.obs; });
+    const estiloObs = estiloObsImagemEscala(linha.culto);
+    linha.obsLinhas.forEach((l) => { textoNaCelula(l, x + 10, cy, larguraCulto - 20, { px: 14, peso: estiloObs.peso, c: estiloObs.cor }); cy += linha.passo.obs; });
     x += larguraCulto;
     linha.funcoes.forEach((l) => {
       celula(x, y, larguraFuncao, linha.altura, fundo);
@@ -346,7 +351,7 @@ function desenharPaisagemImagemEscala(ctx, blocos, { medir = false, logo = null 
       escrever(`${c.data} · ${c.nome}`, margem, y, { peso: 600, px: 17 });
       y += 24;
       for (const linha of c.observacao.replace(/\r\n/g, '\n').replace(/\r/g, '\n').split('\n')) {
-        escrever(linha, margem, y, { px: 17, cor: cor.suave });
+        escrever(linha, margem, y, { px: 17, ...estiloObsImagemEscala(c) });
         y += 23;
       }
       y += 6;

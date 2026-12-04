@@ -71,7 +71,13 @@ class CultoEscala {
     List<Musica>? musicas,
     Map<TipoEscala, String>? observacoes,
     Map<TipoEscala, String>? observacoesInternas,
+    Set<TipoEscala>? observacoesDestaque,
   })  : observacoes = {for (final e in (observacoes ?? const <TipoEscala, String>{}).entries) if (e.value.trim().isNotEmpty) e.key: e.value.trim()},
+        // Só vale para escala com observação: apagar o texto apaga o destaque junto.
+        observacoesDestaque = {
+          for (final t in observacoesDestaque ?? const <TipoEscala>{})
+            if ((observacoes?[t] ?? '').trim().isNotEmpty) t
+        },
         observacoesInternas = {
           for (final e in (observacoesInternas ?? const <TipoEscala, String>{}).entries)
             if (e.value.trim().isNotEmpty) e.key: e.value.trim()
@@ -112,6 +118,10 @@ class CultoEscala {
 
   /// Tamanho máximo de uma observação.
   static const maximoObservacao = 500;
+
+  /// Escalas cuja observação sai em destaque (negrito e vermelho) no painel, na Minha Escala,
+  /// no convidado, na imagem e no PDF. Opcional: quem escreve a observação escolhe.
+  final Set<TipoEscala> observacoesDestaque;
 
   /// Anotação de cada escala só para quem a monta no painel ("Fulano pediu folga em março").
   /// Nunca vai para a Minha Escala, o convidado, o WhatsApp, o PDF ou o Modo Culto.
@@ -172,6 +182,8 @@ class CultoEscala {
     Map<TipoEscala, String>? observacoes,
     /// Idem, para a observação interna.
     Map<TipoEscala, String>? observacoesInternas,
+    /// Só as escalas que mudam: true destaca a observação, false tira o destaque.
+    Map<TipoEscala, bool>? destaques,
   }) =>
       CultoEscala(
         id: id,
@@ -185,6 +197,10 @@ class CultoEscala {
         musicas: musicas ?? this.musicas,
         observacoes: {...this.observacoes, ...?observacoes},
         observacoesInternas: {...this.observacoesInternas, ...?observacoesInternas},
+        observacoesDestaque: {
+          for (final t in TipoEscala.values)
+            if (destaques?[t] ?? observacoesDestaque.contains(t)) t
+        },
       );
 
   Map<String, dynamic> toJson() => {
@@ -201,6 +217,8 @@ class CultoEscala {
         if (observacoes.isNotEmpty) 'observacoes': {for (final e in observacoes.entries) e.key.name: e.value},
         if (observacoesInternas.isNotEmpty)
           'observacoesInternas': {for (final e in observacoesInternas.entries) e.key.name: e.value},
+        if (observacoesDestaque.isNotEmpty)
+          'observacoesDestaque': [for (final t in TipoEscala.values) if (observacoesDestaque.contains(t)) t.name],
       };
 
   /// Valida tudo: data, hora, funções conhecidas, ids e músicas.
@@ -227,6 +245,10 @@ class CultoEscala {
       musicas: [for (final m in (j['musicas'] as List? ?? const [])) Musica.fromJson(Map<String, dynamic>.from(m as Map))],
       observacoes: lerObservacoes(j['observacoes']),
       observacoesInternas: lerObservacoes(j['observacoesInternas'], maximo: maximoObservacaoInterna),
+      observacoesDestaque: {
+        for (final n in (j['observacoesDestaque'] is List ? j['observacoesDestaque'] as List : const []))
+          if (TipoEscala.porNome(n) case final t?) t
+      },
     );
   }
 

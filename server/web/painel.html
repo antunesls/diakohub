@@ -561,6 +561,9 @@
   .culto-rodape { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 8px; padding: 10px 16px; border-top: 1px solid var(--linha); background: var(--campo); }
   .culto-rodape .obs-culto { padding: 5px 10px; border-radius: 8px; background: var(--primaria-suave); color: var(--primaria-escura); font-size: 13px; white-space: pre-line; overflow-wrap: anywhere; max-width: 100%; }
   .culto-rodape .obs-culto.obs-interna { background: var(--neutro); color: var(--suave); border: 1px dashed var(--borda); }
+  /* Observação marcada como "Destacar": negrito vermelho num fundo rosado (legível sobre qualquer cor). */
+  .culto-rodape .obs-culto.obs-alerta { background: #fde7e5; color: var(--perigo); font-weight: 700; }
+  .rep-destaque-obs { margin-top: -6px; }
   @media (max-width: 860px) {
     .culto-cartao, .culto-cartao.com-musicas { grid-template-columns: minmax(0, 1fr); }
     .culto-lado { border-right: 0; border-bottom: 1px solid var(--linha); flex-direction: row; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; }
@@ -1772,7 +1775,8 @@
     <h2 id="titulo-observacao" style="font-size:22px;margin:0 0 6px"></h2>
     <div class="campo"><label for="observacao-texto">Observação para a escala</label>
       <small class="dica">Aparece para quem está nesta escala: na Minha Escala, no aviso do WhatsApp, no PDF e no link do convidado.</small>
-      <textarea id="observacao-texto" maxlength="500" rows="3" placeholder="Ex.: Ensaio no sábado às 17h. Chegar às 18h30."></textarea></div>
+      <textarea id="observacao-texto" maxlength="500" rows="3" placeholder="Ex.: Ensaio no sábado às 17h. Chegar às 18h30."></textarea>
+      <label class="marcar" style="margin-top:8px"><input type="checkbox" id="observacao-destaque"><span>Destacar em negrito e vermelho<br><span class="dica">Na escala do painel, na Minha Escala, no link do convidado, na imagem e no PDF.</span></span></label></div>
     <div class="campo"><label for="observacao-interna-texto">🔒 Observação interna</label>
       <small class="dica">Só no painel, para quem monta esta escala. Não vai para os integrantes.</small>
       <textarea id="observacao-interna-texto" maxlength="2000" rows="3" placeholder="Ex.: Fulano pediu para não ser escalado no domingo de manhã."></textarea></div>
@@ -2218,17 +2222,17 @@
 <script src="/repertorio-busca.js?v=3"></script>
 <script src="/musica-youtube.js?v=1"></script>
 <script src="/musicas-culto.js?v=3"></script>
-<script src="/repertorio.js?v=19"></script>
+<script src="/repertorio.js?v=20"></script>
 <script src="/roteiros.js?v=1"></script>
 <script src="/palavras-pdf.js?v=1"></script>
 <script src="/palavras-ensaio.js?v=1"></script>
 <script src="/palavras.js?v=7"></script>
 <script src="/palavras-ensaio-tela.js?v=1"></script>
 <script src="/escala-impressao.js?v=3"></script>
-<script src="/escala-imagem.js?v=4"></script>
+<script src="/escala-imagem.js?v=5"></script>
 <script src="/horarios-escalas.js?v=2"></script>
 <script src="/aviso-whatsapp.js?v=5"></script>
-<script src="/escalas.js?v=30"></script>
+<script src="/escalas.js?v=31"></script>
 <script src="/bazar.js?v=9"></script>
 <script src="/patrimonio.js?v=9"></script>
 </body>
