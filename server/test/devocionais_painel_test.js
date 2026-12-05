@@ -218,3 +218,43 @@ test('site: devocional da semana na página inicial, só quando o servidor manda
   assert.match(html, /'Devocional da semana'/);
   assert.match(html, /menu\.push\(\['devocional', 'Devocionais', '\/devocional'\]\)/);
 });
+
+test('foto ou arte: fica pendente, sobe depois de salvar (devocional novo) e pode ser removida', async () => {
+  const a = devocionais();
+  const requests = [];
+  a.contexto.api = async (metodo, url, corpo, opcoes) => {
+    requests.push({ metodo, url, corpo, opcoes });
+    if (metodo === 'POST' && url === '/api/devocionais') return { id: 'novo', ...corpo };
+    if (url.startsWith('/api/devocionais/novo/foto') && metodo === 'POST') return { id: 'novo', fotoUrl: '/api/devocionais/novo/foto?v=1', fotoDescricao: 'Arte' };
+    return metodo === 'GET' ? [] : { id: 'novo' };
+  };
+  a.run("abrirEditorDevocional({titulo:'Amor',texto:'Refletir',aplicacao:'Praticar',oracao:'Orar'}, true)");
+  let editor = a.nos.get('devocional-editor');
+  assert.ok(botaoTexto(editor, 'Escolher foto ou arte'), 'sem foto mostra o botão de escolher');
+  const entrada = campoDevocional(editor, 'devocional-foto');
+  // Tipo errado é recusado na hora.
+  entrada.files = [new File(['x'], 'nota.pdf', { type: 'application/pdf' })];
+  entrada.events.change({ target: {} });
+  assert.ok(botaoTexto(a.nos.get('devocional-editor'), 'Escolher foto ou arte'));
+  entrada.files = [new File([new Uint8Array(10)], 'arte.png', { type: 'image/png' })];
+  entrada.events.change({ target: {} });
+  editor = a.nos.get('devocional-editor');
+  assert.ok(textosDe(editor).includes('arte.png'));
+  assert.ok(botaoTexto(editor, 'Remover'));
+  campoDevocional(editor, 'devocional-fotoDescricao').value = 'Arte';
+  await botaoTexto(editor, 'Salvar rascunho').props.onclick();
+  const iJson = requests.findIndex((r) => r.metodo === 'POST' && r.url === '/api/devocionais');
+  const iFoto = requests.findIndex((r) => r.metodo === 'POST' && r.url.startsWith('/api/devocionais/novo/foto'));
+  assert.ok(iJson >= 0 && iFoto > iJson, 'a foto sobe depois de o devocional existir');
+  assert.equal(requests[iFoto].url, '/api/devocionais/novo/foto?descricao=Arte');
+  assert.equal(requests[iFoto].opcoes.bruto, true);
+  assert.equal(requests[iFoto].opcoes.tipo, 'image/png');
+  assert.ok(textosDe(a.nos.get('devocional-editor')).includes('Já está salva.'));
+
+  // Remover a foto salva: só apaga no servidor ao salvar.
+  await botaoTexto(a.nos.get('devocional-editor'), 'Remover').props.onclick();
+  assert.ok(!requests.some((r) => r.metodo === 'DELETE'));
+  await botaoTexto(a.nos.get('devocional-editor'), 'Salvar rascunho').props.onclick();
+  assert.ok(requests.some((r) => r.metodo === 'DELETE' && r.url === '/api/devocionais/novo/foto'));
+  assert.ok(botaoTexto(a.nos.get('devocional-editor'), 'Escolher foto ou arte'));
+});

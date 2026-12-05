@@ -50,6 +50,21 @@
     carregarTrilhas().then(() => { if (!id) carregarLista(params.get('trilha') || ''); });
   }
 
+  /** "Sete atitudes…" -> "sete-atitudes-para-um-casamento-firme.jpg" (nome ao baixar a imagem). */
+  const nomeImagem = (titulo) => (String(titulo || 'devocional').normalize('NFD').replace(/[̀-ͯ]/g, '')
+    .toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 80) || 'devocional') + '.jpg';
+  const imagem = (src, alt, classe) => { const i = criar('img'); i.src = src; i.alt = alt; i.loading = 'lazy'; if (classe) i.className = classe; return i; };
+  /** A foto ou arte inteira, sem corte (toque abre em tamanho real), com o link para baixar. */
+  function figura(d) {
+    const fig = criar('figure'); fig.className = 'dev-figura';
+    const ampliar = link(d.fotoUrl, ''); ampliar.target = '_blank'; ampliar.rel = 'noopener';
+    ampliar.append(imagem(d.fotoUrl, d.fotoDescricao || 'Imagem do devocional'));
+    const baixar = link(d.fotoUrl, 'Baixar a imagem'); baixar.download = nomeImagem(d.titulo);
+    const legenda = criar('figcaption'); legenda.append(criar('span', 'Toque para ampliar'), baixar);
+    fig.append(ampliar, legenda);
+    return fig;
+  }
+
   async function carregar(id) {
     informar('devocional-resultado', 'Carregando devocional…');
     try {
@@ -59,6 +74,7 @@
       artigo.append(criar('h1', d.titulo));
       if (d.serie) { const s = criar('p', serieTexto(d)); s.className = 'sobretitulo'; artigo.append(s); }
       artigo.append(autoria, criar('p', d.referencia));
+      if (d.fotoUrl) artigo.append(figura(d));
       for (const [titulo, texto] of [['Reflexão', d.texto], ['Aplicação', d.aplicacao], ['Oração', d.oracao]]) {
         artigo.append(criar('h2', titulo));
         for (const parte of String(texto || '').split(/\n\s*\n/).filter(Boolean)) {
@@ -100,7 +116,8 @@
       const blocos = [criar('h1', 'Devocionais'), criar('p', 'Uma pausa para ler, refletir e orar.')];
       if (r.destaque && !trilha) {
         const d = r.destaque;
-        const caixa = criar('section'); caixa.className = 'dev-destaque';
+        const caixa = criar('section'); caixa.className = 'dev-destaque' + (d.fotoUrl ? ' com-foto' : '');
+        if (d.fotoUrl) caixa.append(imagem(d.fotoUrl, '', 'dev-miniatura'));
         const rotulo = criar('p', 'Devocional da semana' + ((d.trilhasNomes || []).length ? ' · ' + d.trilhasNomes.join(', ') : '')); rotulo.className = 'sobretitulo';
         const titulo = criar('h2', d.titulo);
         caixa.append(rotulo, titulo);
@@ -122,6 +139,7 @@
       const lista = criar('div'); lista.className = 'dev-lista';
       for (const d of r.devocionais) {
         const a = link('/devocional?id=' + encodeURIComponent(d.id), '');
+        if (d.fotoUrl) { a.className = 'com-foto'; a.append(imagem(d.fotoUrl, '', 'dev-miniatura')); }
         a.append(criar('strong', d.titulo), criar('span', [dataBr(d.data), (d.trilhasNomes || []).join(', '), serieTexto(d), d.referencia].filter(Boolean).join(' · ')));
         lista.append(a);
       }

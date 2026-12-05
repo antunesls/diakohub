@@ -107,3 +107,35 @@ test('leitura trata marcação hostil como texto, só busca endpoint público e 
   assert.ok(artigo.children.some((n) => n.textContent === '<script>ruim()</script>'));
   assert.ok(artigo.children.some((n) => n.className === 'dev-serie'), 'mostra as outras partes da série');
 });
+
+test('foto ou arte aparece inteira depois da referência, com ampliar e baixar; miniatura na lista', async () => {
+  const foto = '/api/public/devocionais/publico/foto?v=abcd1234';
+  const a = pagina({ search: '?id=publico', responder: (url) => url === '/api/public/devocionais/trilhas' ? TRILHAS
+    : { id: 'publico', titulo: 'Sete atitudes para um casamento firme', referencia: 'Ec 4:12', texto: 'x', fotoUrl: foto, fotoDescricao: 'Arte de Casais' } });
+  await espera();
+  const artigo = a.no('devocional-conteudo').children.find((n) => n.className === 'devocional-leitura');
+  const i = artigo.children.findIndex((n) => n.className === 'dev-figura');
+  assert.ok(i > 0, 'tem a figura');
+  assert.equal(artigo.children[i - 1].textContent, 'Ec 4:12', 'logo depois da referência');
+  const [ampliar, legenda] = artigo.children[i].children;
+  assert.equal(ampliar.href, foto);
+  assert.equal(ampliar.target, '_blank');
+  assert.equal(ampliar.children[0].src, foto);
+  assert.equal(ampliar.children[0].alt, 'Arte de Casais');
+  const baixar = legenda.children[1];
+  assert.equal(baixar.download, 'sete-atitudes-para-um-casamento-firme.jpg');
+
+  const lista = pagina({ responder: (url) => url === '/api/public/devocionais/trilhas' ? TRILHAS
+    : url.startsWith('/api/public/devocionais') ? {
+      destaque: { id: 'd', titulo: 'T', url: '/devocional?id=d', fotoUrl: foto, trilhasNomes: [] },
+      devocionais: [{ id: 'd', titulo: 'T', fotoUrl: foto }, { id: 'e', titulo: 'Sem foto' }] } : { ok: true } });
+  await espera();
+  const blocos = lista.no('devocional-conteudo').children;
+  const destaque = blocos.find((n) => String(n.className).startsWith('dev-destaque'));
+  assert.equal(destaque.className, 'dev-destaque com-foto');
+  assert.equal(destaque.children[0].className, 'dev-miniatura');
+  const itens = blocos.find((n) => n.className === 'dev-lista').children;
+  assert.equal(itens[0].className, 'com-foto');
+  assert.equal(itens[0].children[0].src, foto);
+  assert.ok(!itens[1].className, 'sem foto, item como antes');
+});

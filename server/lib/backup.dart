@@ -199,6 +199,15 @@ class Backup {
         }
       }
     }
+    final dirFotosDevocionais = Directory(AnexosCasa.devocionais(pastaDados).pasta);
+    if (await dirFotosDevocionais.exists()) {
+      await for (final e in dirFotosDevocionais.list()) {
+        final nome = p.basename(e.path);
+        if (e is File && nome.endsWith('.jpg') && AnexosCasa.nomeValido(nome)) {
+          arquivo.add(ArchiveFile.bytes('devocionais-fotos/$nome', await e.readAsBytes()));
+        }
+      }
+    }
     final dirFotosPatrimonio = Directory(p.join(pastaDados, 'patrimonio-fotos'));
     if (await dirFotosPatrimonio.exists()) {
       await for (final e in dirFotosPatrimonio.list()) {
@@ -594,6 +603,12 @@ class Restauracao {
       final nome = f.name.substring('patrimonio-fotos/'.length);
       if (nome.endsWith('.jpg') && AnexosCasa.nomeValido(nome)) fotosPatrimonio[nome] = f.content;
     }
+    final fotosDevocionais = <String, List<int>>{};
+    for (final f in arquivo.files) {
+      if (!f.isFile || !f.name.startsWith('devocionais-fotos/')) continue;
+      final nome = f.name.substring('devocionais-fotos/'.length);
+      if (nome.endsWith('.jpg') && AnexosCasa.nomeValido(nome)) fotosDevocionais[nome] = f.content;
+    }
     final historico = arquivo.findFile('data/historico.jsonl');
     final auditoria = arquivo.findFile('data/auditoria.jsonl');
     Map<String, dynamic>? cfg;
@@ -725,6 +740,14 @@ class Restauracao {
       final dir = Directory(p.join(pastaDados, 'patrimonio-fotos'));
       await dir.create(recursive: true);
       for (final a in fotosPatrimonio.entries) {
+        await File(p.join(dir.path, a.key)).writeAsBytes(a.value, flush: true);
+      }
+    }
+    // Fotos dos devocionais: só junto com os devocionais (as atuais ficam; arquivo sem uso não aparece).
+    if (colecoes.containsKey('devocionais')) {
+      final dir = Directory(AnexosCasa.devocionais(pastaDados).pasta);
+      await dir.create(recursive: true);
+      for (final a in fotosDevocionais.entries) {
         await File(p.join(dir.path, a.key)).writeAsBytes(a.value, flush: true);
       }
     }

@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:crypto/crypto.dart';
+import 'package:image/image.dart' as img;
 import 'package:diako_server/auth.dart';
 import 'package:diako_server/devocionais.dart';
 import 'package:diako_server/email_devocionais.dart';
@@ -570,6 +571,111 @@ void main() {
       expect([for (final p in d['serieItens']) p['titulo']], ['Dia 1', 'Dia 2']);
       final (_, filtro) = await chamar('GET', '/api/public/devocionais?serie=${Uri.encodeQueryComponent('Frutos do Espírito')}', publico: true);
       expect(filtro['devocionais'], hasLength(2));
+    });
+  });
+
+  group('foto ou arte', () {
+    final png = img.encodePng(img.Image(width: 60, height: 60));
+    Future<(int, dynamic)> enviarFoto(String id, List<int> bytes, {String? descricao, bool publico = false}) async {
+      final q = descricao == null ? '' : '?descricao=${Uri.encodeQueryComponent(descricao)}';
+      final r = await handler(Request('POST', Uri.parse('https://igreja.test/api/devocionais/$id/foto$q'),
+          headers: {if (!publico) 'authorization': 'Bearer $sessao'}, body: bytes));
+      final texto = await r.readAsString();
+      return (r.statusCode, texto.isEmpty ? null : jsonDecode(texto));
+    }
+    Future<Response> baixar(String caminho, {bool publico = false}) async => handler(Request('GET',
+        Uri.parse('https://igreja.test$caminho'), headers: {if (!publico) 'authorization': 'Bearer $sessao'}));
+    List<String> arquivos() {
+      final dir = Directory(devocionais.fotos.pasta);
+      return dir.existsSync() ? [for (final f in dir.listSync()) f.uri.pathSegments.last] : [];
+    }
+
+    test('envia, troca e remove; o arquivo antigo some e a descrição acompanha', () async {
+      final id = await criar('rascunho');
+      expect((await enviarFoto(id, utf8.encode('não é imagem'))).$1, 400);
+      expect((await enviarFoto(id, png, publico: true)).$1, 401);
+      final (st, d) = await enviarFoto(id, png, descricao: ' Arte de Casais ');
+      expect(st, 200, reason: '$d');
+      expect(d['fotoUrl'], startsWith('/api/devocionais/$id/foto?v='));
+      expect(d['fotoDescricao'], 'Arte de Casais');
+      expect(arquivos(), hasLength(1));
+      final primeiro = arquivos().single;
+      final r = await baixar('/api/devocionais/$id/foto');
+      expect(r.statusCode, 200);
+      expect(r.headers['content-type'], 'image/jpeg');
+      expect(r.headers['cache-control'], contains('no-store'));
+
+      final (_, trocado) = await enviarFoto(id, png);
+      expect(arquivos(), hasLength(1));
+      expect(arquivos().single, isNot(primeiro));
+      expect(trocado['fotoDescricao'], 'Arte de Casais', reason: 'trocar a foto sem descrição mantém a anterior');
+
+      // Editar o texto não mexe na foto; "foto" no JSON é ignorado.
+      final (_, editado) = await chamar('PUT', '/api/devocionais/$id', dados: {'titulo': 'Novo', 'foto': '../x.jpg', 'fotoDescricao': 'Outra'});
+      expect(editado['fotoUrl'], trocado['fotoUrl']);
+      expect(editado['fotoDescricao'], 'Outra');
+
+      final (stDel, semFoto) = await chamar('DELETE', '/api/devocionais/$id/foto');
+      expect(stDel, 200);
+      expect(semFoto.containsKey('fotoUrl'), isFalse);
+      expect(semFoto.containsKey('fotoDescricao'), isFalse);
+      expect(arquivos(), isEmpty);
+      expect((await baixar('/api/devocionais/$id/foto')).statusCode, 404);
+    });
+
+    test('pública só para publicado; aparece na página, no destaque e na lista', () async {
+      final id = await criar('rascunho');
+      await enviarFoto(id, png, descricao: 'Arte');
+      expect((await baixar('/api/public/devocionais/$id/foto', publico: true)).statusCode, 404, reason: 'rascunho não vaza');
+      await chamar('PUT', '/api/devocionais/$id', dados: {'status': 'publicado'});
+      final r = await baixar('/api/public/devocionais/$id/foto', publico: true);
+      expect(r.statusCode, 200);
+      expect(r.headers['cache-control'], startsWith('public'));
+      final (_, d) = await chamar('GET', '/api/public/devocionais/$id', publico: true);
+      expect(d['fotoUrl'], startsWith('/api/public/devocionais/$id/foto?v='));
+      expect(d['fotoDescricao'], 'Arte');
+      final (_, lista) = await chamar('GET', '/api/public/devocionais', publico: true);
+      expect(lista['destaque']['fotoUrl'], d['fotoUrl']);
+      expect(lista['devocionais'].single['fotoUrl'], d['fotoUrl']);
+      // Sem foto, nada muda no que a página recebe.
+      final outro = await criar();
+      final (_, semFoto) = await chamar('GET', '/api/public/devocionais/$outro', publico: true);
+      expect(semFoto.containsKey('fotoUrl'), isFalse);
+    });
+
+    test('excluir o devocional apaga a foto', () async {
+      final id = await criar();
+      await enviarFoto(id, png);
+      expect(arquivos(), hasLength(1));
+      expect((await chamar('DELETE', '/api/devocionais/$id')).$1, 200);
+      expect(arquivos(), isEmpty);
+    });
+
+    test('e-mail leva a arte inline depois da referência; prévia usa o endereço público', () async {
+      final id = await criar();
+      await enviarFoto(id, png, descricao: 'Arte <b>de</b> Casais');
+      final token = await assinar('ana@exemplo.com');
+      await confirmar(token);
+      final (_, previa) = await chamar('POST', '/api/devocionais/$id/previa-email', dados: selecao());
+      expect(previa['html'], contains('https://igreja.test/api/public/devocionais/$id/foto?v='));
+      expect(previa['html'], isNot(contains('cid:$cidFotoDevocional')));
+      expect((await chamar('POST', '/api/devocionais/$id/email', dados: selecao())).$1, 200);
+      final e = emails.last;
+      expect(e.arquivoFoto, isNotNull);
+      expect(File(e.arquivoFoto!).existsSync(), isTrue);
+      expect(e.html, contains('<img src="cid:$cidFotoDevocional" alt="Arte &lt;b&gt;de&lt;/b&gt; Casais"'));
+      // Ordem no corpo: referência, arte, reflexão.
+      final ref = e.html.indexOf('>Ec 4:9</p>'), arte = e.html.indexOf('cid:$cidFotoDevocional');
+      expect(ref, greaterThan(0));
+      expect(ref, lessThan(arte));
+      expect(arte, lessThan(e.html.indexOf('&lt;script&gt;Reflexão&lt;/script&gt;</p>')));
+    });
+
+    test('devocional sem foto: e-mail sem imagem', () {
+      final e = montarEmailDevocional({'titulo': 'T', 'texto': 'x', 'referencia': 'R'},
+          destinatario: 'a@b.c', igreja: 'I', urlPublica: 'https://x');
+      expect(e.arquivoFoto, isNull);
+      expect(e.html, isNot(contains('cid:$cidFotoDevocional')));
     });
   });
 }

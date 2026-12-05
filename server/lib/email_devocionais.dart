@@ -8,9 +8,13 @@ import 'configuracoes.dart';
 
 class EmailDevocional {
   const EmailDevocional(
-      {required this.destinatario, required this.assunto, required this.texto, required this.html, String? htmlSemLogo})
+      {required this.destinatario, required this.assunto, required this.texto, required this.html, String? htmlSemLogo,
+      this.arquivoFoto})
       : _htmlSemLogo = htmlSemLogo;
   final String destinatario, assunto, texto;
+
+  /// Foto ou arte do devocional, anexada inline (cid:[cidFotoDevocional]) quando existe.
+  final String? arquivoFoto;
 
   /// Corpo com o logo anexado inline (cid:), como os outros e-mails do DiakoHub.
   final String html;
@@ -44,7 +48,7 @@ String _juntar(List<String> nomes) => nomes.length <= 1
 /// [trilhas]: nomes das trilhas do devocional (sem eles, o tema antigo, se houver).
 EmailDevocional montarEmailDevocional(Map<String, dynamic> devocional,
     {required String destinatario, required String igreja, required String urlPublica, String? urlCancelar,
-    List<String>? trilhas}) {
+    List<String>? trilhas, String? arquivoFoto}) {
   String campo(String k) => '${devocional[k] ?? ''}'.trim();
   final titulo = campo('titulo'), autor = campo('autorNome'), referencia = campo('referencia');
   final nomes = trilhas ?? [if (_temas[campo('tema')] != null) _temas[campo('tema')]!];
@@ -76,6 +80,11 @@ EmailDevocional montarEmailDevocional(Map<String, dynamic> devocional,
           ? ''
           : '<p style="margin:0 0 22px;padding:14px 18px;border-radius:14px;background:$_primariaSuave;'
               'font-family:$_titulo;font-size:17px;line-height:1.45;font-style:italic;color:$_primariaEscura">${e(referencia)}</p>')
+      // A arte inteira, sem corte, antes da reflexão (opção B aprovada).
+      ..write(arquivoFoto == null
+          ? ''
+          : '<img src="cid:$cidFotoDevocional" alt="${e(campo('fotoDescricao').isEmpty ? 'Imagem do devocional' : campo('fotoDescricao'))}" width="544" '
+              'style="display:block;width:100%;max-width:544px;height:auto;border:0;border-radius:14px;margin:0 0 22px">')
       ..write(_paragrafos(campo('texto'), e));
     if (campo('aplicacao').isNotEmpty) {
       secoes
@@ -108,7 +117,8 @@ EmailDevocional montarEmailDevocional(Map<String, dynamic> devocional,
       assunto: 'Devocional: $titulo'.replaceAll(RegExp(r'[\r\n]'), ' '),
       texto: texto,
       html: montarMolduraEmailIgreja(igreja: igreja, titulo: titulo, previa: previa, comLogo: true, corpo: corpo),
-      htmlSemLogo: montarMolduraEmailIgreja(igreja: igreja, titulo: titulo, previa: previa, comLogo: false, corpo: corpo));
+      htmlSemLogo: montarMolduraEmailIgreja(igreja: igreja, titulo: titulo, previa: previa, comLogo: false, corpo: corpo),
+      arquivoFoto: arquivoFoto);
 }
 
 EmailDevocional montarEmailConfirmacao({required String destinatario, required String igreja, required String urlConfirmar}) {
@@ -148,6 +158,9 @@ const _linha = '#e4e0d6', _primaria = '#1f5f5b', _primariaEscura = '#16443f', _p
 const _fonte = "Inter,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif";
 const _titulo = "Fraunces,Georgia,'Times New Roman',serif";
 const _cidLogo = 'logo@diakohub';
+
+/// Identificador da foto do devocional no HTML do e-mail (a prévia troca pelo endereço público).
+const cidFotoDevocional = 'foto@diakohub';
 
 String _esc(String s) => const HtmlEscape(HtmlEscapeMode(escapeLtGt: true, escapeQuot: true, escapeApos: true)).convert(s);
 
@@ -226,6 +239,12 @@ Future<void> enviarEmailDevocional(Configuracoes cfg, EmailDevocional email, {St
     mensagem.attachments.add(FileAttachment(logo, contentType: 'image/png')
       ..location = Location.inline
       ..cid = '<$_cidLogo>');
+  }
+  final foto = email.arquivoFoto != null && File(email.arquivoFoto!).existsSync() ? File(email.arquivoFoto!) : null;
+  if (foto != null && mensagem.html!.contains('cid:$cidFotoDevocional')) {
+    mensagem.attachments.add(FileAttachment(foto, contentType: 'image/jpeg')
+      ..location = Location.inline
+      ..cid = '<$cidFotoDevocional>');
   }
   await send(mensagem, SmtpServer(cfg.smtpHost, port: cfg.smtpPorta,
       username: cfg.smtpUsuario.isEmpty ? null : cfg.smtpUsuario,

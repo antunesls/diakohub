@@ -190,11 +190,13 @@ function paragrafosDevocional(texto) {
     return el(titulo ? 'h3' : 'p', {}, titulo ? titulo[1] : parte);
   });
 }
-function renderizarDevocional(d) {
+/** [fotoSrc]: a foto do devocional (inteira, sem corte, depois da referência), como na página pública. */
+function renderizarDevocional(d, fotoSrc = null) {
   return el('article', { class: 'devocional-leitura' }, el('h2', {}, d.titulo || 'Sem título'),
     serieDevocional(d) ? el('p', { class: 'dica' }, serieDevocional(d)) : null,
     el('p', { class: 'dica' }, [d.autorNome, dataDevocional(d.data), (d.trilhas || []).map(nomeTrilhaDevocional).join(', ')].filter(Boolean).join(' · ')),
     el('p', {}, d.referencia || ''),
+    fotoSrc ? el('figure', { class: 'dev-figura' }, el('img', { src: fotoSrc, alt: d.fotoDescricao || 'Imagem do devocional' })) : null,
     ...[['Reflexão', d.texto], ['Aplicação', d.aplicacao], ['Oração', d.oracao]].flatMap(([titulo, texto]) => [el('h3', {}, titulo), ...paragrafosDevocional(texto)]));
 }
 
@@ -266,8 +268,60 @@ function abrirEditorDevocional(d = {}, saidaConfirmada = false) {
   const trilhasCampo = el('fieldset', { class: 'campo largo dev-trilhas', id: 'devocional-trilhas' },
     el('legend', {}, 'Trilhas'), el('p', { class: 'dica' }, 'Quem assina qualquer uma delas recebe o e-mail (uma vez só).'), ...caixasTrilha);
 
+  // Foto ou arte (opcional). Fica pendente até salvar (num devocional novo ainda não há id);
+  // aparece inteira, sem corte, depois da referência: na página, na lista e no e-mail.
+  let fotoArquivo = null, fotoRemover = false, fotoSrc = null, fotoVersao = 0;
+  const fotoInput = el('input', { type: 'file', id: 'devocional-foto', accept: 'image/jpeg,image/png', hidden: true });
+  const fotoDescricao = el('input', { type: 'text', id: 'devocional-fotoDescricao', maxlength: 300,
+    placeholder: 'ex.: Arte do Ministério de Casais com as sete atitudes' });
+  fotoDescricao.value = d.fotoDescricao || '';
+  controles.push(fotoInput, fotoDescricao);
+  const fotoCaixa = el('div', { class: 'dev-foto' });
+  const fotoCampo = el('div', { class: 'campo largo' },
+    el('p', { class: 'dev-foto-rotulo' }, 'Foto ou arte ', el('span', { class: 'dica' }, '(opcional)')), fotoCaixa, fotoInput);
+  const tamanhoTexto = (b) => b >= 1024 * 1024 ? (b / 1024 / 1024).toFixed(1).replace('.', ',') + ' MB' : Math.max(1, Math.round(b / 1024)) + ' KB';
+  function trocarFotoSrc(src) { if (fotoSrc?.startsWith('blob:')) URL.revokeObjectURL(fotoSrc); fotoSrc = src; }
+  async function desenharFoto() {
+    const versao = ++fotoVersao;
+    const noServidor = devocionalEdicao.fotoUrl && !fotoRemover;
+    if (!fotoArquivo && !noServidor) {
+      trocarFotoSrc(null);
+      fotoCaixa.replaceChildren(botao('Escolher foto ou arte', () => fotoInput.click(), 'secundario dev-foto-vazio'),
+        el('p', { class: 'dica' }, 'JPG ou PNG. Aparece inteira, sem corte, depois da referência bíblica.'));
+      return;
+    }
+    const img = el('img', { class: 'dev-foto-previa', alt: 'Prévia da foto do devocional' });
+    const info = fotoArquivo
+      ? [el('strong', {}, fotoArquivo.name), el('span', { class: 'dica' }, tamanhoTexto(fotoArquivo.size) + ' · será enviada ao salvar')]
+      : [el('strong', {}, 'Foto do devocional'), el('span', { class: 'dica' }, 'Já está salva.')];
+    fotoCaixa.replaceChildren(el('div', { class: 'dev-foto-linha' }, img,
+      el('div', { class: 'dev-foto-info' }, ...info,
+        el('div', { class: 'devocional-acoes' },
+          botao('Trocar', () => fotoInput.click(), 'secundario pequeno'),
+          botao('Remover', () => { fotoArquivo = null; fotoRemover = !!devocionalEdicao.fotoUrl; alterou(); desenharFoto(); }, 'perigo pequeno')))),
+      el('div', { class: 'campo' }, el('label', { for: 'devocional-fotoDescricao' }, 'Descrição da imagem ',
+        el('span', { class: 'dica' }, '(para quem usa leitor de tela)')), fotoDescricao));
+    if (fotoArquivo) { trocarFotoSrc(URL.createObjectURL(fotoArquivo)); img.src = fotoSrc; return; }
+    try {
+      const r = await fetch(devocionalEdicao.fotoUrl, { headers: { Authorization: 'Bearer ' + token } });
+      if (!r.ok) throw new Error();
+      const url = URL.createObjectURL(await r.blob());
+      if (versao !== fotoVersao) { URL.revokeObjectURL(url); return; }
+      trocarFotoSrc(url); img.src = url;
+    } catch { img.alt = 'Não foi possível carregar a foto.'; }
+  }
+  fotoInput.addEventListener('change', () => {
+    const f = fotoInput.files?.[0];
+    fotoInput.value = '';
+    if (!f) return;
+    if (!['image/jpeg', 'image/png'].includes(f.type)) { mensagem(status, 'Escolha uma foto JPG ou PNG.', false); return; }
+    if (f.size > 15 * 1024 * 1024) { mensagem(status, 'A foto passa de 15 MB. Escolha uma menor.', false); return; }
+    fotoArquivo = f; fotoRemover = false;
+    alterou(); desenharFoto();
+  });
+
   const grade = el('div', { class: 'devocional-grade' }, campo('titulo', 'Título'), campo('autorNome', 'Autor', 'text', eu?.nome || ''), campo('data', 'Data', 'date', data),
-    campo('referencia', 'Referência bíblica'), trilhasCampo,
+    campo('referencia', 'Referência bíblica'), trilhasCampo, fotoCampo,
     campo('serie', 'Série (opcional)', 'text', '', { maxlength: 120, placeholder: 'ex.: Frutos do Espírito' }),
     campo('serieParte', 'Parte da série', 'number', '', { min: 1, max: 365 }),
     campo('texto', 'Reflexão', 'textarea'), campo('aplicacao', 'Aplicação', 'textarea'), campo('oracao', 'Oração', 'textarea'));
@@ -296,6 +350,7 @@ function abrirEditorDevocional(d = {}, saidaConfirmada = false) {
     return {
       ...Object.fromEntries(['titulo', 'autorNome', 'data', 'referencia', 'texto', 'aplicacao', 'oracao', 'serie'].map((k) => [k, campos[k].value.trim()])),
       trilhas: trilhasMarcadas(),
+      fotoDescricao: fotoDescricao.value.trim(),
       serieParte: parte ? Number(parte) : null,
       publicarEm: agendar ? publicarEm.value || null : null,
       // Publicar agora envia na hora (pelo botão); o servidor só envia sozinho no agendamento.
@@ -355,6 +410,16 @@ function abrirEditorDevocional(d = {}, saidaConfirmada = false) {
     const salvo = await api(id ? 'PUT' : 'POST', '/api/devocionais' + (id ? '/' + encodeURIComponent(id) : ''), corpo);
     devocionalEdicao = { ...devocionalEdicao, ...corpo, ...salvo };
     if (!devocionalEdicao.id) throw new Error('O servidor não retornou o identificador. Recarregue a lista antes de continuar.');
+    const caminhoFoto = `/api/devocionais/${encodeURIComponent(devocionalEdicao.id)}/foto`;
+    if (fotoArquivo) {
+      const comFoto = await api('POST', caminhoFoto + '?descricao=' + encodeURIComponent(corpo.fotoDescricao), fotoArquivo,
+        { bruto: true, tipo: fotoArquivo.type });
+      devocionalEdicao = { ...devocionalEdicao, ...comFoto };
+    } else if (fotoRemover && devocionalEdicao.fotoUrl) {
+      await api('DELETE', caminhoFoto);
+      delete devocionalEdicao.fotoUrl; delete devocionalEdicao.fotoDescricao;
+    }
+    if (fotoArquivo || fotoRemover) { fotoArquivo = null; fotoRemover = false; desenharFoto(); }
     devocionalAlterado = false;
     return true;
   }
@@ -534,7 +599,7 @@ function abrirEditorDevocional(d = {}, saidaConfirmada = false) {
   const publicadoAntes = d.status === 'publicado';
   const acoes = el('div', { class: 'devocional-acoes' },
     acao(publicadoAntes ? 'Salvar' : 'Salvar rascunho', () => salvar(devocionalEdicao.status === 'publicado' ? 'publicado' : devocionalEdicao.status === 'agendado' ? 'agendado' : 'rascunho'), 'pequeno'),
-    acao('Ver prévia', () => { previa.replaceChildren(renderizarDevocional(ler())); previa.hidden = false; if (previa.scrollIntoView) previa.scrollIntoView({ block: 'start' }); }),
+    acao('Ver prévia', () => { previa.replaceChildren(renderizarDevocional(ler(), fotoSrc)); previa.hidden = false; if (previa.scrollIntoView) previa.scrollIntoView({ block: 'start' }); }),
     acao('Copiar texto integral', async () => {
       try { await navigator.clipboard.writeText(textoDevocional(ler())); mensagem(status, 'Texto integral copiado. Cole na conversa desejada.'); }
       catch { mensagem(status, 'Não foi possível copiar. Use a prévia para selecionar e copiar o texto.', false); }
@@ -553,6 +618,7 @@ function abrirEditorDevocional(d = {}, saidaConfirmada = false) {
   caixa.replaceChildren(el('h3', {}, d.id ? 'Editar devocional' : 'Novo devocional'),
     el('div', { class: 'dev-editor-layout' }, el('div', { class: 'dev-editor-texto' }, form, previa, email), painel));
   desenharPainel();
+  desenharFoto();
   contarAssinantes();
   contarPendentes();
   campos.titulo.focus();

@@ -1,11 +1,14 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:typed_data';
 
 import 'package:crypto/crypto.dart';
 import 'package:diako_core/diako_core.dart';
 import 'package:shelf/shelf.dart';
 import 'package:shelf_router/shelf_router.dart';
+import 'anexos_casa.dart';
 import 'auth.dart';
+import 'cartazes.dart';
 import 'email_devocionais.dart';
 import 'palavras.dart';
 import 'permissoes.dart';
@@ -35,6 +38,10 @@ class Devocionais {
   final Future<void> Function(EmailDevocional) _enviar;
   late final _Estado _estado;
   late final LimiteTaxa _ipInscricao, _emailInscricao, _tokens, _testes;
+
+  /// Foto ou arte opcional de cada devocional (data/devocionais-fotos), sempre JPG reduzido.
+  late final AnexosCasa fotos = AnexosCasa.devocionais(store.pasta);
+  static const tamanhoMaximoFoto = AnexosCasa.tamanhoMaximo;
   static final _estados = Expando<_Estado>();
   Timer? _agendador;
 
@@ -50,7 +57,7 @@ class Devocionais {
     'referencia': 300, 'texto': 50000, 'aplicacao': 10000, 'oracao': 10000};
 
   /// O que, se mudar no meio de um envio, interrompe o lote (o e-mail não pode sair diferente da prévia).
-  static const _conteudo = [..._chavesTexto, 'trilhas', 'serie', 'serieParte'];
+  static const _conteudo = [..._chavesTexto, 'trilhas', 'serie', 'serieParte', 'foto', 'fotoDescricao'];
   static const _chavesTexto = ['titulo', 'autorNome', 'data', 'referencia', 'texto', 'aplicacao', 'oracao'];
   static const _situacoes = {'rascunho', 'agendado', 'publicado'};
 
@@ -103,11 +110,22 @@ class Devocionais {
     rota('POST', '/api/devocionais/<id>/email', _disparar);
     rota('POST', '/api/devocionais/<id>/teste', _teste);
     rota('GET', '/api/devocionais/<id>/envios', (req) => _json(_envios(req.params['id']!)));
+    rota('GET', '/api/devocionais/<id>/foto', (req) => _entregarFoto(_buscar(req.params['id']!), publica: false));
+    rota('POST', '/api/devocionais/<id>/foto', _enviarFoto);
+    rota('DELETE', '/api/devocionais/<id>/foto', (req) => _estado.executar(() async {
+      final d = _buscar(req.params['id']!);
+      final novo = {...d, 'atualizadoEm': _agora().toIso8601String()}..remove('foto')..remove('fotoDescricao');
+      await store.salvar('devocionais', novo);
+      if (d['foto'] case final String anterior) await fotos.excluir(anterior);
+      return _json(_exibir(novo));
+    }));
     rota('GET', '/api/devocionais/<id>', (req) => _json(_exibir(_buscar(req.params['id']!))));
     rota('PUT', '/api/devocionais/<id>', _editar);
     rota('DELETE', '/api/devocionais/<id>', (req) => _estado.executar(() async {
-      final id = req.params['id']!; _buscar(id);
+      final id = req.params['id']!;
+      final d = _buscar(id);
       await store.excluir('devocionais', id);
+      if (d['foto'] case final String foto) await fotos.excluir(foto);
       // Sem o conteúdo, os recibos só guardariam e-mails de destinatários sem finalidade.
       for (final recibo in store.listar('enviosDevocionais').where((r) => r['devocionalId'] == id).toList()) {
         await store.excluir('enviosDevocionais', recibo['id'] as String);
@@ -126,6 +144,8 @@ class Devocionais {
     rota('GET', '/api/public/devocionais/trilhas', (_) => _json([for (final t in _trilhas(ativas: true)) _trilhaPublica(t)]),
         publica: true);
     rota('GET', '/api/public/devocionais', _listarPublicos, publica: true);
+    rota('GET', '/api/public/devocionais/<id>/foto', (req) => _entregarFoto(_publicado(req.params['id']!), publica: true),
+        publica: true);
     rota('GET', '/api/public/devocionais/<id>', (req) => _json(_exibirPublico(_publicado(req.params['id']!))), publica: true);
     return r;
   }
@@ -274,7 +294,57 @@ class Devocionais {
       'envio': envio ?? const {'enviados': 0, 'falhas': 0, 'incertos': 0},
       'historicoEnvios': d['historicoEnvios'] is List ? d['historicoEnvios'] : const [],
       'urlPublica': _url(d['id'] as String),
+      ..._camposFoto(d, publica: false),
     };
+  }
+
+  /// Endereço da foto (com a versão no fim, para o navegador não mostrar a antiga) e a descrição.
+  Map<String, dynamic> _camposFoto(Map<String, dynamic> d, {required bool publica}) {
+    final foto = d['foto'];
+    if (foto is! String) return const {};
+    final id = Uri.encodeComponent(d['id'] as String);
+    return {
+      'fotoUrl': '/api/${publica ? 'public/' : ''}devocionais/$id/foto?v=${foto.substring(0, 8)}',
+      'fotoDescricao': d['fotoDescricao'] ?? '',
+    };
+  }
+
+  /// A foto do devocional: a pública só existe para publicados (rascunho não vaza pela URL).
+  Future<Response> _entregarFoto(Map<String, dynamic> d, {required bool publica}) async {
+    final f = fotos.arquivo('${d['foto'] ?? ''}');
+    if (f == null || !await f.exists()) throw const _HttpErro(404, 'Foto não encontrada.');
+    return Response.ok(f.openRead(), headers: {
+      'content-type': 'image/jpeg',
+      'cache-control': publica ? 'public, max-age=3600' : 'private, no-store',
+      'x-content-type-options': 'nosniff',
+    });
+  }
+
+  /// POST /api/devocionais/<id>/foto — corpo: os bytes da imagem (JPG ou PNG, até 5 MB).
+  Future<Response> _enviarFoto(Request req) async {
+    _buscar(req.params['id']!);
+    // Lê a rede fora da fila; confere de novo o devocional na vez dela.
+    final bytes = Uint8List.fromList(await _bytes(req, tamanhoMaximoFoto));
+    if (Cartazes.tipoImagem(bytes) == null) throw const FormatException('Envie uma foto JPG ou PNG.');
+    final descricao = req.url.queryParameters['descricao'];
+    if (descricao != null && descricao.length > 300) throw const FormatException('Descrição da imagem até 300 letras.');
+    return _estado.executar(() async {
+      final d = _buscar(req.params['id']!);
+      final nome = await fotos.salvar(bytes);
+      final novo = {...d, 'foto': nome, 'atualizadoEm': _agora().toIso8601String()};
+      if (descricao != null) {
+        final t = descricao.trim();
+        if (t.isEmpty) { novo.remove('fotoDescricao'); } else { novo['fotoDescricao'] = t; }
+      }
+      try {
+        await store.salvar('devocionais', novo);
+      } catch (_) {
+        await fotos.excluir(nome);
+        rethrow;
+      }
+      if (d['foto'] case final String anterior) await fotos.excluir(anterior);
+      return _json(_exibir(novo));
+    });
   }
 
   /// Recibos por devocional: {id: {enviados, falhas, incertos}}. Com [id], só os daquele.
@@ -351,6 +421,7 @@ class Devocionais {
     for (final k in ['status', 'publicarEm', 'enviarAoPublicar', 'publicadoEm', 'envioAutomatico', 'envio', 'historicoEnvios']) {
       e.remove(k);
     }
+    e.addAll(_camposFoto(d, publica: true));
     final serie = d['serie'];
     if (serie is String) {
       e['serieItens'] = [
@@ -393,6 +464,7 @@ class Devocionais {
       if (d['serieParte'] != null) 'serieParte': d['serieParte'],
       'resumo': _resumo('${d['texto']}'),
       'url': '/devocional?id=${Uri.encodeQueryComponent(d['id'] as String)}',
+      ..._camposFoto(d, publica: true),
     };
   }
 
@@ -418,6 +490,7 @@ class Devocionais {
             if (d['serie'] != null) 'serie': d['serie'],
             if (d['serieParte'] != null) 'serieParte': d['serieParte'],
             'resumo': _resumo('${d['texto']}'),
+            ..._camposFoto(d, publica: true),
           },
       ],
     });
@@ -482,6 +555,12 @@ class Devocionais {
     final enviar = j['enviarAoPublicar'] ?? false;
     if (enviar is! bool) throw const FormatException('"enviarAoPublicar" deve ser verdadeiro ou falso.');
     d['enviarAoPublicar'] = enviar;
+    // A descrição da imagem só vale com foto; a foto em si só muda pela rota /foto.
+    final descricao = j['fotoDescricao'];
+    if (descricao != null && (descricao is! String || descricao.length > 300)) {
+      throw const FormatException('Descrição da imagem até 300 letras.');
+    }
+    d['fotoDescricao'] = anterior?['foto'] is String && descricao is String && descricao.trim().isNotEmpty ? descricao.trim() : null;
     return d;
   }
 
@@ -699,8 +778,9 @@ class Devocionais {
 
   EmailDevocional _montar(Map<String, dynamic> d, {required String destinatario, String? urlCancelar}) {
     final nomes = [for (final t in _trilhasDe(d)) _nomeTrilha(t)];
+    final foto = fotos.arquivo('${d['foto'] ?? ''}');
     return montarEmailDevocional(d, destinatario: destinatario, igreja: _igreja(), urlPublica: _url(d['id'] as String),
-        urlCancelar: urlCancelar, trilhas: nomes);
+        urlCancelar: urlCancelar, trilhas: nomes, arquivoFoto: foto != null && foto.existsSync() ? foto.path : null);
   }
 
   String _reciboId(String id, String email) => _hash('$id\n$email');
@@ -714,7 +794,10 @@ class Devocionais {
       if (r?['status'] == 'enviado') enviados++;
       if ({'enviando', 'incerto'}.contains(r?['status'])) incertos++;
     }
-    return _json({'assunto': e.assunto, 'texto': e.texto, 'html': e.htmlSemLogo,
+    // Na prévia a foto vem do endereço público (o devocional já está publicado), não do anexo.
+    final fotoPublica = _camposFoto(d, publica: true)['fotoUrl'];
+    final html = fotoPublica == null ? e.htmlSemLogo : e.htmlSemLogo.replaceAll('cid:$cidFotoDevocional', '$_base$fotoPublica');
+    return _json({'assunto': e.assunto, 'texto': e.texto, 'html': html,
       'destinatarios': [for (final dest in destinos) {'nome': dest['nome'], 'email': dest['email']}],
       'total': destinos.length, 'jaEnviados': enviados, 'incertos': incertos,
       'suprimidos': _suprimidos(j), 'motivoSupressao': 'Cancelamento explícito de devocionais é respeitado também em envios avulsos.',

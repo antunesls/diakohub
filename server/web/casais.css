@@ -136,6 +136,26 @@ body.devocional-publico main { max-width: 800px; padding: 30px 20px 60px; }
 .devocional-publico .dev-serie { border-left: 0; background: var(--primaria-suave); border-radius: 14px; padding: 14px 18px; margin: 24px 0; }
 .devocional-publico .dev-serie ol { margin: 8px 0 0; padding-left: 22px; }
 .devocional-publico .dev-voltar { display: inline-block; margin-bottom: 16px; }
+/* Foto ou arte do devocional (opção B): inteira, sem corte, depois da referência; miniatura na lista. */
+.dev-figura { margin: 18px 0 8px; }
+.dev-figura img { display: block; width: 100%; max-width: 640px; height: auto; border-radius: 14px; border: 1px solid var(--linha); background: var(--superficie); }
+.dev-figura figcaption { display: flex; justify-content: space-between; gap: 12px; max-width: 640px; margin-top: 8px; font-size: 14px; color: var(--suave); }
+.devocional-publico .dev-destaque.com-foto { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 20px; align-items: start; }
+.devocional-publico .dev-destaque.com-foto > * { grid-column: 1; }
+.devocional-publico .dev-destaque.com-foto > .dev-miniatura { grid-column: 2; grid-row: 1 / span 6; width: 120px; height: 120px; }
+.devocional-publico .dev-destaque > .botao { justify-self: start; }
+.devocional-publico .dev-miniatura { object-fit: cover; border-radius: 12px; display: block; }
+.devocional-publico .dev-lista a.com-foto { display: grid; grid-template-columns: 56px minmax(0, 1fr); column-gap: 14px; align-items: center; }
+.devocional-publico .dev-lista a.com-foto .dev-miniatura { grid-row: 1 / span 2; width: 56px; height: 56px; border-radius: 8px; }
+@media (max-width: 480px) { .devocional-publico .dev-destaque.com-foto > .dev-miniatura { width: 84px; height: 84px; } }
+/* Editor do painel: campo de foto. */
+.dev-foto-rotulo { font-weight: 600; margin: 0 0 6px; }
+.dev-foto-linha { display: flex; gap: 16px; align-items: flex-start; border: 1px solid var(--borda); border-radius: 12px; padding: 12px; background: var(--campo); margin-bottom: 10px; }
+.dev-foto-previa { width: 120px; height: 120px; flex: 0 0 120px; object-fit: cover; border-radius: 8px; background: var(--neutro); }
+.dev-foto-info { display: flex; flex-direction: column; gap: 4px; min-width: 0; overflow-wrap: anywhere; }
+.dev-foto-info .devocional-acoes { margin: 6px 0 0; }
+.dev-foto-vazio { width: 100%; min-height: 64px; border-style: dashed; }
+
 
 /* Inscrições pelo link (detalhe do encontro) */
 .encontro-link { display: flex; flex-wrap: wrap; gap: 16px; align-items: flex-start; margin: 8px 0; }

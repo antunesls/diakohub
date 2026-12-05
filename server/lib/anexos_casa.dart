@@ -20,6 +20,9 @@ class AnexosCasa {
   /// Fotos das peças do Bazar (data/bazar-fotos); só fotos, nunca PDF.
   AnexosCasa.bazar(String pastaDados) : this(pastaDados, subpasta: 'bazar-fotos');
 
+  /// Foto ou arte de cada devocional (data/devocionais-fotos); só fotos, nunca PDF.
+  AnexosCasa.devocionais(String pastaDados) : this(pastaDados, subpasta: 'devocionais-fotos');
+
   final String pasta;
   static const tamanhoMaximo = 15 * 1024 * 1024;
 
