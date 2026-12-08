@@ -250,6 +250,8 @@ void main() {
       final (_, acessos) = await chamar('GET', '/api/acessos-escala', token: admin);
       final usuarioId = (acessos['usuarios'] as List).firstWhere((u) => u['login'] == 'ana.ministra')['id'];
       await chamar('POST', '/api/acessos-escala/vincular', token: admin, json: {'usuarioId': usuarioId, 'membroId': ana});
+      final vinculo = (await trilha(tipo: 'acesso')).firstWhere((e) => e['acao'] == 'conta-vinculada');
+      expect(vinculo['detalhe'], allOf(contains('ana.ministra'), contains('Ana Ministra')));
       expect((await chamar('PUT', '/api/minha-escala/cultos/$id/musicas', token: ministro,
           json: {'musicas': [
             {'repertorioId': abertura},

@@ -254,3 +254,15 @@ test('nova edição pergunta simplificada ou completa; simplificada não tem est
   assert.ok(js.includes('/completa'));
   assert.ok(js.includes('/lancamentos'));
 });
+
+test('Auditoria: busca no texto todo, filtro do Bazar e rótulos das ações novas', () => {
+  const html = ler('painel.html');
+  const secao = html.slice(html.indexOf('data-painel="auditoria"'), html.indexOf('data-painel="recados"'));
+  assert.ok(secao.includes('id="aud-busca"') && secao.includes('id="aud-contagem"'));
+  assert.ok(secao.includes('name="filtro-auditoria" value="bazar"'));
+  const js = ler('painel.js');
+  assert.match(js, /\$\('aud-busca'\)\.addEventListener\('input', desenharAuditoria\)/);
+  for (const acao of ['lancamento-anulado', 'edicao-completa', 'venda-cancelada', 'caixa-fechado', 'conta-vinculada'])
+    assert.ok(js.includes(`'${acao}':`), acao);
+  assert.ok(!/desenharAuditoria[\s\S]{0,2500}innerHTML/.test(js.slice(js.indexOf('function desenharAuditoria'), js.indexOf('async function carregarAuditoria'))));
+});

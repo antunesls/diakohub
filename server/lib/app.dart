@@ -584,18 +584,40 @@ class Servidor {
           }))
       ..post('/api/bazar/caixas/<id>/lancamentos', (Request req, String id) => _operacaoCasais(() async =>
           bazar.lancarTotais(id, await _corpo(req), por: _autorCasa(req)), status: 201))
-      ..post('/api/bazar/caixas/<id>/lancamentos/<lancamento>/anular', (Request req, String id, String lancamento) => _operacaoCasais(() async =>
-          bazar.anularLancamento(id, lancamento, await _corpo(req), por: _autorCasa(req))))
-      ..post('/api/bazar/edicoes/<id>/completa', (Request req, String id) => _operacaoCasais(() async =>
-          bazar.promoverParaCompleta(id, por: _autorCasa(req))))
+      ..post('/api/bazar/caixas/<id>/lancamentos/<lancamento>/anular', (Request req, String id, String lancamento) => _operacaoCasais(() async {
+            final r = await bazar.anularLancamento(id, lancamento, await _corpo(req), por: _autorCasa(req));
+            final edicao = store.buscar('bazarEdicoes', '${bazar.caixa(id)['edicaoId']}');
+            await _auditar(req, tipo: 'bazar', acao: 'lancamento-anulado', alvo: '${edicao?['nome'] ?? 'Edição do Bazar'}',
+                detalhe: 'Totais de ${Bazar.dataBr('${r['dia']}')}, ${Bazar.reais(r['totalCentavos'] as int)} '
+                    'lançados por ${r['por']}. Motivo: ${r['motivoAnulacao']}');
+            return r;
+          }))
+      ..post('/api/bazar/edicoes/<id>/completa', (Request req, String id) => _operacaoCasais(() async {
+            final r = await bazar.promoverParaCompleta(id, por: _autorCasa(req));
+            await _auditar(req, tipo: 'bazar', acao: 'edicao-completa', alvo: '${r['nome']}',
+                detalhe: 'Edição simplificada passou para completa (não volta)');
+            return r;
+          }))
       ..post('/api/bazar/caixas/<id>/movimentos', (Request req, String id) => _operacaoCasais(() async =>
           bazar.movimentarCaixa(id, await _corpo(req), por: _autorCasa(req))))
-      ..post('/api/bazar/caixas/<id>/fechar', (Request req, String id) => _operacaoCasais(() async =>
-          bazar.fecharCaixa(id, await _corpo(req), por: _autorCasa(req))))
+      ..post('/api/bazar/caixas/<id>/fechar', (Request req, String id) => _operacaoCasais(() async {
+            final r = await bazar.fecharCaixa(id, await _corpo(req), por: _autorCasa(req));
+            final f = (r['fechamento'] as Map?) ?? const {};
+            final dif = (f['diferencaCentavos'] as int?) ?? 0;
+            await _auditar(req, tipo: 'bazar', acao: 'caixa-fechado', alvo: _alvoCaixaBazar(r),
+                detalhe: 'Esperado ${Bazar.reais((f['esperadoCentavos'] as int?) ?? 0)}, contado ${Bazar.reais((f['contadoCentavos'] as int?) ?? 0)}; '
+                    '${dif == 0 ? 'sem diferença' : dif > 0 ? 'sobra de ${Bazar.reais(dif)}' : 'falta de ${Bazar.reais(-dif)}'}');
+            return r;
+          }))
       ..post('/api/bazar/vendas', (Request req) => _operacaoCasais(() async =>
           bazar.vender(await _corpo(req), por: _autorCasa(req)), status: 201))
-      ..post('/api/bazar/vendas/<id>/cancelar', (Request req, String id) => _operacaoCasais(() async =>
-          bazar.cancelarVenda(id, await _corpo(req), por: _autorCasa(req))))
+      ..post('/api/bazar/vendas/<id>/cancelar', (Request req, String id) => _operacaoCasais(() async {
+            final r = await bazar.cancelarVenda(id, await _corpo(req), por: _autorCasa(req));
+            await _auditar(req, tipo: 'bazar', acao: 'venda-cancelada', alvo: _alvoCaixaBazar(bazar.caixa('${r['caixaId']}')),
+                detalhe: 'Venda de ${Bazar.reais((r['totalCentavos'] as int?) ?? 0)}${r['vendedor'] == null ? '' : ' de ${r['vendedor']}'}. '
+                    'Motivo: ${r['motivoCancelamento']}');
+            return r;
+          }))
       ..post('/api/bazar/edicoes', (Request req) => _operacaoCasais(() async =>
           bazar.criarEdicao(await _corpo(req), por: _autorCasa(req)), status: 201))
       ..put('/api/bazar/edicoes/<id>', (Request req, String id) => _operacaoCasais(() async =>
@@ -1579,7 +1601,10 @@ class Servidor {
     if (!_contaDeEscala(u)) return _erro(403, 'Não é uma conta de escalas.');
     if (u.membroId != null && u.membroId != id) return _erro(400, 'Esta conta já está vinculada a outro membro.');
     try {
-      return _json((await usuarios!.vincular(u.id, id)).toJson());
+      final r = await usuarios!.vincular(u.id, id);
+      await _auditar(req, tipo: 'acesso', acao: 'conta-vinculada', alvo: u.nome,
+          detalhe: 'Conta ${u.login} ligada ao cadastro de ${_nomeMembro(id)}');
+      return _json(r.toJson());
     } on FormatException catch (e) {
       return _erro(400, e.message);
     }
@@ -6134,6 +6159,10 @@ class Servidor {
   }
 
   /// Registra na auditoria a alteração feita nesta requisição (quem fez vem da sessão).
+  /// "Bazar de Natal · Caixa 1": o alvo dos eventos de caixa na auditoria.
+  String _alvoCaixaBazar(Map<String, dynamic> caixa) =>
+      '${store.buscar('bazarEdicoes', '${caixa['edicaoId']}')?['nome'] ?? 'Edição do Bazar'} · ${caixa['nome'] ?? 'Caixa'}';
+
   Future<void> _auditar(Request req,
       {required String tipo, required String acao, required String alvo, String detalhe = ''}) {
     final conta = Auth.contaDa(req);

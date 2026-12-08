@@ -143,6 +143,15 @@ void main() {
     final (stF, fechado) = await chamar('POST', '/api/bazar/caixas/${caixa['id']}/fechar', token: coordenacao,
         json: {'contagem': {'5000': 1}});
     expect((stF, fechado['fechamento']['diferencaCentavos']), (200, 0));
+    // Cancelar venda e fechar caixa ficam na auditoria, com a edição e o caixa no alvo.
+    final (_, trilha) = await chamar('GET', '/api/auditoria?tipo=bazar', token: admin);
+    final eventos = [for (final ev in trilha as List) ev as Map];
+    final cancelada = eventos.singleWhere((ev) => ev['acao'] == 'venda-cancelada');
+    expect(cancelada['alvo'], 'Natal · Caixa 1');
+    expect(cancelada['detalhe'], allOf(contains('R\$ 16,00'), contains('Rute'), contains('Motivo: erro')));
+    final fechamento = eventos.singleWhere((ev) => ev['acao'] == 'caixa-fechado');
+    expect(fechamento['alvo'], 'Natal · Caixa 1');
+    expect(fechamento['detalhe'], allOf(contains('Esperado R\$ 50,00'), contains('sem diferença')));
   });
 
   test('PIX do Bazar: sem chave configurada responde 409 explicando onde configurar', () async {
@@ -294,6 +303,13 @@ void main() {
     expect((await chamar('POST', '/api/bazar/edicoes/${e['id']}/completa', token: voluntario)).$1, 403);
     expect((await chamar('POST', '/api/bazar/edicoes/${e['id']}/completa', token: coordenacao)).$2['modo'], 'completo');
     expect((await chamar('POST', '/api/bazar/edicoes/${e['id']}/completa', token: coordenacao)).$1, 409);
+
+    // Anular totais e passar para completa ficam na auditoria (quem, o quê e por quê).
+    final (_, trilha) = await chamar('GET', '/api/auditoria?tipo=bazar', token: admin);
+    final eventos = [for (final ev in trilha as List) ev as Map];
+    final anulado = eventos.singleWhere((ev) => ev['acao'] == 'lancamento-anulado');
+    expect(anulado['detalhe'], allOf(contains('Motivo: errado'), contains('R\$ ')));
+    expect(eventos.where((ev) => ev['acao'] == 'edicao-completa'), hasLength(1));
   });
 
   test('só a Administração exclui edição do Bazar, com o nome como confirmação', () async {

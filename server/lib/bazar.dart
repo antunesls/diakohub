@@ -1469,7 +1469,13 @@ class Bazar {
         return doc;
       });
 
+  /// "2026-12-05" -> "05/12/2026".
+  static String dataBr(String iso) => _dataBr(iso);
+
   static String _dataBr(String iso) => '${iso.substring(8, 10)}/${iso.substring(5, 7)}/${iso.substring(0, 4)}';
+
+  /// "R$ 1234,50" (para textos e para a auditoria).
+  static String reais(int centavos) => _reais(centavos);
 
   static String _reais(int centavos) => 'R\$ ${centavos ~/ 100},${(centavos % 100).toString().padLeft(2, '0')}';
 

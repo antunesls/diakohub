@@ -530,6 +530,11 @@ const ACOES_AUDITORIA = {
   'culto-excluido': 'Culto excluído',
   'encontro-excluido': 'Encontro excluído',
   'edicao-excluida': 'Edição do Bazar excluída',
+  'edicao-completa': 'Edição do Bazar passou para completa',
+  'lancamento-anulado': 'Totais do Bazar anulados',
+  'venda-cancelada': 'Venda do Bazar cancelada',
+  'caixa-fechado': 'Caixa do Bazar fechado',
+  'conta-vinculada': 'Conta ligada a um membro',
   'cultos-gerados': 'Cultos gerados',
   'escala-repetida': 'Escala repetida',
   'funcao-alterada': 'Função alterada',
@@ -554,23 +559,67 @@ const ACOES_AUDITORIA = {
   'senha-temporaria': 'Senha temporária gerada',
 };
 
+let eventosAuditoria = [];
+
+/** Minúsculas e sem acento, letra por letra (o tamanho não muda, então dá para marcar o trecho achado). */
+function normalizarBuscaAuditoria(texto) {
+  return Array.from(String(texto ?? '')).map((c) => {
+    const n = c.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
+    return n.length === 1 ? n : c.toLowerCase();
+  }).join('');
+}
+
+/** Texto com o trecho buscado em <mark>. */
+function destacarBuscaAuditoria(texto, termo) {
+  texto = String(texto ?? '');
+  if (!termo) return [texto];
+  const base = normalizarBuscaAuditoria(texto);
+  const partes = [];
+  let de = 0;
+  for (let i = base.indexOf(termo); i !== -1; i = base.indexOf(termo, de)) {
+    if (i > de) partes.push(texto.slice(de, i));
+    partes.push(el('mark', {}, texto.slice(i, i + termo.length)));
+    de = i + termo.length;
+  }
+  partes.push(texto.slice(de));
+  return partes;
+}
+
+function quandoAuditoria(e) {
+  const d = new Date(e.quando);
+  return { dia: d.toLocaleDateString('pt-BR', { weekday: 'short', day: '2-digit', month: '2-digit', year: 'numeric' }),
+    hora: d.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }) };
+}
+
+function desenharAuditoria() {
+  const termo = normalizarBuscaAuditoria($('aud-busca').value.trim());
+  const linhas = eventosAuditoria.map((e) => {
+    const acao = ACOES_AUDITORIA[e.acao] || e.acao;
+    const tipo = TIPOS_AUDITORIA[e.tipo] || e.tipo;
+    const q = quandoAuditoria(e);
+    return { e, acao, tipo, q, texto: normalizarBuscaAuditoria([q.dia, q.hora, e.usuario, e.perfil, tipo, acao, e.alvo, e.detalhe].join(' | ')) };
+  }).filter((l) => !termo || l.texto.includes(termo));
+  $('aud-contagem').textContent = !eventosAuditoria.length ? ''
+    : termo ? `${linhas.length} de ${eventosAuditoria.length} registros` : `${eventosAuditoria.length} registros mais recentes`;
+  $('lista-auditoria').replaceChildren(...(linhas.length
+    ? linhas.map(({ e, acao, tipo, q }) => el('tr', {},
+        el('td', { class: 'quando' }, destacarBuscaAuditoria(q.dia, termo), el('small', {}, destacarBuscaAuditoria(q.hora, termo))),
+        el('td', {}, destacarBuscaAuditoria(e.usuario, termo), e.perfil ? el('small', {}, 'perfil ', destacarBuscaAuditoria(e.perfil, termo)) : null),
+        el('td', {}, el('span', { class: 'aud-tipo ' + e.tipo }, destacarBuscaAuditoria(tipo, termo)), el('div', {}, destacarBuscaAuditoria(acao, termo))),
+        el('td', { class: 'sobre' }, el('b', {}, destacarBuscaAuditoria(e.alvo, termo)), e.detalhe ? el('span', {}, destacarBuscaAuditoria(e.detalhe, termo)) : null)))
+    : [el('tr', {}, el('td', { colspan: 4, class: 'aud-vazio' },
+        eventosAuditoria.length ? 'Nenhum registro com esse texto.' : 'Nenhuma alteração registrada ainda.'))]));
+}
+
 async function carregarAuditoria() {
   if (!pode('admin')) return; // a aba só existe para a administração, mas não custa conferir
   const filtro = document.querySelector('input[name=filtro-auditoria]:checked');
   const tipo = filtro ? filtro.value : '';
-  const lista = await api('GET', '/api/auditoria?limite=300' + (tipo ? '&tipo=' + encodeURIComponent(tipo) : ''));
-  $('lista-auditoria').replaceChildren(
-    ...(lista.length
-      ? lista.map((e) => el('div', { class: 'item' },
-          el('div', { class: 'conteudo' },
-            el('div', { class: 'titulo' }, e.alvo, el('span', { class: 'etiqueta' }, TIPOS_AUDITORIA[e.tipo] || e.tipo)),
-            el('div', { class: 'sub' }, (ACOES_AUDITORIA[e.acao] || e.acao) + (e.detalhe ? ' — ' + e.detalhe : '')),
-            el('div', { class: 'sub' },
-              new Date(e.quando).toLocaleString('pt-BR', { weekday: 'short', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) +
-              ' · ' + e.usuario + (e.perfil ? ' · perfil ' + e.perfil : '')))))
-      : [el('p', { class: 'vazio' }, 'Nenhuma alteração registrada ainda.')]));
+  eventosAuditoria = await api('GET', '/api/auditoria?limite=1000' + (tipo ? '&tipo=' + encodeURIComponent(tipo) : ''));
+  desenharAuditoria();
 }
 document.querySelectorAll('input[name=filtro-auditoria]').forEach((r) => r.addEventListener('change', carregarAuditoria));
+$('aud-busca').addEventListener('input', desenharAuditoria);
 
 function atualizarBadge() {
   const n = motivos.filter((m) => m.status === 'aguardando').length;
