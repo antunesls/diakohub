@@ -946,6 +946,28 @@ const STATUS_MEMBRO = {
   transferido: ['Transferido', 'Transferida'],
 };
 const NOVENTA_DIAS = 90 * 86400000;
+/** No celular a lista vira grupos por situação e o cadastro vira passo a passo (mesma largura do CSS). */
+const mqCelular = window.matchMedia('(max-width: 640px)');
+
+/**
+ * O que conta para a "ficha completa": [rótulo, está preenchido?, vale para esta pessoa?].
+ * [d] aceita a pessoa salva ou os valores do formulário (mesmos nomes de campo).
+ */
+const ITENS_FICHA = [
+  ['Aniversário', (d) => d.dia && d.mes],
+  ['WhatsApp ou telefone', (d) => d.whatsapp || d.telefone],
+  ['E-mail', (d) => d.email, (d) => d.status !== 'visitante'],
+  ['CPF', (d) => d.cpf, (d) => d.status !== 'visitante'],
+  ['Endereço', (d) => d.cep || d.rua, (d) => d.status !== 'visitante'],
+  ['Batismo', (d) => d.dataBatismo, (d) => d.status === 'membro'],
+  ['Autorização LGPD', (d) => d.consentimentoEm],
+];
+function fichaCompleta(d) {
+  const itens = ITENS_FICHA.filter(([, , vale]) => !vale || vale(d));
+  const faltam = itens.filter(([, ok]) => !ok(d)).map(([rotulo]) => rotulo);
+  return { pct: Math.round(100 * (itens.length - faltam.length) / itens.length), faltam };
+}
+const corFicha = (pct) => (pct >= 80 ? 'var(--ok)' : pct >= 60 ? '#b07a1e' : 'var(--perigo)');
 
 const statusValido = (s) => (STATUS_MEMBRO[s] ? s : 'membro');
 /** Nome do status concordando com o sexo da pessoa ("Congregada"). */
@@ -1124,22 +1146,14 @@ async function carregarSolicitacoesMembros() {
   $('solicitacoes-contagem').hidden = !pendentes.length;
   const lista = $('solicitacoes-membros');
   lista.replaceChildren();
-  if (!solicitacoes.length) { lista.append(el('p', { class: 'dica' }, 'Nenhuma solicitação recebida.')); return; }
-  for (const s of [...solicitacoes].sort((a, b) => b.criadoEm.localeCompare(a.criadoEm))) {
+  // Aprovadas e rejeitadas continuam guardadas no servidor para auditoria, mas saem da tela.
+  if (!pendentes.length) { lista.append(el('p', { class: 'dica' }, 'Nenhuma solicitação para analisar.')); return; }
+  for (const s of [...pendentes].sort((a, b) => b.criadoEm.localeCompare(a.criadoEm))) {
     const bloco = el('div', { class: 'item' });
     const info = el('div', { class: 'conteudo' });
     info.append(el('strong', {}, s.dados.nome), el('p', { class: 'dica' },
       `${s.estado} · ${new Date(s.criadoEm).toLocaleString('pt-BR')} · ${s.dados.telefone || s.dados.email || ''}`));
-    const acoes = el('div', { class: 'acoes' });
-    if (s.estado === 'pendente' || s.estado === 'processando') {
-      acoes.append(botao('Revisar', () => revisarSolicitacao(s), 'pequeno'));
-    } else {
-      acoes.append(botao('Excluir solicitação', async () => {
-        if (!confirm(`Excluir a solicitação de ${s.dados.nome}?`)) return;
-        try { await api('DELETE', `/api/solicitacoes-membros/${s.id}`); await carregarSolicitacoesMembros(); }
-        catch (e) { mensagem($('resultado-solicitacoes'), e.message, false); }
-      }, 'secundario pequeno'));
-    }
+    const acoes = el('div', { class: 'acoes' }, botao('Revisar', () => revisarSolicitacao(s), 'pequeno'));
     bloco.append(info, acoes); lista.append(bloco);
   }
 }
@@ -1617,9 +1631,11 @@ function renderMembros() {
     ? ['Mostrando só pessoas ' + avisos.join(', ') + '. ', el('button', { class: 'link', type: 'button', onclick: () => { soNovas = false; renderMembros(); } }, 'Mostrar todas')]
     : []));
   $('lista-membros').replaceChildren(
-    ...(lista.length ? lista.map(cardMembro) : [el('p', { class: 'vazio' }, membros.length ? 'Ninguém neste filtro.' : '')]));
+    ...(!lista.length ? [el('p', { class: 'vazio' }, membros.length ? 'Ninguém neste filtro.' : '')]
+      : mqCelular.matches ? [listaCelular(lista)] : [tabelaMembros(lista)]));
   hidratarFotos($('lista-membros'));
 }
+mqCelular.addEventListener('change', () => { if (membros.length) renderMembros(); });
 
 /** Coloca a miniatura (atrás de login) nos <img data-foto-id>; sem foto, ficam as iniciais. */
 function hidratarFotos(container, { grande = false } = {}) {
@@ -1647,24 +1663,56 @@ function contatoRapido(m) {
   return links.length ? el('div', { class: 'contato-rapido' }, ...links) : null;
 }
 
-function cardMembro(m) {
-  const abrir = () => abrirFicha(m.id);
-  const mins = m.ministerios || [];
-  const idade = idadeDe(m);
-  return el('article', {
-    class: 'membro-card' + (m.status === 'inativo' || m.status === 'transferido' ? ' inativo' : ''),
-    onclick: (e) => { if (!e.target.closest('a, button')) abrir(); },
-  },
-  el('div', { class: 'foto', 'aria-hidden': 'true' },
-    el('span', {}, inicialMembro(m)),
-    el('img', { 'data-foto-id': m.id, alt: '', hidden: true, loading: 'lazy' })),
-  el('div', { class: 'conteudo' },
-    el('div', { class: 'linha-nome' },
-      el('button', { class: 'titulo', type: 'button', onclick: abrir, 'aria-label': 'Abrir a ficha de ' + m.nome }, m.nome),
-      pilulaStatus(m)),
-    el('span', { class: 'sub' }, [aniversarioDe(m), idade != null ? idade + ' anos' : null].filter(Boolean).join(' · ')),
-    mins.length ? el('span', { class: 'sub' }, mins.slice(0, 3).join(', ') + (mins.length > 3 ? ` +${mins.length - 3}` : '')) : null,
-    contatoRapido(m)));
+const avatarMembro = (m) => el('div', { class: 'avatar', 'aria-hidden': 'true' },
+  el('span', {}, inicialMembro(m)),
+  el('img', { 'data-foto-id': m.id, alt: '', hidden: true, loading: 'lazy' }));
+const inativoMembro = (m) => m.status === 'inativo' || m.status === 'transferido';
+
+/** Lista na web: uma linha por pessoa; Ver e Editar ficam à vista. */
+function tabelaMembros(lista) {
+  const linha = (m) => {
+    const abrir = () => abrirFicha(m.id);
+    const mins = (m.ministerios || []).join(', ');
+    const fone = m.whatsapp || m.telefone;
+    const { pct, faltam } = fichaCompleta(m);
+    return el('tr', {
+      class: 'linha-membro' + (inativoMembro(m) ? ' inativo' : ''),
+      onclick: (e) => { if (!e.target.closest('a, button')) abrir(); },
+    },
+    el('td', {}, el('div', { class: 'celula-nome' }, avatarMembro(m),
+      el('button', { class: 'titulo', type: 'button', onclick: abrir, 'aria-label': 'Abrir a ficha de ' + m.nome }, m.nome))),
+    el('td', {}, pilulaStatus(m)),
+    el('td', {}, aniversarioDe(m) || '—'),
+    el('td', { class: 'zap' }, fone ? [mascaraTelefone(fone), ...linksTelefone(fone, { ligar: false, whatsapp: true })] : '—'),
+    el('td', {}, el('span', { class: 'corte', title: mins }, mins || '—')),
+    el('td', {}, el('div', { class: 'mini-ficha', title: faltam.length ? 'Falta: ' + faltam.join(', ') : 'Ficha completa' },
+      el('span', { class: 'barra', 'aria-hidden': 'true' }, el('i', { style: `width:${pct}%;background:${corFicha(pct)}` })),
+      pct + '%')),
+    el('td', {}, el('div', { class: 'acoes-linha' },
+      botao('Ver', abrir, 'secundario pequeno'),
+      botao('Editar', () => editarMembro(m), 'secundario pequeno'))));
+  };
+  return el('div', { class: 'tabela-membros' }, el('table', {},
+    el('thead', {}, el('tr', {}, ...['Nome', 'Situação', 'Aniversário', 'WhatsApp', 'Ministérios', 'Ficha', ''].map((t) => el('th', { scope: 'col' }, t)))),
+    el('tbody', {}, ...lista.map(linha))));
+}
+
+/** Lista no celular: grupos por situação; tocar numa pessoa abre a ficha (com Editar). */
+function listaCelular(lista) {
+  const ordem = ['membro', 'congregado', 'visitante', 'inativo', 'transferido'];
+  const blocos = [];
+  for (const s of ordem) {
+    const grupo = lista.filter((m) => statusValido(m.status) === s);
+    if (!grupo.length) continue;
+    blocos.push(el('div', { class: 'grupo' }, el('span', {}, STATUS_MEMBRO[s][0] + (grupo.length === 1 ? '' : 's')), el('span', {}, grupo.length)));
+    for (const m of grupo) {
+      const sub = [aniversarioDe(m), mascaraTelefone(m.whatsapp || m.telefone || '')].filter(Boolean).join(' · ');
+      blocos.push(el('button', { type: 'button', class: 'linha-celular' + (inativoMembro(m) ? ' inativo' : ''),
+        onclick: () => abrirFicha(m.id), 'aria-label': 'Abrir a ficha de ' + m.nome },
+      avatarMembro(m), el('span', { class: 'textos' }, el('strong', {}, m.nome), sub ? el('span', {}, sub) : null)));
+    }
+  }
+  return el('div', { class: 'lista-celular' }, ...blocos);
 }
 
 // ----- Ficha (todos os dados + família com links) -----
@@ -1971,15 +2019,52 @@ function avisoDuplicado(campoNome, avisoEl, idAtual, fechar) {
   ] : []));
 }
 
-// Abas do formulário: um campo inválido numa aba escondida leva até ela.
+// Seções do formulário: abas na web, passos no celular. Um campo inválido numa seção escondida leva até ela.
+const SECOES_MEMBRO = [['pessoal', 'Quem é'], ['contato', 'Contato'], ['endereco', 'Endereço'], ['igreja', 'Igreja'], ['familia', 'Família']];
+let secaoAtual = 'pessoal';
 function mostrarSecao(nome) {
+  secaoAtual = nome;
+  const i = SECOES_MEMBRO.findIndex(([id]) => id === nome);
   for (const b of document.querySelectorAll('#form-membro .abas-form button')) b.setAttribute('aria-selected', String(b.dataset.secao === nome));
   for (const p of document.querySelectorAll('#form-membro [role=tabpanel]')) p.hidden = p.dataset.secao !== nome;
+  $('form-membro').dataset.passo = String(i + 1);
+  $('passo-texto').textContent = `Passo ${i + 1} de ${SECOES_MEMBRO.length} · ${SECOES_MEMBRO[i][1]}`;
+  [...$('passos-barra').children].forEach((b, n) => {
+    b.classList.toggle('feito', n < i);
+    if (n === i) b.setAttribute('aria-current', 'step'); else b.removeAttribute('aria-current');
+  });
+  $('rolagem-membro').scrollTop = 0;
 }
 for (const b of document.querySelectorAll('#form-membro .abas-form button')) b.addEventListener('click', () => mostrarSecao(b.dataset.secao));
+$('passos-barra').replaceChildren(...SECOES_MEMBRO.map(([id, rotulo]) =>
+  el('button', { type: 'button', 'aria-label': 'Ir para ' + rotulo, onclick: () => mostrarSecao(id) })));
+/** Celular: o nome é a única coisa obrigatória; os outros passos podem ser pulados. */
+function proximoPasso() {
+  if (secaoAtual === 'pessoal' && !$('b-nome').reportValidity()) return;
+  const i = SECOES_MEMBRO.findIndex(([id]) => id === secaoAtual);
+  if (i < SECOES_MEMBRO.length - 1) mostrarSecao(SECOES_MEMBRO[i + 1][0]);
+}
+$('passo-continuar').addEventListener('click', proximoPasso);
+$('passo-voltar').addEventListener('click', () => {
+  const i = SECOES_MEMBRO.findIndex(([id]) => id === secaoAtual);
+  if (i > 0) mostrarSecao(SECOES_MEMBRO[i - 1][0]);
+});
+// No celular, Enter num campo avança o passo em vez de salvar a ficha pela metade.
+$('form-membro').addEventListener('keydown', (e) => {
+  if (e.key !== 'Enter' || e.target.tagName !== 'INPUT' || !mqCelular.matches || secaoAtual === 'familia') return;
+  e.preventDefault();
+  proximoPasso();
+});
 $('form-membro').addEventListener('invalid', (e) => {
   const painel = e.target.closest('[role=tabpanel]');
-  if (!painel) return;
+  if (!painel) {
+    // O nome fica no cabeçalho do perfil, que no celular só aparece no primeiro passo.
+    if (e.target.id === 'b-nome' && secaoAtual !== 'pessoal') {
+      mostrarSecao('pessoal');
+      requestAnimationFrame(() => e.target.reportValidity());
+    }
+    return;
+  }
   $('aba-b-' + painel.dataset.secao).classList.add('com-erro');
   if (painel.hidden) {
     mostrarSecao(painel.dataset.secao);
@@ -1990,6 +2075,56 @@ $('form-membro').addEventListener('input', (e) => {
   const painel = e.target.closest('[role=tabpanel]');
   if (painel && !painel.querySelector(':invalid')) $('aba-b-' + painel.dataset.secao).classList.remove('com-erro');
 });
+
+// Situação: botões coloridos que ligam ao <select id="b-status"> (que guarda o valor e não aparece).
+$('b-status-botoes').replaceChildren(...Object.entries(STATUS_MEMBRO).map(([id, [rotulo]]) =>
+  el('button', { type: 'button', role: 'radio', class: 'st-' + id, 'data-status': id, onclick: () => {
+    $('b-status').value = id;
+    sincronizarStatus();
+    $('b-status').dispatchEvent(new Event('input', { bubbles: true }));
+  } }, rotulo)));
+function sincronizarStatus() {
+  for (const b of $('b-status-botoes').children) {
+    const ligado = b.dataset.status === $('b-status').value;
+    b.setAttribute('aria-checked', String(ligado));
+    b.tabIndex = ligado ? 0 : -1;
+  }
+}
+// Setas movem a escolha entre os botões, como num grupo de opções.
+$('b-status-botoes').addEventListener('keydown', (e) => {
+  const passo = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key];
+  if (!passo) return;
+  e.preventDefault();
+  const botoes = [...$('b-status-botoes').children];
+  const novo = botoes[(botoes.findIndex((b) => b.dataset.status === $('b-status').value) + passo + botoes.length) % botoes.length];
+  novo.click();
+  novo.focus();
+});
+
+/** Resumo ao lado do formulário: % da ficha, o que falta e a situação da LGPD (acompanha o que se digita). */
+function atualizarLateral() {
+  const aniv = lerAniversario($('b-aniversario').value);
+  const { pct, faltam } = fichaCompleta({
+    dia: aniv?.dia, mes: aniv?.mes, status: $('b-status').value,
+    whatsapp: $('b-whatsapp').value.trim(), telefone: $('b-telefone').value.trim(), email: $('b-email').value.trim(),
+    cpf: soDigitos($('b-cpf').value), cep: soDigitos($('b-cep').value), rua: $('b-rua').value.trim(),
+    dataBatismo: $('b-batismo').value, consentimentoEm: $('b-consentimento').value,
+  });
+  $('ficha-pct').textContent = pct + '%';
+  $('ficha-barra').style.cssText = `width:${pct}%;background:${corFicha(pct)}`;
+  $('ficha-faltam-titulo').textContent = faltam.length ? 'Falta preencher:' : 'Nada falta: a ficha está completa.';
+  $('ficha-faltam').replaceChildren(...faltam.map((f) => el('li', {}, f)));
+  const m = membroEmEdicao;
+  const dataLgpd = $('b-consentimento').value;
+  $('lgpd-lateral-texto').textContent = dataLgpd
+    ? `Autorizou em ${dataBr(dataLgpd)}` + (m?.consentimentoVia ? ' — ' + (VIA_LGPD[m.consentimentoVia] || '') : '') + '.'
+    : m ? 'Ainda sem autorização. Envie o link para a pessoa autorizar pelo WhatsApp.'
+      : 'Sem autorização ainda. Salve a pessoa primeiro; depois dá para enviar o link da LGPD.';
+  $('lgpd-lateral-enviar').hidden = !m || !!dataLgpd;
+}
+$('form-membro').addEventListener('input', atualizarLateral);
+$('form-membro').addEventListener('change', atualizarLateral);
+$('lgpd-lateral-enviar').addEventListener('click', () => { if (membroEmEdicao) enviarLinkLgpd(membroEmEdicao); });
 
 // Alterações não salvas: Cancelar e Esc perguntam antes de descartar.
 let estadoInicialForm = '';
@@ -2069,6 +2204,7 @@ function editarMembro(m) {
     ? `Autorizado ${VIA_LGPD[m.consentimentoVia]}. Não dá para mudar aqui; para desfazer, use "Registrar revogação" na ficha.`
     : DICA_CONSENTIMENTO;
   $('b-status').value = m ? statusValido(m.status) : 'membro';
+  sincronizarStatus();
   $('b-chegada').value = m?.dataChegada || '';
   $('b-batismo').value = m?.dataBatismo || '';
   $('b-membresia').value = m?.dataMembresia || '';
@@ -2103,6 +2239,7 @@ function editarMembro(m) {
       }).catch(() => {});
   }
   estadoInicialForm = estadoForm();
+  atualizarLateral();
 
   abrirDialogo($('dlg-membro'), $('erro-membro'), async () => {
     const atual = membroEmEdicao;
@@ -2167,6 +2304,7 @@ function editarMembro(m) {
     // Daqui em diante o formulário edita o registro salvo: se a foto falhar, salvar de novo não duplica a pessoa.
     membroEmEdicao = salvo;
     $('titulo-membro').textContent = 'Editar: ' + salvo.nome;
+    atualizarLateral(); // agora dá para enviar o link da LGPD
     if (fotoPendente) {
       await api('POST', '/api/membros/' + salvo.id + '/foto', fotoPendente,
         { bruto: true, tipo: fotoPendente.type || 'application/octet-stream' });

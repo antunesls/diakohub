@@ -339,7 +339,34 @@
   .filtros-membros label.rotulo { display: flex; flex-direction: column; gap: 2px; font-size: 13px; color: var(--suave); font-weight: 500; }
   .filtros-membros .espaco { flex: 1; }
   .filtros-membros .acoes-lista { display: flex; flex-wrap: wrap; gap: 8px; }
-  .grade-membros { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(320px, 100%), 1fr)); gap: 12px; }
+  .grade-membros { display: block; }
+  /* Lista na web: tabela. No celular: grupos por situação, um toque abre a ficha. */
+  .tabela-membros { background: var(--superficie); border: 1px solid var(--linha); border-radius: var(--raio); overflow-x: auto; }
+  .tabela-membros table { width: 100%; min-width: 900px; border-collapse: collapse; }
+  .tabela-membros th { height: 44px; padding: 0 12px; background: var(--neutro); text-align: left; font-size: 12px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--suave); white-space: nowrap; }
+  .tabela-membros td { height: 56px; padding: 6px 12px; border-top: 1px solid var(--linha); font-size: 14.5px; vertical-align: middle; }
+  .tabela-membros tr.linha-membro { cursor: pointer; }
+  .tabela-membros tr.linha-membro:hover { background: var(--fundo); }
+  .tabela-membros .celula-nome { display: flex; align-items: center; gap: 10px; min-width: 190px; }
+  .tabela-membros .avatar, .lista-celular .avatar { width: 36px; height: 36px; font-size: 13px; }
+  .tabela-membros tr.inativo .avatar { filter: grayscale(1); background: var(--neutro); color: var(--suave); }
+  .tabela-membros .titulo { font-weight: 600; font-size: 15px; text-align: left; background: none; border: 0; padding: 0; color: inherit; cursor: pointer; }
+  .tabela-membros .titulo:hover { color: var(--primaria); }
+  .tabela-membros .corte { display: block; max-width: 190px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--suave); }
+  .tabela-membros .zap a { margin-left: 8px; font-weight: 600; }
+  .tabela-membros .acoes-linha { display: flex; gap: 6px; justify-content: flex-end; }
+  .mini-ficha { display: flex; align-items: center; gap: 8px; font-size: 12.5px; font-weight: 600; white-space: nowrap; }
+  .mini-ficha .barra { width: 56px; height: 6px; border-radius: 3px; background: var(--neutro); overflow: hidden; }
+  .mini-ficha .barra i { display: block; height: 100%; border-radius: 3px; }
+  .lista-celular { background: var(--superficie); border: 1px solid var(--linha); border-radius: var(--raio); overflow: hidden; }
+  .lista-celular .grupo { display: flex; justify-content: space-between; padding: 8px 16px; background: var(--neutro); font-size: 12px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--suave); }
+  .lista-celular .linha-celular { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 64px; padding: 8px 16px; border: 0; border-bottom: 1px solid var(--linha); background: var(--superficie); text-align: left; font: inherit; color: inherit; cursor: pointer; }
+  .lista-celular .linha-celular:last-child { border-bottom: 0; }
+  .lista-celular .linha-celular::after { content: "›"; font-size: 26px; line-height: 1; color: var(--suave); }
+  .lista-celular .textos { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+  .lista-celular .textos strong { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .lista-celular .textos span { color: var(--suave); font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .lista-celular .inativo .avatar { filter: grayscale(1); }
   .membro-card { display: flex; gap: 14px; align-items: flex-start; padding: 14px 16px; background: var(--superficie); border: 1px solid var(--linha); border-radius: var(--raio); cursor: pointer; min-width: 0; }
   .membro-card:hover { border-color: var(--borda); }
   .membro-card .foto, .avatar { width: 56px; height: 56px; border-radius: 50%; background: var(--primaria-suave); color: var(--primaria-escura); flex-shrink: 0; display: flex; align-items: center; justify-content: center; font-weight: 600; font-size: 18px; position: relative; overflow: hidden; }
@@ -383,6 +410,58 @@
   .linha-tempo { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
   .linha-tempo .seta { color: var(--suave); }
   .linha-tempo small { color: var(--suave); font-size: 12.5px; margin-left: 2px; }
+  /* Cadastro: perfil no topo, abas e resumo ao lado (web); um passo por vez (celular). */
+  dialog.dialogo-membro { width: min(1080px, calc(100vw - 32px)); }
+  .membro-perfil { display: flex; flex-wrap: wrap; align-items: center; gap: 16px 28px; margin: 8px 0 0; padding: 14px 18px; background: var(--primaria-suave); border-radius: 14px; }
+  .membro-perfil .linha-foto { flex: none; }
+  .membro-perfil .perfil-dados { flex: 1 1 380px; min-width: 0; display: flex; flex-direction: column; gap: 10px; }
+  .membro-perfil .perfil-dados .campo { margin: 0; }
+  .membro-perfil #b-nome { min-height: 48px; font-size: 20px; font-weight: 700; }
+  .rotulo-grupo { display: block; margin-bottom: 6px; font-size: 14px; font-weight: 600; }
+  .status-botoes { display: flex; flex-wrap: wrap; gap: 8px; }
+  .status-botoes button { min-height: 40px; padding: 0 16px; border: 2px solid var(--borda); border-radius: 20px; background: var(--superficie); font: inherit; font-size: 14px; font-weight: 600; color: var(--texto); cursor: pointer; }
+  .status-botoes button[aria-checked=true] { background: var(--st-fundo); color: var(--st-texto); border-color: var(--st-texto); }
+  .status-botoes button:focus-visible { outline: 3px solid var(--primaria); outline-offset: 2px; }
+  .membro-corpo { display: flex; gap: 24px; align-items: flex-start; }
+  .membro-paineis { flex: 1; min-width: 0; }
+  .membro-lateral { flex: 0 0 280px; display: flex; flex-direction: column; gap: 14px; }
+  .cartao-lateral { padding: 16px; border: 1px solid var(--linha); border-radius: 14px; background: var(--superficie); display: flex; flex-direction: column; gap: 8px; align-items: flex-start; }
+  .cartao-lateral p { margin: 0; }
+  .titulo-lateral { display: flex; justify-content: space-between; width: 100%; font-size: 15px; font-weight: 700; }
+  .barra-ficha { width: 100%; height: 8px; border-radius: 4px; background: var(--neutro); overflow: hidden; }
+  .barra-ficha i { display: block; height: 100%; border-radius: 4px; }
+  .lista-faltam { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 4px; font-size: 14px; }
+  .lista-faltam li { display: flex; align-items: center; gap: 8px; }
+  .lista-faltam li::before { content: ""; flex: none; width: 8px; height: 8px; border-radius: 50%; background: #b07a1e; }
+  .passos-form, #passo-voltar, #passo-continuar { display: none; }
+  @media (max-width: 900px) {
+    .membro-corpo { flex-direction: column; }
+    .membro-lateral { flex: none; width: 100%; }
+  }
+  @media (max-width: 640px) {
+    .passos-form { display: flex; flex-direction: column; gap: 2px; margin: 4px 0 6px; }
+    .passos-form .texto { font-size: 13px; font-weight: 600; }
+    .passos-barra { display: flex; gap: 6px; }
+    .passos-barra button { position: relative; flex: 1; height: 44px; padding: 0; border: 0; background: none; cursor: pointer; }
+    .passos-barra button::before { content: ""; position: absolute; left: 0; right: 0; top: 19px; height: 6px; border-radius: 3px; background: var(--linha); }
+    .passos-barra button.feito::before, .passos-barra button[aria-current=step]::before { background: var(--primaria); }
+    .passos-barra button:focus-visible { outline: 3px solid var(--primaria); outline-offset: -2px; }
+    .dialogo-membro .abas-form { display: none; }
+    .dialogo-membro .membro-perfil { display: none; margin: 0 0 8px; }
+    .dialogo-membro form[data-passo="1"] .membro-perfil { display: flex; }
+    .dialogo-membro .membro-perfil { padding: 12px; gap: 10px 16px; }
+    .dialogo-membro .linha-foto { gap: 12px; }
+    .dialogo-membro .linha-foto .dica { display: none; }
+    .dialogo-membro .linha-foto .avatar { width: 64px; height: 64px; font-size: 22px; }
+    .dialogo-membro .membro-lateral { display: none; margin-top: 16px; }
+    .dialogo-membro form[data-passo="5"] .membro-lateral { display: flex; }
+    .dialogo-membro .campo input, .dialogo-membro .campo select { min-height: 48px; font-size: 16px; }
+    #passo-voltar, #passo-continuar { display: inline-flex; }
+    .dialogo-membro form[data-passo="1"] #passo-voltar, .dialogo-membro form[data-passo="5"] #passo-continuar { display: none; }
+    .dialogo-membro form:not([data-passo="5"]) #salvar-membro { display: none; }
+    .dialogo-membro .dialogo-acoes #passo-continuar, .dialogo-membro .dialogo-acoes #salvar-membro { flex: 1; }
+    .tabela-membros { display: none; }
+  }
   #impressao-membros { display: none; }
   @media (max-width: 640px) {
     dialog.dialogo-largo { width: 100vw; max-width: 100vw; height: 100dvh; max-height: 100dvh; border-radius: 0; }
@@ -1963,130 +2042,167 @@
   </form>
 </dialog>
 
-<dialog id="dlg-membro" class="dialogo-largo">
-  <form method="dialog" id="form-membro">
+<dialog id="dlg-membro" class="dialogo-largo dialogo-membro">
+  <form method="dialog" id="form-membro" data-passo="1">
     <h2 style="font-size:20px" id="titulo-membro">Pessoa</h2>
+
+    <div class="passos-form" aria-label="Passos do cadastro">
+      <div class="texto"><span id="passo-texto"></span></div>
+      <div class="passos-barra" id="passos-barra"></div>
+    </div>
+
+    <div class="membro-perfil">
+      <div class="linha-foto">
+        <div class="avatar" id="b-foto-caixa"><span id="b-foto-iniciais"></span><img id="b-foto-atual" alt="Foto da pessoa" hidden></div>
+        <div style="display:flex;flex-direction:column;gap:8px;align-items:flex-start">
+          <label class="botao secundario pequeno" for="b-arquivo-foto" style="margin:0">Escolher foto</label>
+          <input type="file" id="b-arquivo-foto" accept="image/jpeg,image/png" class="escondido">
+          <button type="button" class="botao secundario pequeno" id="b-remover-foto" hidden>Remover foto</button>
+          <span class="dica">JPG ou PNG até 15 MB.</span>
+        </div>
+      </div>
+      <div class="perfil-dados">
+        <div class="campo"><label for="b-nome">Nome</label><input type="text" id="b-nome" maxlength="100" required autocomplete="off" autofocus>
+          <p class="aviso-campo dica" id="b-nome-aviso" hidden></p></div>
+        <div class="campo">
+          <span class="rotulo-grupo" id="rotulo-status">Situação na igreja</span>
+          <div class="status-botoes" role="radiogroup" aria-labelledby="rotulo-status" id="b-status-botoes"></div>
+          <select id="b-status" hidden aria-hidden="true" tabindex="-1">
+            <option value="visitante">Visitante</option><option value="congregado">Congregado</option>
+            <option value="membro">Membro</option><option value="inativo">Inativo</option>
+            <option value="transferido">Transferido</option>
+          </select>
+        </div>
+      </div>
+    </div>
+
     <div class="abas-form" role="tablist" aria-label="Seções do cadastro">
       <button type="button" role="tab" id="aba-b-pessoal" aria-controls="sec-b-pessoal" data-secao="pessoal">Pessoal</button>
       <button type="button" role="tab" id="aba-b-contato" aria-controls="sec-b-contato" data-secao="contato">Contato</button>
+      <button type="button" role="tab" id="aba-b-endereco" aria-controls="sec-b-endereco" data-secao="endereco">Endereço</button>
       <button type="button" role="tab" id="aba-b-igreja" aria-controls="sec-b-igreja" data-secao="igreja">Igreja</button>
       <button type="button" role="tab" id="aba-b-familia" aria-controls="sec-b-familia" data-secao="familia">Família</button>
     </div>
-    <div class="dialogo-rolagem">
-      <div role="tabpanel" id="sec-b-pessoal" aria-labelledby="aba-b-pessoal" data-secao="pessoal">
-        <div class="campo linha-foto">
-          <div class="avatar" id="b-foto-caixa"><span id="b-foto-iniciais"></span><img id="b-foto-atual" alt="Foto da pessoa" hidden></div>
-          <div style="display:flex;flex-direction:column;gap:8px;align-items:flex-start">
-            <label class="botao secundario pequeno" for="b-arquivo-foto" style="margin:0">Escolher foto</label>
-            <input type="file" id="b-arquivo-foto" accept="image/jpeg,image/png" class="escondido">
-            <button type="button" class="botao secundario pequeno" id="b-remover-foto" hidden>Remover foto</button>
-            <span class="dica">JPG ou PNG até 15 MB.</span>
+
+    <div class="dialogo-rolagem membro-corpo" id="rolagem-membro">
+      <div class="membro-paineis">
+        <div role="tabpanel" id="sec-b-pessoal" aria-labelledby="aba-b-pessoal" data-secao="pessoal">
+          <div class="grade-campos">
+            <div class="campo"><label for="b-aniversario">Aniversário <span class="dica">(dd/mm ou dd/mm/aaaa, opcional)</span></label>
+              <input type="text" id="b-aniversario" inputmode="numeric" maxlength="10" placeholder="05/03/1990"
+                pattern="\d{2}/\d{2}(/\d{4})?" title="Use dd/mm ou dd/mm/aaaa"></div>
+            <div class="campo"><label for="b-sexo">Sexo</label>
+              <select id="b-sexo"><option value="">Não informado</option><option value="M">Masculino</option><option value="F">Feminino</option></select></div>
+            <div class="campo"><label for="b-estado-civil">Estado civil</label>
+              <select id="b-estado-civil">
+                <option value="">Não informado</option><option>Solteiro(a)</option><option>Casado(a)</option><option>Viúvo(a)</option>
+                <option>Divorciado(a)</option><option>União estável</option>
+              </select></div>
+          </div>
+          <h3>Documentos</h3>
+          <div class="grade-campos">
+            <div class="campo"><label for="b-cpf">CPF</label><input type="text" id="b-cpf" maxlength="14" inputmode="numeric" placeholder="000.000.000-00" autocomplete="off"></div>
+            <div class="campo"><label for="b-rg">RG</label><input type="text" id="b-rg" maxlength="30" autocomplete="off"></div>
+          </div>
+          <h3>Autorização de dados (LGPD)</h3>
+          <div class="grade-campos">
+            <div class="campo"><label for="b-consentimento">Autorizou o uso dos dados em</label><input type="date" id="b-consentimento"></div>
+          </div>
+          <p class="dica" style="margin-top:-8px" id="b-consentimento-dica">Prefira pedir a autorização pela ficha (link pelo WhatsApp ou termo impresso e assinado): fica a prova de que a pessoa concordou.
+            Use esta data só para uma autorização dada fora do sistema.</p>
+        </div>
+
+        <div role="tabpanel" id="sec-b-contato" aria-labelledby="aba-b-contato" data-secao="contato" hidden>
+          <div class="grade-campos">
+            <div class="campo"><label for="b-whatsapp">WhatsApp</label><input type="tel" id="b-whatsapp" maxlength="20" placeholder="(11) 98888-7777"></div>
+            <div class="campo"><label for="b-telefone">Telefone</label><input type="tel" id="b-telefone" maxlength="20" placeholder="(11) 98888-7777"></div>
+            <div class="campo"><label for="b-email">E-mail</label><input type="email" id="b-email" maxlength="120"></div>
+          </div>
+          <h3>Contato de emergência</h3>
+          <div class="grade-campos">
+            <div class="campo"><label for="b-emerg-nome">Nome</label><input type="text" id="b-emerg-nome" maxlength="100"></div>
+            <div class="campo"><label for="b-emerg-telefone">Telefone</label><input type="tel" id="b-emerg-telefone" maxlength="20"></div>
+            <div class="campo"><label for="b-emerg-vinculo">Vínculo <span class="dica">(ex.: irmã)</span></label><input type="text" id="b-emerg-vinculo" maxlength="60"></div>
           </div>
         </div>
-        <div class="campo"><label for="b-nome">Nome</label><input type="text" id="b-nome" maxlength="100" required autocomplete="off">
-          <p class="aviso-campo dica" id="b-nome-aviso" hidden></p></div>
-        <div class="grade-campos">
-          <div class="campo"><label for="b-aniversario">Aniversário <span class="dica">(dd/mm ou dd/mm/aaaa, opcional)</span></label>
-            <input type="text" id="b-aniversario" inputmode="numeric" maxlength="10" placeholder="05/03/1990"
-              pattern="\d{2}/\d{2}(/\d{4})?" title="Use dd/mm ou dd/mm/aaaa"></div>
-          <div class="campo"><label for="b-sexo">Sexo</label>
-            <select id="b-sexo"><option value="">Não informado</option><option value="M">Masculino</option><option value="F">Feminino</option></select></div>
-          <div class="campo"><label for="b-estado-civil">Estado civil</label>
-            <select id="b-estado-civil">
-              <option value="">Não informado</option><option>Solteiro(a)</option><option>Casado(a)</option><option>Viúvo(a)</option>
-              <option>Divorciado(a)</option><option>União estável</option>
-            </select></div>
-        </div>
-        <h3>Documentos</h3>
-        <div class="grade-campos">
-          <div class="campo"><label for="b-cpf">CPF</label><input type="text" id="b-cpf" maxlength="14" inputmode="numeric" placeholder="000.000.000-00" autocomplete="off"></div>
-          <div class="campo"><label for="b-rg">RG</label><input type="text" id="b-rg" maxlength="30" autocomplete="off"></div>
-        </div>
-        <h3>Autorização de dados (LGPD)</h3>
-        <div class="grade-campos">
-          <div class="campo"><label for="b-consentimento">Autorizou o uso dos dados em</label><input type="date" id="b-consentimento"></div>
-        </div>
-        <p class="dica" style="margin-top:-8px" id="b-consentimento-dica">Prefira pedir a autorização pela ficha (link pelo WhatsApp ou termo impresso e assinado): fica a prova de que a pessoa concordou.
-          Use esta data só para uma autorização dada fora do sistema.</p>
-      </div>
 
-      <div role="tabpanel" id="sec-b-contato" aria-labelledby="aba-b-contato" data-secao="contato" hidden>
-        <div class="grade-campos">
-          <div class="campo"><label for="b-telefone">Telefone</label><input type="tel" id="b-telefone" maxlength="20" placeholder="(11) 98888-7777"></div>
-          <div class="campo"><label for="b-whatsapp">WhatsApp</label><input type="tel" id="b-whatsapp" maxlength="20" placeholder="(11) 98888-7777"></div>
-          <div class="campo"><label for="b-email">E-mail</label><input type="email" id="b-email" maxlength="120"></div>
+        <div role="tabpanel" id="sec-b-endereco" aria-labelledby="aba-b-endereco" data-secao="endereco" hidden>
+          <div class="grade-campos">
+            <div class="campo campo-cep"><label for="b-cep">CEP <span class="dica">(preenche o endereço)</span></label>
+              <div class="campo-com-botao"><input type="text" id="b-cep" maxlength="9" inputmode="numeric" placeholder="00000-000">
+                <button type="button" class="botao secundario pequeno" id="b-buscar-cep">Buscar</button></div>
+              <p class="aviso-campo dica" id="b-cep-aviso" role="status"></p></div>
+            <div class="campo"><label for="b-rua">Rua</label><input type="text" id="b-rua" maxlength="140"></div>
+            <div class="campo"><label for="b-numero">Número</label><input type="text" id="b-numero" maxlength="20"></div>
+            <div class="campo"><label for="b-complemento">Complemento</label><input type="text" id="b-complemento" maxlength="80"></div>
+            <div class="campo"><label for="b-bairro">Bairro</label><input type="text" id="b-bairro" maxlength="80"></div>
+            <div class="campo"><label for="b-cidade">Cidade</label><input type="text" id="b-cidade" maxlength="80"></div>
+            <div class="campo"><label for="b-uf">UF</label>
+              <select id="b-uf"><option value="">—</option>
+                <option>AC</option><option>AL</option><option>AP</option><option>AM</option><option>BA</option><option>CE</option>
+                <option>DF</option><option>ES</option><option>GO</option><option>MA</option><option>MT</option><option>MS</option>
+                <option>MG</option><option>PA</option><option>PB</option><option>PR</option><option>PE</option><option>PI</option>
+                <option>RJ</option><option>RN</option><option>RS</option><option>RO</option><option>RR</option><option>SC</option>
+                <option>SP</option><option>SE</option><option>TO</option>
+              </select></div>
+          </div>
         </div>
-        <h3>Endereço</h3>
-        <div class="grade-campos">
-          <div class="campo campo-cep"><label for="b-cep">CEP</label>
-            <div class="campo-com-botao"><input type="text" id="b-cep" maxlength="9" inputmode="numeric" placeholder="00000-000">
-              <button type="button" class="botao secundario pequeno" id="b-buscar-cep">Buscar</button></div>
-            <p class="aviso-campo dica" id="b-cep-aviso" role="status"></p></div>
-          <div class="campo"><label for="b-rua">Rua</label><input type="text" id="b-rua" maxlength="140"></div>
-          <div class="campo"><label for="b-numero">Número</label><input type="text" id="b-numero" maxlength="20"></div>
-          <div class="campo"><label for="b-complemento">Complemento</label><input type="text" id="b-complemento" maxlength="80"></div>
-          <div class="campo"><label for="b-bairro">Bairro</label><input type="text" id="b-bairro" maxlength="80"></div>
-          <div class="campo"><label for="b-cidade">Cidade</label><input type="text" id="b-cidade" maxlength="80"></div>
-          <div class="campo"><label for="b-uf">UF</label>
-            <select id="b-uf"><option value="">—</option>
-              <option>AC</option><option>AL</option><option>AP</option><option>AM</option><option>BA</option><option>CE</option>
-              <option>DF</option><option>ES</option><option>GO</option><option>MA</option><option>MT</option><option>MS</option>
-              <option>MG</option><option>PA</option><option>PB</option><option>PR</option><option>PE</option><option>PI</option>
-              <option>RJ</option><option>RN</option><option>RS</option><option>RO</option><option>RR</option><option>SC</option>
-              <option>SP</option><option>SE</option><option>TO</option>
-            </select></div>
+
+        <div role="tabpanel" id="sec-b-igreja" aria-labelledby="aba-b-igreja" data-secao="igreja" hidden>
+          <div class="grade-campos">
+            <div class="campo"><label for="b-chegada">Chegou em</label><input type="date" id="b-chegada"></div>
+            <div class="campo"><label for="b-batismo">Batismo</label><input type="date" id="b-batismo"></div>
+            <div class="campo"><label for="b-membresia">Membresia</label><input type="date" id="b-membresia"></div>
+            <div class="campo"><label for="b-funcao">Função <span class="dica">(ex.: Diácono)</span></label><input type="text" id="b-funcao" maxlength="60"></div>
+          </div>
+          <div class="campo"><label for="b-ministerios">Ministérios <span class="dica">(separe por vírgula)</span></label>
+            <input type="text" id="b-ministerios" maxlength="200" list="dl-ministerios">
+            <datalist id="dl-ministerios"></datalist>
+          </div>
+          <div class="campo"><label for="b-como-conheceu">Como conheceu a igreja</label><input type="text" id="b-como-conheceu" maxlength="200" list="dl-como-conheceu">
+            <datalist id="dl-como-conheceu"><option value="Convite de amigo ou parente"><option value="Redes sociais"><option value="Passou em frente"><option value="Evento da igreja"></datalist></div>
+          <div class="campo"><label for="b-observacoes">Observações</label>
+            <textarea id="b-observacoes" maxlength="2000" style="min-height:80px"></textarea></div>
         </div>
-        <h3>Contato de emergência</h3>
-        <div class="grade-campos">
-          <div class="campo"><label for="b-emerg-nome">Nome</label><input type="text" id="b-emerg-nome" maxlength="100"></div>
-          <div class="campo"><label for="b-emerg-telefone">Telefone</label><input type="tel" id="b-emerg-telefone" maxlength="20"></div>
-          <div class="campo"><label for="b-emerg-vinculo">Vínculo <span class="dica">(ex.: irmã)</span></label><input type="text" id="b-emerg-vinculo" maxlength="60"></div>
+
+        <div role="tabpanel" id="sec-b-familia" aria-labelledby="aba-b-familia" data-secao="familia" hidden>
+          <p class="dica">Digite parte do nome e escolha na lista. Só aparecem pessoas já cadastradas.</p>
+          <datalist id="dl-pessoas"></datalist>
+          <div class="grade-campos">
+            <div class="campo"><label for="b-conjuge">Cônjuge</label><input type="text" id="b-conjuge" list="dl-pessoas" autocomplete="off" placeholder="(nenhum)">
+              <p class="aviso-campo dica" id="b-conjuge-aviso" hidden></p></div>
+            <div class="campo"><label class="marcar"><input type="checkbox" id="b-conjuge-externo">Cônjuge sem cadastro</label></div>
+            <div class="campo" id="b-conjuge-nome-campo" hidden><label for="b-conjuge-nome">Nome do cônjuge sem cadastro</label><input type="text" id="b-conjuge-nome" maxlength="100" autocomplete="off"></div>
+            <div class="campo"><label for="b-data-casamento">Data do casamento</label><input type="date" id="b-data-casamento" min="1900-01-01"></div>
+            <div class="campo"><label for="b-pai-1">Pai, mãe ou responsável</label><input type="text" id="b-pai-1" list="dl-pessoas" autocomplete="off" placeholder="(nenhum)"></div>
+            <div class="campo"><label for="b-pai-2">Pai, mãe ou responsável</label><input type="text" id="b-pai-2" list="dl-pessoas" autocomplete="off" placeholder="(nenhum)"></div>
+          </div>
+          <label class="marcar"><input type="checkbox" id="b-casamento-autorizado"><span>O casal autorizou divulgar os nomes, a data e os anos de casamento no mural, telão e resumo da semana, inclusive quando o cônjuge não tem cadastro.</span></label>
+          <p class="dica">Opcional. Para cônjuges cadastrados, a data e esta autorização valem para os dois. Ambos precisam autorizar o uso dos dados (LGPD). Sem autorização, a informação fica somente na ficha.</p>
         </div>
       </div>
 
-      <div role="tabpanel" id="sec-b-igreja" aria-labelledby="aba-b-igreja" data-secao="igreja" hidden>
-        <div class="grade-campos">
-          <div class="campo"><label for="b-status">Status</label>
-            <select id="b-status">
-              <option value="visitante">Visitante</option><option value="congregado">Congregado</option>
-              <option value="membro">Membro</option><option value="inativo">Inativo</option>
-              <option value="transferido">Transferido</option>
-            </select></div>
-          <div class="campo"><label for="b-chegada">Chegou em</label><input type="date" id="b-chegada"></div>
-          <div class="campo"><label for="b-batismo">Batismo</label><input type="date" id="b-batismo"></div>
-          <div class="campo"><label for="b-membresia">Membresia</label><input type="date" id="b-membresia"></div>
-          <div class="campo"><label for="b-funcao">Função <span class="dica">(ex.: Diácono)</span></label><input type="text" id="b-funcao" maxlength="60"></div>
+      <aside class="membro-lateral" aria-label="Resumo da ficha">
+        <div class="cartao-lateral">
+          <div class="titulo-lateral"><span>Ficha completa</span><strong id="ficha-pct">0%</strong></div>
+          <div class="barra-ficha" aria-hidden="true"><i id="ficha-barra"></i></div>
+          <p class="dica" id="ficha-faltam-titulo">Falta preencher:</p>
+          <ul class="lista-faltam" id="ficha-faltam"></ul>
         </div>
-        <div class="campo"><label for="b-ministerios">Ministérios <span class="dica">(separe por vírgula)</span></label>
-          <input type="text" id="b-ministerios" maxlength="200" list="dl-ministerios">
-          <datalist id="dl-ministerios"></datalist>
+        <div class="cartao-lateral">
+          <div class="titulo-lateral"><span>Autorização de dados (LGPD)</span></div>
+          <p id="lgpd-lateral-texto" class="dica" role="status"></p>
+          <button type="button" class="botao secundario pequeno" id="lgpd-lateral-enviar" hidden>Enviar link da LGPD</button>
         </div>
-        <div class="campo"><label for="b-como-conheceu">Como conheceu a igreja</label><input type="text" id="b-como-conheceu" maxlength="200" list="dl-como-conheceu">
-          <datalist id="dl-como-conheceu"><option value="Convite de amigo ou parente"><option value="Redes sociais"><option value="Passou em frente"><option value="Evento da igreja"></datalist></div>
-        <div class="campo"><label for="b-observacoes">Observações</label>
-          <textarea id="b-observacoes" maxlength="2000" style="min-height:80px"></textarea></div>
-      </div>
-
-      <div role="tabpanel" id="sec-b-familia" aria-labelledby="aba-b-familia" data-secao="familia" hidden>
-        <p class="dica">Digite parte do nome e escolha na lista. Só aparecem pessoas já cadastradas.</p>
-        <datalist id="dl-pessoas"></datalist>
-        <div class="grade-campos">
-          <div class="campo"><label for="b-conjuge">Cônjuge</label><input type="text" id="b-conjuge" list="dl-pessoas" autocomplete="off" placeholder="(nenhum)">
-            <p class="aviso-campo dica" id="b-conjuge-aviso" hidden></p></div>
-          <div class="campo"><label class="marcar"><input type="checkbox" id="b-conjuge-externo">Cônjuge sem cadastro</label></div>
-          <div class="campo" id="b-conjuge-nome-campo" hidden><label for="b-conjuge-nome">Nome do cônjuge sem cadastro</label><input type="text" id="b-conjuge-nome" maxlength="100" autocomplete="off"></div>
-          <div class="campo"><label for="b-data-casamento">Data do casamento</label><input type="date" id="b-data-casamento" min="1900-01-01"></div>
-          <div class="campo"><label for="b-pai-1">Pai, mãe ou responsável</label><input type="text" id="b-pai-1" list="dl-pessoas" autocomplete="off" placeholder="(nenhum)"></div>
-          <div class="campo"><label for="b-pai-2">Pai, mãe ou responsável</label><input type="text" id="b-pai-2" list="dl-pessoas" autocomplete="off" placeholder="(nenhum)"></div>
-        </div>
-        <label class="marcar"><input type="checkbox" id="b-casamento-autorizado"><span>O casal autorizou divulgar os nomes, a data e os anos de casamento no mural, telão e resumo da semana, inclusive quando o cônjuge não tem cadastro.</span></label>
-        <p class="dica">Opcional. Para cônjuges cadastrados, a data e esta autorização valem para os dois. Ambos precisam autorizar o uso dos dados (LGPD). Sem autorização, a informação fica somente na ficha.</p>
-      </div>
+      </aside>
     </div>
+
     <p class="erro" id="erro-membro" hidden></p>
     <div class="dialogo-acoes">
       <button class="botao secundario" value="cancelar" type="button" id="cancelar-membro">Cancelar</button>
-      <button class="botao" value="salvar">Salvar</button>
+      <button class="botao secundario" type="button" id="passo-voltar">Voltar</button>
+      <button class="botao" type="button" id="passo-continuar">Continuar</button>
+      <button class="botao" value="salvar" id="salvar-membro">Salvar</button>
     </div>
   </form>
 </dialog>
