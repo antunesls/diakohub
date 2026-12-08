@@ -151,6 +151,21 @@ button.bz-pill:hover { filter: brightness(.95); }
 .bz-passo-rod { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: space-between; border-top: 1px solid var(--linha); padding-top: 14px; }
 .bz-passo-rod .dica { margin: 0; flex: 1; text-align: center; }
 .bz-passo-rod #bz-passo-proximo { margin-left: auto; }
+/* Edição simplificada: 4 passos em vez de 8, sem as fases. */
+.bz-trilha.simples { grid-template-columns: repeat(4, minmax(0, 1fr)); margin-bottom: 14px; }
+.bz-trilha.simples::before { left: 12.5%; right: 12.5%; }
+.bz-conta { max-width: 460px; }
+.aviso-parcial { background: #f7ecd8; color: #8a5a12; border-radius: 12px; padding: 10px 14px; font-size: 14.5px; font-weight: 500; margin: 0 0 12px; }
+.bz-modos { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 12px; margin: 8px 0 14px; }
+.bz-modo { text-align: left; font: inherit; color: var(--texto); background: var(--superficie); border: 1.5px solid var(--linha); border-radius: 16px; padding: 16px 18px; cursor: pointer; display: flex; flex-direction: column; gap: 6px; }
+.bz-modo:hover, .bz-modo:focus-visible { border-color: var(--primaria); box-shadow: 0 0 0 2px var(--primaria) inset; outline: none; }
+.bz-modo h3, .casa-dialogo .bz-modo h3 { margin: 0; font-size: 21px; text-transform: none; letter-spacing: 0; color: var(--texto); font-family: var(--fonte-titulo); }
+#bzs-form .bz-dia { flex: 0 1 170px; }
+.bz-modo p { margin: 0; }
+.bz-modo ul { list-style: none; margin: 4px 0 0; padding: 0; display: flex; flex-direction: column; gap: 3px; font-size: 14.5px; }
+.bz-modo li::before { content: "✓  "; color: var(--ok); font-weight: 700; }
+.bz-modo li.nao { color: var(--suave); }
+.bz-modo li.nao::before { content: "–  "; color: var(--suave); }
 @media (max-width: 900px) {
   .bz-trilha { grid-template-columns: repeat(4, minmax(0, 1fr)); row-gap: 14px; }
   .bz-trilha::before, .bz-fases { display: none; }

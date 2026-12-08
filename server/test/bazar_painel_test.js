@@ -204,3 +204,53 @@ test('passo a passo: encerrada com caixa aberto fica em Fechar; tudo fechado vai
   assert.equal(s.contas.st, 'pronto');
   assert.equal(sugerido(e, s, '2026-12-20'), 'contas');
 });
+
+function passosSimplesBazar() {
+  const ctx = passosBazar();
+  const js = ler('bazar.js');
+  const trecho = js.slice(js.indexOf('const PASSOS_BAZAR'), js.indexOf('function edicaoPassosBazar'));
+  const sandbox = { reaisBazar: (c) => `R$ ${(c / 100).toFixed(2)}`, dataBazar: ctx.dataBazar, periodoBazar: ctx.periodoBazar };
+  vm.runInNewContext(`${trecho}; this.simples = situacaoSimplesBazar; this.passosDe = passosDaEdicaoBazar; this.lista = PASSOS_SIMPLES_BAZAR; this.sugerido = passoSugeridoBazar;`, sandbox);
+  return sandbox;
+}
+
+test('edição simplificada: 4 passos (vendas, despesas, fechar, balanço); a completa segue com 8', () => {
+  const { passosDe, lista } = passosSimplesBazar();
+  assert.equal(lista.map((p) => p.id).join(' '), 's-vendas s-despesas s-fechar s-balanco');
+  assert.equal(passosDe({ modo: 'simples' }).length, 4);
+  assert.equal(passosDe({ modo: 'completo' }).length, 8);
+  assert.equal(passosDe(undefined).length, 8);
+  const html = ler('painel.html');
+  for (const id of lista.map((p) => p.id)) assert.match(html, new RegExp(`data-corpo="${id}"`), id);
+});
+
+test('edição simplificada: a situação sai do caixa e o balanço só fica final com o caixa fechado', () => {
+  const { simples, sugerido } = passosSimplesBazar();
+  const e = { id: 'e1', modo: 'simples', estado: 'aberta' };
+  const aberto = { edicaoId: 'e1', estado: 'aberto', trocoCentavos: 10000, movimentos: [], resumo: { totalCentavos: 0 } };
+  let s = simples(e, { caixas: [aberto] });
+  assert.equal(s['s-vendas'].st, 'falta');
+  assert.equal(s['s-despesas'].st, 'espera');
+  assert.equal(s['s-balanco'].st, 'espera');
+  assert.equal(sugerido(e, s, '2026-12-08'), 's-vendas');
+  s = simples(e, { caixas: [{ ...aberto, resumo: { totalCentavos: 220000 }, movimentos: [{ tipo: 'vale', valorCentavos: 100 }, { tipo: 'vale', anulado: true }] }] });
+  assert.equal(s['s-vendas'].st, 'anda');
+  assert.equal(s['s-vendas'].resumo, 'R$ 2200.00 lançados');
+  assert.equal(s['s-despesas'].resumo, '1 despesa');
+  assert.equal(s['s-fechar'].st, 'falta');
+  assert.equal(s['s-balanco'].resumo, 'Parcial');
+  const fechado = { ...aberto, estado: 'fechado', resumo: { totalCentavos: 220000 }, fechamento: { diferencaCentavos: -500 } };
+  s = simples({ ...e, estado: 'encerrada' }, { caixas: [fechado] });
+  assert.deepEqual(['s-vendas', 's-despesas', 's-fechar'].map((id) => s[id].st), ['feito', 'feito', 'feito']);
+  assert.equal(s['s-fechar'].resumo, 'Diferença R$ -5.00');
+  assert.equal(s['s-balanco'].st, 'pronto');
+  assert.equal(sugerido({ ...e, estado: 'encerrada' }, s, '2026-12-08'), 's-balanco');
+});
+
+test('nova edição pergunta simplificada ou completa; simplificada não tem estoque, site nem TV no formulário', () => {
+  const js = ler('bazar.js');
+  assert.ok(js.includes('escolherModoEdicaoBazar'));
+  assert.ok(js.includes("v.modo = 'simples'") && js.includes('trocoCentavos'));
+  assert.ok(js.includes('/completa'));
+  assert.ok(js.includes('/lancamentos'));
+});

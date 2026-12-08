@@ -546,6 +546,137 @@ void main() {
     });
   });
 
+  group('edição simplificada', () {
+    Future<Map<String, dynamic>> simples({int troco = 10000}) => bazar.criarEdicao(
+        {'nome': 'Páscoa', 'inicio': '2026-11-28', 'fim': '2026-11-30', 'modo': 'simples', 'trocoCentavos': troco}, por: 'Marta');
+    Map<String, dynamic> caixaDe(Map<String, dynamic> e) =>
+        store.listar(Bazar.colCaixas).firstWhere((c) => c['edicaoId'] == e['id']);
+
+    test('nasce aberta, com o Caixa 1 aberto, fora do site e da TV; só uma aberta por vez', () async {
+      final e = await simples();
+      expect(e['modo'], 'simples');
+      expect(e['estado'], 'aberta');
+      expect(e['mostrarNoSite'], false);
+      expect(e['mostrarNaTv'], false);
+      final c = caixaDe(e);
+      expect(c['nome'], 'Caixa 1');
+      expect(c['estado'], 'aberto');
+      expect(c['trocoCentavos'], 10000);
+      expect(bazar.vitrine(), isNull);
+      expect(() => simples(), throwsStateError);
+      expect(() => bazar.criarEdicao({'nome': 'X', 'inicio': '2026-11-28', 'modo': 'enorme'}, por: 'x'), throwsFormatException);
+    });
+
+    test('edição sem modo (antiga) é completa e não ganha caixa', () async {
+      await store.salvar(Bazar.colEdicoes, {'id': 'velha', 'nome': 'Velha', 'inicio': '2026-01-01', 'fim': '2026-01-01', 'estado': 'encerrada'});
+      final completa = await bazar.criarEdicao({'nome': 'Nova', 'inicio': '2026-12-05'}, por: 'x');
+      expect(completa['modo'], 'completo');
+      expect(completa['estado'], 'planejada');
+      expect(store.listar(Bazar.colCaixas), isEmpty);
+      expect((bazar.listar()['edicoes'] as List).map((e) => e['modo']), everyElement('completo'));
+    });
+
+    test('lança os totais do dia: uma venda só valor por forma, sem mexer no estoque', () async {
+      final e = await simples();
+      final c = caixaDe(e);
+      final bolo = await produto(quantidade: 5);
+      final l = await bazar.lancarTotais(c['id'], {'dia': '2026-11-28', 'dinheiro': 42000, 'pix': 18000, 'cartao': 0, 'observacao': 'Sexta'}, por: 'Marta');
+      expect(l['totalCentavos'], 60000);
+      expect(l['porForma'], {'dinheiro': 42000, 'pix': 18000, 'cartao': 0});
+      expect(l['observacao'], 'Sexta');
+      final vendas = store.listar(Bazar.colVendas);
+      expect(vendas, hasLength(2));
+      expect(vendas.every((v) => v['avulsa'] == true && (v['itens'] as List).isEmpty && v['lancamentoId'] == l['id']), isTrue);
+      expect(vendas.map((v) => v['numero']).toList()..sort(), [1, 2]);
+      expect(bazar.item(bolo['id'])['quantidade'], 5);
+      final r = bazar.resumoCaixa(bazar.caixa(c['id']));
+      expect(r['totalCentavos'], 60000);
+      expect(r['dinheiroEsperadoCentavos'], 52000);
+      expect(bazar.lancamentos(c['id']), hasLength(1));
+    });
+
+    test('recusa valores inválidos, dia fora da edição e edição completa', () async {
+      final e = await simples();
+      final c = caixaDe(e);
+      Future<void> lanca(Map<String, dynamic> m) => bazar.lancarTotais(c['id'], {'dia': '2026-11-29', ...m}, por: 'x');
+      expect(() => lanca({}), throwsFormatException);
+      expect(() => lanca({'dinheiro': 0, 'pix': 0}), throwsFormatException);
+      expect(() => lanca({'dinheiro': 12.5}), throwsFormatException);
+      expect(() => lanca({'pix': -100}), throwsFormatException);
+      expect(() => lanca({'pix': '100'}), throwsFormatException);
+      expect(() => bazar.lancarTotais(c['id'], {'dia': '2026-12-20', 'pix': 100}, por: 'x'), throwsFormatException);
+      expect(() => bazar.lancarTotais(c['id'], {'pix': 100}, por: 'x'), throwsFormatException);
+      expect(store.listar(Bazar.colVendas), isEmpty);
+      await bazar.promoverParaCompleta(e['id'], por: 'x');
+      expect(() => lanca({'pix': 100}), throwsStateError);
+    });
+
+    test('anular tira o lançamento das contas e fica no histórico com o motivo', () async {
+      final e = await simples();
+      final c = caixaDe(e);
+      final a = await bazar.lancarTotais(c['id'], {'dia': '2026-11-28', 'dinheiro': 10000, 'cartao': 5000}, por: 'Marta');
+      final b = await bazar.lancarTotais(c['id'], {'dia': '2026-11-29', 'pix': 7000}, por: 'Marta');
+      expect(() => bazar.anularLancamento(c['id'], a['id'], {}, por: 'x'), throwsFormatException);
+      final anulado = await bazar.anularLancamento(c['id'], a['id'], {'motivo': 'Valor digitado errado'}, por: 'Joel');
+      expect(anulado['anulado'], true);
+      expect(anulado['motivoAnulacao'], 'Valor digitado errado');
+      expect(anulado['totalCentavos'], 0);
+      expect(() => bazar.anularLancamento(c['id'], a['id'], {'motivo': 'de novo'}, por: 'x'), throwsStateError);
+      expect(() => bazar.anularLancamento(c['id'], 'nao-existe', {'motivo': 'x'}, por: 'x'), throwsA(isA<NaoEncontrado>()));
+      expect(bazar.resumoCaixa(bazar.caixa(c['id']))['totalCentavos'], 7000);
+      final lista = bazar.lancamentos(c['id']);
+      expect(lista.map((l) => l['id']), [a['id'], b['id']]);
+      expect(lista.map((l) => l['anulado']), [true, false]);
+    });
+
+    test('fechar o caixa encerra a edição e trava os lançamentos; a situação não muda à mão', () async {
+      final e = await simples();
+      final c = caixaDe(e);
+      expect(() => bazar.editarEdicao(e['id'], {'estado': 'encerrada'}, por: 'x'), throwsStateError);
+      expect((await bazar.editarEdicao(e['id'], {'nome': 'Páscoa 2026'}, por: 'x'))['nome'], 'Páscoa 2026');
+      await bazar.lancarTotais(c['id'], {'dia': '2026-11-28', 'dinheiro': 20000}, por: 'x');
+      final fechado = await bazar.fecharCaixa(c['id'], {'contagem': {'20000': 1, '10000': 1}}, por: 'Marta');
+      expect(fechado['fechamento']['esperadoCentavos'], 30000);
+      expect(fechado['fechamento']['diferencaCentavos'], 0);
+      expect(store.buscar(Bazar.colEdicoes, e['id'])!['estado'], 'encerrada');
+      expect(() => bazar.lancarTotais(c['id'], {'dia': '2026-11-29', 'pix': 100}, por: 'x'), throwsStateError);
+      expect(() => bazar.anularLancamento(c['id'], bazar.lancamentos(c['id']).first['id'] as String, {'motivo': 'x'}, por: 'x'), throwsStateError);
+    });
+
+    test('balanço: lançamentos contam como vendas, despesas e parte do Bazar saem como na edição completa', () async {
+      final e = await simples(troco: 10000);
+      final c = caixaDe(e);
+      await bazar.lancarTotais(c['id'], {'dia': '2026-11-28', 'dinheiro': 42000, 'pix': 18000, 'cartao': 26000}, por: 'Marta');
+      await bazar.lancarTotais(c['id'], {'dia': '2026-11-29', 'dinheiro': 61000, 'pix': 34000, 'cartao': 39000}, por: 'Marta');
+      await bazar.registrarVale(c['id'], {'valorCentavos': 12000, 'categoria': 'gas', 'descricao': 'Botijão', 'recebidoPor': 'João'}, por: 'Marta');
+      final p = bazar.prestacaoContas(e['id'] as String);
+      expect(p['modo'], 'simples');
+      expect(p['vendas'], 2);
+      expect(p['vendidoCentavos'], 220000);
+      expect(p['porForma']['dinheiro'], {'vendas': 2, 'totalCentavos': 103000});
+      expect(p['valesCentavos'], 12000);
+      expect(p['liquidoCentavos'], 208000);
+      expect(p['parte']['valorCentavos'], 22000);
+      expect(p['dinheiro']['esperadoCentavos'], 10000 + 103000 - 12000);
+      final pdf = await gerarPrestacaoBazarPdf(p, igreja: 'Igreja');
+      expect(pdf.length, greaterThan(1000));
+    });
+
+    test('passar para completa libera o resto, mantém os totais e não volta', () async {
+      final e = await simples();
+      final c = caixaDe(e);
+      await bazar.lancarTotais(c['id'], {'dia': '2026-11-28', 'pix': 9000}, por: 'x');
+      final completa = await bazar.promoverParaCompleta(e['id'] as String, por: 'Marta');
+      expect(completa['modo'], 'completo');
+      expect(completa['mostrarNoSite'], true);
+      expect(completa['estado'], 'aberta');
+      expect(bazar.resumoCaixa(bazar.caixa(c['id']))['totalCentavos'], 9000);
+      expect(() => bazar.promoverParaCompleta(e['id'] as String, por: 'x'), throwsStateError);
+      expect(() => bazar.promoverParaCompleta('nao-existe', por: 'x'), throwsA(isA<NaoEncontrado>()));
+      expect((await bazar.editarEdicao(e['id'] as String, {'estado': 'encerrada'}, por: 'x'))['estado'], 'encerrada');
+    });
+  });
+
   test('excluir edição apaga caixas, vendas e vales e devolve as peças ao estoque', () async {
     final e = await bazar.criarEdicao({'nome': 'Teste', 'inicio': '2026-12-05', 'estado': 'aberta'}, por: 'x');
     final c = await bazar.abrirCaixa({'nome': 'Caixa 1', 'trocoCentavos': 10000}, por: 'x');

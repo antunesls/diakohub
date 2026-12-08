@@ -15,8 +15,9 @@
 <link rel="stylesheet" href="/modelos-mensagem.css?v=1">
 <link rel="stylesheet" href="/repertorio.css?v=7">
 <link rel="stylesheet" href="/musicas-culto.css?v=3">
-<link rel="stylesheet" href="/bazar.css?v=8">
+<link rel="stylesheet" href="/bazar.css?v=10">
 <link rel="stylesheet" href="/patrimonio.css?v=5">
+<link rel="stylesheet" href="/acessos-escala.css?v=3">
 <style>
   .topo {
     display: flex; flex-wrap: wrap; align-items: center; gap: 16px;
@@ -1299,11 +1300,12 @@
         <div><p class="bz-sobretitulo" id="bz-p-estado"></p><h1 id="bz-p-titulo">Bazar</h1><p class="dica" id="bz-p-sub"></p></div>
         <div class="acoes-lista">
           <label class="bz-rel-escolha">Edição <select id="bz-p-edicao"></select></label>
+          <button type="button" class="botao secundario pequeno" id="bz-p-promover" data-permissao="bazarGerenciar" hidden>Passar para completa</button>
           <button type="button" class="botao secundario pequeno" id="bz-p-nova" data-permissao="bazarGerenciar">+ Nova edição</button>
         </div>
       </div>
       <ol class="bz-trilha" id="bz-trilha" aria-label="Passos da edição"></ol>
-      <div class="bz-fases" aria-hidden="true"><span>Antes</span><span>No dia</span><span>Depois</span></div>
+      <div class="bz-fases" id="bz-fases" aria-hidden="true"><span>Antes</span><span>No dia</span><span>Depois</span></div>
       <section class="bz-passo" id="bz-passo" aria-labelledby="bz-passo-titulo">
         <div class="bz-passo-cab">
           <div><h2 id="bz-passo-titulo"></h2><p class="dica" id="bz-passo-texto"></p></div>
@@ -1365,6 +1367,30 @@
           </div>
           <div data-corpo="fechar" hidden><div id="bz-vaga-caixas"></div></div>
           <div data-corpo="contas" hidden><div id="bz-vaga-relatorio"></div></div>
+          <div data-corpo="s-vendas" hidden>
+            <div class="bz-tiles" id="bzs-tiles"></div>
+            <form id="bzs-form" class="bz-cadastro" novalidate>
+              <label class="bz-dia">Dia<input id="bzs-dia" type="date" required></label>
+              <label class="bz-curto">Dinheiro (R$)<input id="bzs-dinheiro" inputmode="decimal" placeholder="0,00"></label>
+              <label class="bz-curto">PIX (R$)<input id="bzs-pix" inputmode="decimal" placeholder="0,00"></label>
+              <label class="bz-curto">Cartão (R$)<input id="bzs-cartao" inputmode="decimal" placeholder="0,00"></label>
+              <label class="bz-largo">Observação (opcional)<input id="bzs-obs" maxlength="120" placeholder="Ex.: sábado de manhã"></label>
+              <button class="botao" type="submit">Lançar totais</button>
+            </form>
+            <p id="bzs-travado" class="dica" hidden>O caixa foi fechado: as vendas não mudam mais.</p>
+            <p id="bzs-resultado" role="status"></p>
+            <div class="bz-rolagem"><table class="bz-tabela">
+              <thead><tr><th>Dia</th><th class="dir">Dinheiro</th><th class="dir">PIX</th><th class="dir">Cartão</th><th class="dir">Total</th><th>Lançado por</th><th></th></tr></thead>
+              <tbody id="bzs-lista"></tbody>
+            </table></div>
+          </div>
+          <div data-corpo="s-despesas" hidden>
+            <div class="bz-passo-acoes"><button type="button" class="botao pequeno" id="bzs-vale">+ Registrar despesa</button></div>
+            <p id="bzs-despesas-resultado" role="status"></p>
+            <div id="bzs-vales"></div>
+          </div>
+          <div data-corpo="s-fechar" hidden><div id="bzs-fechar"></div></div>
+          <div data-corpo="s-balanco" hidden><div id="bzs-balanco"></div></div>
         </div>
         <div class="bz-passo-rod">
           <button type="button" class="botao secundario" id="bz-passo-voltar"></button>
@@ -1694,23 +1720,35 @@
     </section>
 
     <section data-painel="acessos" hidden>
-      <h1>Acessos às escalas</h1>
-      <p class="dica">A Secretaria cria contas para integrantes do louvor e vincula pastores que já têm usuário. Cada pessoa entra com a própria senha.</p>
-      <div class="duas">
-        <div class="cartao">
-          <h2>QR único</h2>
-          <p>Este QR abre somente o login. Pode ser impresso e compartilhado com todos.</p>
-          <a href="/qr-minha-escala.png" download="qr-minha-escala.png"><img class="qr" src="/qr-minha-escala.png" alt="QR do login Minha escala"></a>
-          <p><a href="/minha-escala" target="_blank" rel="noopener">Abrir página de login</a></p>
+      <div class="acx-topo">
+        <div>
+          <h1>Acessos às escalas</h1>
+          <p class="dica">Todas as pessoas que servem em alguma escala (pelo ministério da ficha ou por já estarem escaladas), com a situação do acesso de cada uma. Cada pessoa entra com a própria senha.</p>
         </div>
-        <form id="form-acesso-escala" class="cartao">
-          <h2>Criar acesso de integrante</h2>
-          <div class="campo"><label for="acesso-membro">Membro</label><select id="acesso-membro" required></select></div>
-          <div class="campo"><label for="acesso-login">Usuário</label><input id="acesso-login" autocomplete="off" required placeholder="nome.sobrenome"></div>
-          <p id="acesso-resultado" role="status"></p>
-          <div id="acesso-entrega" hidden></div>
-          <button class="botao">Criar acesso</button>
-        </form>
+        <a class="botao secundario pequeno" href="/minha-escala" target="_blank" rel="noopener">Abrir o login da Minha escala</a>
+      </div>
+      <p id="acx-resultado" role="status"></p>
+      <div class="acx-cartoes" id="acx-cartoes"></div>
+      <div class="cartao">
+        <div class="acx-filtros">
+          <div class="campo"><label for="acx-busca">Buscar pessoa</label><input id="acx-busca" type="search" placeholder="Nome" autocomplete="off"></div>
+          <div class="campo"><label for="acx-situacao">Situação</label>
+            <select id="acx-situacao"><option value="">Todas</option><option value="nenhum">Sem acesso</option><option value="aguardando">Aguardando 1º acesso</option><option value="com">Com acesso (inclui aguardando)</option></select></div>
+          <button type="button" class="botao secundario pequeno" id="acx-limpar" hidden>Limpar filtros</button>
+        </div>
+        <div class="acx-lote">
+          <span><b id="acx-marcados">0 pessoas marcadas</b><span id="acx-faltam-info"></span></span>
+          <span class="acx-acoes">
+            <button type="button" class="botao secundario pequeno" id="acx-marcar-faltam">Marcar quem está sem acesso</button>
+            <button type="button" class="botao pequeno" id="acx-criar-lote" disabled>Criar acessos (0)</button>
+          </span>
+        </div>
+        <div class="acx-rolagem">
+          <table class="acx-tabela">
+            <thead><tr><th><span class="escondido">Marcar</span></th><th>Pessoa</th><th>Serve em</th><th>Acesso</th><th>Perfil</th><th><span class="escondido">Ações</span></th></tr></thead>
+            <tbody id="acx-corpo"></tbody>
+          </table>
+        </div>
       </div>
       <form id="form-vinculo-escala" class="cartao">
         <h2>Vincular conta existente</h2>
@@ -1720,7 +1758,6 @@
         <p id="vinculo-resultado" role="status"></p>
         <button class="botao secundario">Vincular</button>
       </form>
-      <div class="cartao"><h2>Contas vinculadas</h2><div id="acessos-lista"></div></div>
     </section>
 
     <section data-painel="status" hidden>
@@ -2333,7 +2370,7 @@
 <script src="/aniversarios-inicio.js?v=1"></script>
 <script src="/painel.js?v=46"></script>
 <script src="/certificado.js?v=1"></script>
-<script src="/acessos-escala.js?v=4"></script>
+<script src="/acessos-escala.js?v=7"></script>
 <script src="/ministerios.js?v=3"></script>
 <script src="/repertorio-busca.js?v=3"></script>
 <script src="/musica-youtube.js?v=1"></script>
@@ -2349,7 +2386,7 @@
 <script src="/horarios-escalas.js?v=2"></script>
 <script src="/aviso-whatsapp.js?v=5"></script>
 <script src="/escalas.js?v=31"></script>
-<script src="/bazar.js?v=9"></script>
+<script src="/bazar.js?v=10"></script>
 <script src="/patrimonio.js?v=9"></script>
 </body>
 </html>

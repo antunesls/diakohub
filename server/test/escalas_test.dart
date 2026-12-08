@@ -1022,6 +1022,52 @@ void main() {
       expect((await chamar('GET', '/api/escalas/pdf?mes=2026-11&tipo=pastoral&formato=retrato', token: admin)).$1, 400);
     });
 
+    test('painel de acessos: quem serve em cada escala, situação do acesso e login sugerido', () async {
+      await chamar('PUT', '/api/admin/configuracoes', token: admin, json: {'siteCultos': 'Domingo — 19h'});
+      await chamar('POST', '/api/escalas/gerar', token: admin, json: {'mes': '2026-11'});
+      await liberarMes('2026-11');
+      final bruno = await membro('Bruno Reis', ministerios: ['Louvor']);
+      final elisa = await membro('Elisa Prado', ministerios: ['Infantil', 'Recepção']);
+      final semMinisterio = await membro('Paulo Sem Escala');
+      final avulso = await membro('Heitor Alves');
+      final nov = await mes('2026-11');
+      await chamar('PUT', '/api/escalas/${culto(nov, '2026-11-01')['id']}', token: admin, json: {'tipo': 'recepcao', 'funcao': 'Porta', 'membros': [avulso]});
+
+      final secretaria = await criarUsuario('secretaria2', Perfil.secretaria);
+      final (st, painel) = await chamar('GET', '/api/acessos-escala/painel', token: secretaria);
+      expect(st, 200);
+      expect((painel['escalas'] as List).map((e) => e['id']), ['pastoral', 'louvor', 'infantil', 'recepcao']);
+      final pessoas = {for (final p in painel['pessoas'] as List) p['id'] as String: p as Map};
+      expect(pessoas.containsKey(semMinisterio), isFalse);
+      expect(pessoas[bruno]!['escalas'].keys, ['louvor']);
+      expect(pessoas[elisa]!['escalas'].keys, ['infantil', 'recepcao']);
+      expect(pessoas[avulso]!['escalas']['recepcao'], ['Porta']);
+      expect(pessoas[bruno]!['acesso'], 'nenhum');
+      expect(pessoas[bruno]!['loginSugerido'], 'bruno.reis');
+      expect(pessoas[elisa]!['loginSugerido'], 'elisa.prado');
+
+      await chamar('POST', '/api/acessos-escala', token: secretaria, json: {'membroId': bruno, 'nome': 'Bruno Reis', 'login': 'bruno.reis'});
+      final depois = {
+        for (final p in ((await chamar('GET', '/api/acessos-escala/painel', token: secretaria)).$2['pessoas'] as List)) p['id'] as String: p as Map
+      };
+      expect(depois[bruno]!['acesso'], 'aguardando');
+      expect(depois[bruno]!['login'], 'bruno.reis');
+      expect(depois[bruno]!['soIntegrante'], isTrue);
+      expect(depois[bruno]!.containsKey('loginSugerido'), isFalse);
+      expect(depois[elisa]!['acesso'], 'nenhum');
+
+      // Login já usado: a sugestão ganha número.
+      final outroBruno = await membro('Bruno Reis', ministerios: ['Louvor']);
+      final terceiro = {
+        for (final p in ((await chamar('GET', '/api/acessos-escala/painel', token: secretaria)).$2['pessoas'] as List)) p['id'] as String: p as Map
+      };
+      expect(terceiro[outroBruno]!['loginSugerido'], 'bruno.reis2');
+
+      // Quem não administra acessos não vê o painel.
+      final louvor = await criarUsuario('louvor3', Perfil.comissaoLouvor);
+      expect((await chamar('GET', '/api/acessos-escala/painel', token: louvor)).$1, 403);
+    });
+
     test('Minha escala: login vinculado, isolamento, secretaria e QR comum', () async {
       await chamar('PUT', '/api/admin/configuracoes', token: admin, json: {'siteCultos': 'Domingo — 19h\nQuarta — 20h'});
       await chamar('POST', '/api/escalas/gerar', token: admin, json: {'mes': '2026-11'});

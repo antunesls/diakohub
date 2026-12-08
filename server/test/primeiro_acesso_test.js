@@ -45,8 +45,9 @@ test('entrega do acesso: prévia editável, copiar e WhatsApp com ou sem número
   assert.match(js, /abrir\.href = 'https:\/\/api\.whatsapp\.com\/send\/\?' \+ \(r\.whatsapp \? 'phone=' \+ r\.whatsapp \+ '&' : ''\) \+ 'text=' \+ encodeURIComponent\(texto\.value\);/);
   assert.match(js, /texto\.addEventListener\('input', atualizar\);/);
   assert.match(web('acessos.js'), /caixa\.replaceChildren\(cartaoEntregaAcesso\(nome, login, r\),/);
-  assert.match(web('acessos-escala.js'), /caixa\.replaceChildren\(cartaoEntregaAcesso\(nome, login, r\)\);/);
-  assert.match(web('painel.html'), /<div id="acesso-entrega" hidden><\/div>/);
+  // Acessos às escalas entrega o texto pronto de cada pessoa (um ou vários), com ou sem número de WhatsApp.
+  const escalas = web('acessos-escala.js');
+  assert.match(escalas, /'https:\/\/api\.whatsapp\.com\/send\/\?' \+ \(r\.whatsapp \? 'phone=' \+ r\.whatsapp \+ '&' : ''\) \+ 'text=' \+ encodeURIComponent\(r\.mensagemAcesso/);
 });
 
 test('usuários e perfis saem do /admin e ficam em /acessos', () => {
@@ -72,4 +73,18 @@ test('acessos: vários perfis por pessoa, salvos juntos, e editor de perfis por 
   assert.match(js, /api\('POST', `\/api\/admin\/perfis\/\$\{encodeURIComponent\(p\.id\)\}\/restaurar`\)/);
   assert.match(js, /'Incluída por: '/);
   assert.match(js, /api\('GET', '\/api\/auditoria\?tipo=acesso&limite=200'\)/);
+});
+
+test('Acessos às escalas: painel por pessoa com filtros, criação em lote e só o que o servidor devolve', () => {
+  const html = web('painel.html');
+  const secao = html.slice(html.indexOf('data-painel="acessos"'), html.indexOf('data-painel="status"'));
+  for (const id of ['acx-cartoes', 'acx-busca', 'acx-situacao', 'acx-marcar-faltam', 'acx-criar-lote', 'acx-corpo', 'form-vinculo-escala'])
+    assert.ok(secao.includes(`id="${id}"`), id);
+  assert.match(html, /<link rel="stylesheet" href="\/acessos-escala\.css\?v=\d+">/);
+  const js = web('acessos-escala.js');
+  assert.match(js, /api\('GET', '\/api\/acessos-escala\/painel'\)/);
+  assert.match(js, /api\('POST', '\/api\/acessos-escala', \{ membroId: p\.id, nome: p\.nome, login \}\)/);
+  assert.match(js, /falhas\.push/); // a falha de uma pessoa não para as outras
+  assert.match(js, /api\('POST', `\/api\/acessos-escala\/\$\{encodeURIComponent\(p\.usuarioId\)\}\/senha`\)/);
+  assert.doesNotMatch(js, /innerHTML/); // nomes vêm do cadastro: só textContent/el()
 });

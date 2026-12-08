@@ -265,6 +265,37 @@ void main() {
     expect(String.fromCharCodes((pdf as List<int>).take(4)), '%PDF');
   });
 
+  test('edição simplificada: coordenação cria já com caixa, lança totais, anula, fecha e passa para completa', () async {
+    expect(permissaoDaRota('POST', 'api/bazar/caixas/x/lancamentos'), Permissao.bazarCaixa);
+    expect(permissaoDaRota('POST', 'api/bazar/caixas/x/lancamentos/y/anular'), Permissao.bazarCaixa);
+    expect(permissaoDaRota('POST', 'api/bazar/edicoes/x/completa'), Permissao.bazarGerenciar);
+    final corpo = {'nome': 'Páscoa', 'inicio': '2026-12-01', 'fim': '2026-12-31', 'modo': 'simples', 'trocoCentavos': 5000};
+    expect((await chamar('POST', '/api/bazar/edicoes', token: voluntario, json: corpo)).$1, 403);
+    final (st, e) = await chamar('POST', '/api/bazar/edicoes', token: coordenacao, json: corpo);
+    expect(st, 201);
+    expect(e['modo'], 'simples');
+    expect(e['estado'], 'aberta');
+    final (_, lista) = await chamar('GET', '/api/bazar', token: coordenacao);
+    final caixa = (lista['caixas'] as List).single as Map;
+    expect(caixa['trocoCentavos'], 5000);
+    final rota = '/api/bazar/caixas/${caixa['id']}/lancamentos';
+    final totais = {'dia': '2026-12-02', 'dinheiro': 10000, 'pix': 2500};
+    expect((await chamar('POST', rota, token: voluntario, json: totais)).$1, 403);
+    final (st2, l) = await chamar('POST', rota, token: coordenacao, json: totais);
+    expect(st2, 201);
+    expect(l['totalCentavos'], 12500);
+    final (st3, erro) = await chamar('POST', rota, token: coordenacao, json: {'dia': '2026-12-02'});
+    expect(st3, 400);
+    expect('${erro['erro']}', contains('pelo menos um valor'));
+    final (_, detalhe) = await chamar('GET', '/api/bazar/caixas/${caixa['id']}', token: coordenacao);
+    expect((detalhe['lancamentos'] as List).single['id'], l['id']);
+    expect((await chamar('POST', '$rota/${l['id']}/anular', token: coordenacao, json: {'motivo': 'errado'})).$1, 200);
+    expect((await chamar('PUT', '/api/bazar/edicoes/${e['id']}', token: coordenacao, json: {'estado': 'encerrada'})).$1, 409);
+    expect((await chamar('POST', '/api/bazar/edicoes/${e['id']}/completa', token: voluntario)).$1, 403);
+    expect((await chamar('POST', '/api/bazar/edicoes/${e['id']}/completa', token: coordenacao)).$2['modo'], 'completo');
+    expect((await chamar('POST', '/api/bazar/edicoes/${e['id']}/completa', token: coordenacao)).$1, 409);
+  });
+
   test('só a Administração exclui edição do Bazar, com o nome como confirmação', () async {
     final (_, e) = await chamar('POST', '/api/bazar/edicoes', token: coordenacao, json: {'nome': 'Teste', 'inicio': '2026-12-05'});
     expect((await chamar('POST', '/api/bazar/edicoes/${e['id']}/excluir', token: coordenacao, json: {'confirmacao': 'Teste'})).$1, 403);

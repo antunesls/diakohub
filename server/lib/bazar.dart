@@ -35,6 +35,11 @@ class Bazar {
   static const tiposPromocao = {'percentual', 'precoFixo'};
   static const estadosEdicao = {'planejada', 'aberta', 'encerrada'};
 
+  /// Modo da edição: `simples` só registra os totais de cada dia (sem estoque, doações nem PDV);
+  /// `completo` é o Bazar inteiro. Edições antigas, sem o campo, são completas.
+  static const modos = {'simples', 'completo'};
+  static String modoDe(Map<String, dynamic>? e) => e?['modo'] == 'simples' ? 'simples' : 'completo';
+
   /// Motivos de baixa (saída do estoque sem venda).
   static const motivosBaixa = {
     'doacao': 'Doado a outra instituição',
@@ -61,7 +66,10 @@ class Bazar {
   Map<String, dynamic> listar() {
     final vendidoPorDoacao = _vendidoDaDoacao();
     return {
-        'edicoes': [...store.listar(colEdicoes)]..sort((a, b) => (b['inicio'] as String).compareTo(a['inicio'] as String)),
+        'edicoes': [
+          for (final e in [...store.listar(colEdicoes)]..sort((a, b) => (b['inicio'] as String).compareTo(a['inicio'] as String)))
+            {...e, 'modo': modoDe(e)},
+        ],
         'itens': [...store.listar(colItens)]..sort((a, b) => (b['numero'] as int).compareTo(a['numero'] as int)),
         'doacoes': [
           for (final d in [...store.listar(colDoacoes)]..sort((a, b) => (b['data'] as String).compareTo(a['data'] as String)))
@@ -185,15 +193,28 @@ class Bazar {
     if (outra != null) throw StateError('Já existe uma edição aberta (${outra['nome']}). Encerre-a antes de abrir outra.');
   }
 
+  /// Edição simplificada nasce aberta, com o Caixa 1 já aberto (troco em `trocoCentavos`), e
+  /// fora do site e da TV. A completa nasce como o corpo pedir (padrão: planejada).
   Future<Map<String, dynamic>> criarEdicao(Map<String, dynamic> corpo, {required String por}) => _serial(() async {
-        final estado = corpo['estado'] ?? 'planejada';
+        final modo = corpo['modo'] ?? 'completo';
+        if (!modos.contains(modo)) throw const FormatException('Escolha entre edição simplificada e completa.');
+        final simples = modo == 'simples';
+        final estado = simples ? 'aberta' : corpo['estado'] ?? 'planejada';
         if (!estadosEdicao.contains(estado)) throw const FormatException('Situação da edição inválida.');
         _umaAberta(estado as String);
+        final troco = simples ? _inteiro(corpo['trocoCentavos'] ?? 0, 'Troco inicial', maximo: precoMaximo) : 0;
         final doc = {
-          'id': novoId(), ..._camposEdicao(corpo), 'estado': estado,
+          'id': novoId(), ..._camposEdicao(corpo), 'estado': estado, 'modo': modo,
+          if (simples) ...{'mostrarNoSite': false, 'mostrarNaTv': false},
           'criadoEm': _agoraIso(), 'criadoPor': por,
         };
         await store.salvar(colEdicoes, doc);
+        if (simples) {
+          await store.salvar(colCaixas, {
+            'id': novoId(), 'edicaoId': doc['id'], 'nome': 'Caixa 1', 'estado': 'aberto', 'trocoCentavos': troco,
+            'abertoPor': por, 'abertoEm': _agoraIso(), 'movimentos': [],
+          });
+        }
         return doc;
       });
 
@@ -201,8 +222,22 @@ class Bazar {
         final atual = store.buscar(colEdicoes, id) ?? (throw const NaoEncontrado('Edição não encontrada.'));
         final estado = corpo['estado'] ?? atual['estado'];
         if (!estadosEdicao.contains(estado)) throw const FormatException('Situação da edição inválida.');
+        if (modoDe(atual) == 'simples' && estado != atual['estado']) {
+          throw StateError('Na edição simplificada a situação acompanha o caixa: ela encerra quando o caixa é fechado.');
+        }
         _umaAberta(estado as String, exceto: id);
         final doc = {...atual, ..._camposEdicao({...atual, ...corpo}), 'estado': estado, 'alteradoEm': _agoraIso(), 'alteradoPor': por};
+        await store.salvar(colEdicoes, doc);
+        return doc;
+      });
+
+  /// Passa a edição simplificada para completa, sem volta: os totais já lançados continuam
+  /// valendo (são vendas só valor) e estoque, doações, PDV e vitrine ficam liberados.
+  Future<Map<String, dynamic>> promoverParaCompleta(String id, {required String por}) => _serial(() async {
+        final atual = store.buscar(colEdicoes, id) ?? (throw const NaoEncontrado('Edição não encontrada.'));
+        if (modoDe(atual) != 'simples') throw StateError('Esta edição já é completa.');
+        final doc = {...atual, 'modo': 'completo', 'mostrarNoSite': true, 'mostrarNaTv': true,
+          'alteradoEm': _agoraIso(), 'alteradoPor': por};
         await store.salvar(colEdicoes, doc);
         return doc;
       });
@@ -590,7 +625,96 @@ class Bazar {
           'em': _agoraIso(), 'por': por,
         }};
         await store.salvar(colCaixas, doc);
+        // Na edição simplificada o caixa é a edição: fechando o último, ela se encerra.
+        final e = store.buscar(colEdicoes, c['edicaoId'] as String);
+        if (e != null && modoDe(e) == 'simples' && e['estado'] == 'aberta' &&
+            !store.listar(colCaixas).any((x) => x['edicaoId'] == e['id'] && x['estado'] == 'aberto')) {
+          await store.salvar(colEdicoes, {...e, 'estado': 'encerrada', 'alteradoEm': _agoraIso(), 'alteradoPor': por});
+        }
         return doc;
+      });
+
+  // ---------- totais do dia (edição simplificada) ----------
+
+  /// Lança o que o dia vendeu por forma de pagamento. Cada forma com valor vira uma venda
+  /// "só valor" (sem estoque) do caixa, ligada pelo `lancamentoId`; assim caixa, fechamento,
+  /// balanço e relatórios seguem funcionando como sempre.
+  Future<Map<String, dynamic>> lancarTotais(String caixaId, Map<String, dynamic> corpo, {required String por}) => _serial(() async {
+        final c = _caixaAberto(caixaId);
+        final e = store.buscar(colEdicoes, c['edicaoId'] as String) ?? (throw const NaoEncontrado('Edição não encontrada.'));
+        if (modoDe(e) != 'simples') throw StateError('Totais do dia são da edição simplificada. Nesta edição, venda pelo PDV.');
+        final dia = _data(corpo['dia'], 'Dia');
+        if (dia.compareTo(e['inicio'] as String) < 0 || dia.compareTo(e['fim'] as String) > 0) {
+          throw FormatException('O dia precisa estar entre ${_dataBr(e['inicio'] as String)} e ${_dataBr(e['fim'] as String)}. '
+              'Para lançar fora desse período, mude as datas da edição.');
+        }
+        final valores = {
+          for (final MapEntry(:key, :value) in formas.entries) key: _inteiro(corpo[key] ?? 0, value, maximo: precoMaximo),
+        };
+        if (valores.values.every((v) => v == 0)) throw const FormatException('Informe pelo menos um valor maior que zero.');
+        final observacao = _texto(corpo['observacao'], 'Observação', maximo: 120);
+        final lancamentoId = novoId();
+        var numero = _proximoNumeroVenda();
+        final registrado = _agoraIso();
+        final vendas = [
+          for (final MapEntry(:key, :value) in valores.entries)
+            if (value > 0)
+              {
+                'id': novoId(), 'numero': numero++, 'edicaoId': c['edicaoId'], 'caixaId': c['id'],
+                'avulsa': true, 'descricao': 'Totais do dia ${_dataBr(dia)}', 'itens': <Map<String, dynamic>>[],
+                'totalCentavos': value, 'forma': key, 'vendedor': por, 'em': '${dia}T12:00:00', 'cancelada': false,
+                'lancamentoId': lancamentoId, 'dia': dia, 'registradoEm': registrado,
+                if (observacao.isNotEmpty) 'observacao': observacao,
+              },
+        ];
+        await store.salvarVarios(colVendas, vendas);
+        return _lancamento(vendas);
+      });
+
+  static Map<String, dynamic> _lancamento(List<Map<String, dynamic>> vendas) {
+    final ativas = [for (final v in vendas) if (v['cancelada'] != true) v];
+    final base = vendas.first;
+    final porForma = {for (final f in formas.keys) f: 0};
+    for (final v in ativas) {
+      porForma[v['forma'] as String] = porForma[v['forma']]! + (v['totalCentavos'] as int);
+    }
+    return {
+      'id': base['lancamentoId'], 'dia': base['dia'], 'observacao': base['observacao'] ?? '', 'por': base['vendedor'],
+      'em': base['registradoEm'], 'porForma': porForma, 'totalCentavos': porForma.values.fold<int>(0, (s, v) => s + v),
+      'anulado': ativas.isEmpty,
+      if (ativas.isEmpty) ...{
+        'anuladoPor': base['canceladaPor'], 'motivoAnulacao': base['motivoCancelamento'],
+      },
+    };
+  }
+
+  /// Totais lançados em um caixa, do dia mais antigo ao mais novo.
+  List<Map<String, dynamic>> lancamentos(String caixaId) {
+    final grupos = <String, List<Map<String, dynamic>>>{};
+    for (final v in store.listar(colVendas)) {
+      if (v['caixaId'] == caixaId && v['lancamentoId'] is String) grupos.putIfAbsent(v['lancamentoId'] as String, () => []).add(v);
+    }
+    return [for (final g in grupos.values) _lancamento(g)]
+      ..sort((a, b) => '${a['dia']}${a['em']}'.compareTo('${b['dia']}${b['em']}'));
+  }
+
+  /// Lançamento errado: as vendas dele são canceladas (ficam no histórico, com o motivo).
+  Future<Map<String, dynamic>> anularLancamento(String caixaId, String lancamentoId, Map<String, dynamic> corpo, {required String por}) =>
+      _serial(() async {
+        _caixaAberto(caixaId);
+        final vendas = [
+          for (final v in store.listar(colVendas)) if (v['caixaId'] == caixaId && v['lancamentoId'] == lancamentoId) v,
+        ];
+        if (vendas.isEmpty) throw const NaoEncontrado('Lançamento não encontrado.');
+        if (vendas.every((v) => v['cancelada'] == true)) throw StateError('Este lançamento já foi anulado.');
+        final motivo = _texto(corpo['motivo'], 'Motivo', maximo: 200, obrigatorio: true);
+        final em = _agoraIso();
+        final novas = [
+          for (final v in vendas)
+            if (v['cancelada'] != true) {...v, 'cancelada': true, 'canceladaEm': em, 'canceladaPor': por, 'motivoCancelamento': motivo} else v,
+        ];
+        await store.salvarVarios(colVendas, novas);
+        return _lancamento(novas);
       });
 
   // ---------- vendas ----------
@@ -1090,6 +1214,7 @@ class Bazar {
       ..sort((a, b) => (a['abertoEm'] as String).compareTo(b['abertoEm'] as String));
     final porForma = {for (final f in formas.keys) f: {'vendas': 0, 'totalCentavos': 0}};
     var vendido = 0, qtd = 0, canceladas = 0, avulsasQtd = 0, avulsasTotal = 0;
+    final lancamentosContados = <String>{};
     for (final v in store.listar(colVendas)) {
       if (v['edicaoId'] != id) continue;
       if (v['cancelada'] == true) {
@@ -1101,7 +1226,8 @@ class Bazar {
       f['vendas'] = f['vendas']! + 1;
       f['totalCentavos'] = f['totalCentavos']! + t;
       vendido += t;
-      qtd++;
+      // Um lançamento de totais do dia (até 3 vendas, uma por forma) conta como uma venda só.
+      if (v['lancamentoId'] is! String || lancamentosContados.add(v['lancamentoId'] as String)) qtd++;
       if (v['avulsa'] == true) {
         avulsasQtd++;
         avulsasTotal += t;
@@ -1148,6 +1274,7 @@ class Bazar {
     final apurado = emEspecie - trocoDevolvido;
     final parteEmDinheiro = parte < apurado ? parte : apurado;
     return {
+      'modo': modoDe(e),
       'caixas': [
         for (final c in caixas)
           {'nome': c['nome'], 'estado': c['estado'], 'abertoPor': c['abertoPor'], 'abertoEm': c['abertoEm'],
@@ -1341,6 +1468,8 @@ class Bazar {
         await store.salvar(colEdicoes, doc);
         return doc;
       });
+
+  static String _dataBr(String iso) => '${iso.substring(8, 10)}/${iso.substring(5, 7)}/${iso.substring(0, 4)}';
 
   static String _reais(int centavos) => 'R\$ ${centavos ~/ 100},${(centavos % 100).toString().padLeft(2, '0')}';
 

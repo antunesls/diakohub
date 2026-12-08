@@ -427,6 +427,7 @@ Future<Uint8List> gerarPrestacaoBazarPdf(Map<String, dynamic> d,
   final vales = (d['vales'] as List).cast<Map<String, dynamic>>();
   final semEtiqueta = (d['semEtiqueta'] as Map).cast<String, dynamic>();
   final abertos = (d['caixasAbertos'] as List).cast<String>();
+  final simples = d['modo'] == 'simples';
   final assinaturas = (d['assinaturas'] as Map).cast<String, dynamic>();
   String neg(int c) => c == 0 ? reais(0) : '-${reais(c)}';
 
@@ -555,7 +556,7 @@ Future<Uint8List> gerarPrestacaoBazarPdf(Map<String, dynamic> d,
                 crossAxisAlignment: pw.CrossAxisAlignment.start,
                 children: [
               titulo('2. Vendas por forma de pagamento'),
-              linha(['Forma', 'Vendas', 'Total'],
+              linha(['Forma', simples ? 'Lançamentos' : 'Vendas', 'Total'],
                   direita: {1, 2}, flex: [3, 2, 3], cabecalho: true),
               for (final MapEntry(:key, :value) in porForma.entries)
                 linha([
@@ -563,7 +564,7 @@ Future<Uint8List> gerarPrestacaoBazarPdf(Map<String, dynamic> d,
                   '${(value as Map)['vendas']}',
                   reais(value['totalCentavos'] as int)
                 ], direita: {1, 2}, flex: [3, 2, 3]),
-              if ((semEtiqueta['vendas'] as int) > 0)
+              if (!simples && (semEtiqueta['vendas'] as int) > 0)
                 linha([
                   'inclui ${semEtiqueta['vendas']} sem etiqueta (só valor)',
                   reais(semEtiqueta['totalCentavos'] as int)

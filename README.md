@@ -219,7 +219,7 @@ A ordem dos momentos que o tablet segue no **Modo Culto**: um modelo por tipo de
 - **Status:** conexão com o Holyrics, agente do PC da igreja e QR codes.
 
 #### Acessos e administração
-- **Acessos às escalas:** a Secretaria cria contas para integrantes do louvor e vincula pastores que já têm usuário. Há um QR que abre só o login da Minha escala.
+- **Acessos às escalas:** painel por pessoa de todas as escalas (pastoral, louvor, infantil, recepção): quem serve em quê, situação do acesso (sem acesso, aguardando 1º acesso, com acesso), filtros por escala e situação e criação de acessos em lote com texto de WhatsApp pronto (`GET /api/acessos-escala/painel`). Também vincula pastores que já têm usuário e leva ao login da Minha escala.
 - **Usuários e acessos (`/acessos`):** cada pessoa entra no painel e no tablet com o próprio usuário e senha (guardada só como hash) e pode ter **vários perfis**, somando o que cada um permite. Perfis são editáveis e a mudança vale na hora; o Administrador é travado, para ninguém perder o acesso. Guia em `/ajuda/usuarios`.
 - **Administração (`/admin`):** nome da igreja, página inicial, Holyrics, padrões de projeção, chave do mural, agenda do Google, e-mail (SMTP), termo da LGPD, trilhas de devocionais e DiakoPlayer.
 - **Backup diário** em `.zip` com dados, cartazes, fotos, anexos e termos (sem senhas nem chaves), restauração pelo `/admin` e, com o servidor na internet, cópia **cifrada** no PC da igreja. Falhas geram alerta no painel e por e-mail.

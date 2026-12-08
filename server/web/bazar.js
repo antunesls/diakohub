@@ -377,22 +377,41 @@ function renderEdicoesBazar() {
   $('bz-edicoes-lista').replaceChildren(...(lista.length ? lista.map((e) => {
     const [estado, classe] = ESTADOS_EDICAO[e.estado];
     return el('article', { class: `bz-edicao ${e.estado === 'aberta' ? 'aberta' : ''}` },
-      el('span', {}, el('span', { class: `bz-pill ${classe}` }, estado)),
+      el('span', {}, el('span', { class: `bz-pill ${classe}` }, estado), e.modo === 'simples' ? el('span', { class: 'bz-pill primaria' }, 'simplificada') : null),
       el('h3', {}, e.nome),
       el('p', {}, periodoBazar(e) + (e.local ? ` · ${e.local}` : '')),
       e.descricao ? el('p', { class: 'dica' }, e.descricao) : null,
-      el('p', { class: 'dica' }, [e.horario, e.mostrarNoSite === false ? 'fora do site' : 'no site /bazar', e.mostrarNaTv === false ? 'fora da TV' : 'na TV'].filter(Boolean).join(' · ')),
+      e.modo === 'simples' ? el('p', { class: 'dica' }, 'Totais do dia, despesas e balanço; sem estoque nem vitrine.')
+        : el('p', { class: 'dica' }, [e.horario, e.mostrarNoSite === false ? 'fora do site' : 'no site /bazar', e.mostrarNaTv === false ? 'fora da TV' : 'na TV'].filter(Boolean).join(' · ')),
       (e.promocoes || []).length ? el('p', { class: 'dica' }, `${e.promocoes.length} promoç${e.promocoes.length > 1 ? 'ões' : 'ão'}: ${e.promocoes.map((x) => x.nome).join(', ')}`) : null,
       gerir ? el('div', { class: 'bz-acoes' },
-        e.estado === 'planejada' ? botao('Abrir edição', () => estadoEdicaoBazar(e, 'aberta'), 'pequeno') : null,
-        e.estado === 'aberta' ? botao('Encerrar edição', () => {
+        // Na simplificada a situação acompanha o caixa: abre com a edição e encerra ao fechar o caixa.
+        e.modo !== 'simples' && e.estado === 'planejada' ? botao('Abrir edição', () => estadoEdicaoBazar(e, 'aberta'), 'pequeno') : null,
+        e.modo !== 'simples' && e.estado === 'aberta' ? botao('Encerrar edição', () => {
           if (confirm(`Encerrar ${e.nome}? O que sobrou continua no estoque para a próxima edição.`)) estadoEdicaoBazar(e, 'encerrada');
         }) : null,
-        e.estado === 'encerrada' ? botao('Reabrir', () => estadoEdicaoBazar(e, 'aberta')) : null,
-        e.estado !== 'encerrada' ? botao('Promoções', () => promocoesBazar(e)) : null,
+        e.modo !== 'simples' && e.estado === 'encerrada' ? botao('Reabrir', () => estadoEdicaoBazar(e, 'aberta')) : null,
+        e.modo !== 'simples' && e.estado !== 'encerrada' ? botao('Promoções', () => promocoesBazar(e)) : null,
+        e.modo === 'simples' ? botao('Passar para completa', () => promoverEdicaoBazar(e)) : null,
         botao('Editar', () => formEdicaoBazar(e)),
         pode('admin') ? botao('Excluir', () => excluirEdicaoBazar(e)) : null) : null);
   }) : [el('p', { class: 'bz-vazio' }, 'Nenhuma edição cadastrada. Crie a primeira, por exemplo "Bazar de Natal".')]));
+}
+
+/** Simplificada → completa, sem volta. Mostra o que muda antes de confirmar. */
+function promoverEdicaoBazar(e) {
+  const { dlg, corpo } = janelaBazar(`Passar ${e.nome} para completa?`);
+  const erro = el('p', { class: 'erro', role: 'alert' });
+  corpo.append(
+    el('p', {}, 'Libera estoque, doações, etiquetas, promoções, equipe, PDV e vitrine para esta edição. Os totais já lançados continuam valendo como vendas só valor.'),
+    el('p', {}, el('strong', {}, 'Não dá para voltar para simplificada.')),
+    erro,
+    el('div', { class: 'dialogo-acoes' }, botao('Agora não', () => dlg.close(), 'secundario'), botao('Passar para completa', async () => {
+      try {
+        await api('POST', `/api/bazar/edicoes/${e.id}/completa`);
+        dlg.close(); passoBazar = null; await carregarBazar();
+      } catch (ex) { erro.textContent = ex.message; }
+    })));
 }
 
 async function estadoEdicaoBazar(e, estado) {
@@ -400,16 +419,48 @@ async function estadoEdicaoBazar(e, estado) {
   catch (ex) { mensagem($('bz-edicoes-resultado'), ex.message, false); }
 }
 
-function formEdicaoBazar(e) {
-  formularioBazar(e ? `Editar ${e.nome}` : 'Nova edição', [
-    ['Nome', 'nome', { valor: e?.nome, obrigatorio: true, largo: true, maximo: 80, ajuda: 'Ex.: Bazar de Natal 2026' }],
+/** Nova edição: primeiro escolhe simplificada ou completa; depois, o formulário do modo escolhido. */
+function escolherModoEdicaoBazar() {
+  const { dlg, corpo } = janelaBazar('Nova edição do Bazar');
+  const cartao = (modo, titulo, texto, inclui, naoInclui) => {
+    const b = el('button', { type: 'button', class: 'bz-modo' },
+      el('h3', {}, titulo), el('p', { class: 'dica' }, texto),
+      el('ul', {}, ...inclui.map((t) => el('li', {}, t)), ...naoInclui.map((t) => el('li', { class: 'nao' }, t))));
+    b.addEventListener('click', () => { dlg.close(); formEdicaoBazar(null, modo); });
+    return b;
+  };
+  corpo.append(
+    el('p', { class: 'dica' }, 'Escolha como esta edição vai funcionar. Dá para passar de simplificada para completa depois, nunca o contrário.'),
+    el('div', { class: 'bz-modos' },
+      cartao('simples', 'Simplificada', 'Só o básico: registrar o que foi vendido e mostrar o caixa e o balanço.',
+        ['Já abre com o caixa aberto', 'Totais do dia por forma de pagamento', 'Despesas, fechamento e balanço', 'PDF de prestação de contas'],
+        ['Sem estoque, etiquetas e doações', 'Sem PDV, promoções e vitrine']),
+      cartao('completo', 'Completa', 'Tudo o que o Bazar faz, no passo a passo de 8 etapas.',
+        ['Estoque, doações e etiquetas com QR', 'PDV no celular e vários caixas', 'Promoções, vitrine no site e TV', 'Equipe escalada por turno', 'Relatórios por peça'], [])),
+    el('div', { class: 'dialogo-acoes' }, botao('Cancelar', () => dlg.close(), 'secundario')));
+}
+
+function formEdicaoBazar(e, modoNovo) {
+  if (!e && !modoNovo) return escolherModoEdicaoBazar();
+  const simples = (e ? e.modo : modoNovo) === 'simples';
+  const campos = [
+    ['Nome', 'nome', { valor: e?.nome, obrigatorio: true, largo: true, maximo: 80, ajuda: simples ? 'Ex.: Bazar de Páscoa 2027' : 'Ex.: Bazar de Natal 2026' }],
     ['Começa em', 'inicio', { tipo: 'date', valor: e?.inicio, obrigatorio: true }],
     ['Termina em', 'fim', { tipo: 'date', valor: e?.fim }],
     ['Local', 'local', { valor: e?.local, largo: true, maximo: 100, ajuda: 'Ex.: Salão social' }],
-    ['Horário', 'horario', { valor: e?.horario, largo: true, maximo: 120, ajuda: 'Ex.: Sáb 8h às 18h · Dom 9h às 13h' }],
-    ['Descrição (aparece na divulgação)', 'descricao', { tipo: 'textarea', valor: e?.descricao, largo: true }],
-    ['Página pública /bazar', 'mostrarNoSite', { valor: String(e?.mostrarNoSite ?? true), opcoes: [['true', 'Mostrar'], ['false', 'Não mostrar']] }],
-    ['Mural da TV', 'mostrarNaTv', { valor: String(e?.mostrarNaTv ?? true), opcoes: [['true', 'Mostrar (21 dias antes)'], ['false', 'Não mostrar']] }],
+  ];
+  if (!simples) {
+    campos.push(
+      ['Horário', 'horario', { valor: e?.horario, largo: true, maximo: 120, ajuda: 'Ex.: Sáb 8h às 18h · Dom 9h às 13h' }],
+      ['Descrição (aparece na divulgação)', 'descricao', { tipo: 'textarea', valor: e?.descricao, largo: true }],
+      ['Página pública /bazar', 'mostrarNoSite', { valor: String(e?.mostrarNoSite ?? true), opcoes: [['true', 'Mostrar'], ['false', 'Não mostrar']] }],
+      ['Mural da TV', 'mostrarNaTv', { valor: String(e?.mostrarNaTv ?? true), opcoes: [['true', 'Mostrar (21 dias antes)'], ['false', 'Não mostrar']] }]);
+  }
+  if (simples && !e) {
+    campos.push(['Troco inicial do caixa (R$)', 'troco', { valor: '0,00', inputmode: 'decimal', obrigatorio: true,
+      ajuda: 'O Caixa 1 já abre com esse dinheiro na gaveta.' }]);
+  }
+  campos.push(
     ['Parte do Bazar (%)', 'partePercentual', { tipo: 'number', valor: String(e?.partePercentual ?? 10),
       ajuda: 'Fica no caixa próprio do Bazar. Aparece na prestação de contas.' }],
     ['Calculada sobre', 'parteBase', { valor: e?.parteBase ?? 'faturamento',
@@ -418,18 +469,33 @@ function formEdicaoBazar(e) {
     ['Pastor (assinatura)', 'pastor2', { valor: e?.assinaturas?.pastor2, maximo: 80 }],
     ['Liderança do Bazar (assinatura)', 'lider1', { valor: e?.assinaturas?.lider1, maximo: 80 }],
     ['Liderança do Bazar (assinatura)', 'lider2', { valor: e?.assinaturas?.lider2, maximo: 80,
-      ajuda: 'Nomes impressos sob as linhas de assinatura da prestação de contas.' }],
-  ], (v) => {
+      ajuda: 'Nomes impressos sob as linhas de assinatura da prestação de contas.' }]);
+  formularioBazar(e ? `Editar ${e.nome}` : simples ? 'Nova edição simplificada' : 'Nova edição completa', campos, async (v) => {
     if (!v.fim) v.fim = v.inicio;
-    v.mostrarNoSite = v.mostrarNoSite === 'true';
-    v.mostrarNaTv = v.mostrarNaTv === 'true';
+    if (!simples) {
+      v.mostrarNoSite = v.mostrarNoSite === 'true';
+      v.mostrarNaTv = v.mostrarNaTv === 'true';
+    }
     const pct = Number(v.partePercentual || 0);
     if (!Number.isInteger(pct) || pct < 0 || pct > 100) throw new Error('Parte do Bazar: um número inteiro de 0 a 100.');
     v.partePercentual = pct;
     v.assinaturas = { pastor1: v.pastor1, pastor2: v.pastor2, lider1: v.lider1, lider2: v.lider2 };
     for (const k of ['pastor1', 'pastor2', 'lider1', 'lider2']) delete v[k];
-    return e ? api('PUT', `/api/bazar/edicoes/${e.id}`, v) : api('POST', '/api/bazar/edicoes', v);
-  }, e ? 'Salvar' : 'Criar edição');
+    if (e) return api('PUT', `/api/bazar/edicoes/${e.id}`, v);
+    if (simples) {
+      const troco = centavosBazar(v.troco);
+      if (troco == null) throw new Error('Troco inválido. Exemplo: 100,00');
+      v.modo = 'simples';
+      v.trocoCentavos = troco;
+      delete v.troco;
+    }
+    const criada = await api('POST', '/api/bazar/edicoes', v);
+    if (simples) {
+      edicaoPassosId = criada.id; passoBazar = null;
+      if (abaAtual !== 'bazarPassos') mostrarAba('bazarPassos');
+    }
+    return criada;
+  }, e ? 'Salvar' : simples ? 'Criar e abrir o caixa' : 'Criar edição');
 }
 $('bz-nova-edicao').addEventListener('click', () => formEdicaoBazar(null));
 
@@ -678,6 +744,35 @@ function movimentoCaixaBazar(c, tipo) {
   }, sangria ? 'Registrar sangria' : 'Registrar suprimento');
 }
 
+/** Tabela dos vales de um caixa, com comprovante e anulação (só com o caixa aberto). */
+function tabelaValesBazar(c, vales, estadoCaixa, erro, recarregar) {
+  const gerirVale = pode('bazarCaixa');
+  return el('div', { class: 'bz-rolagem' }, el('table', { class: 'bz-tabela' },
+    el('thead', {}, el('tr', {}, el('th', {}, 'Nº'), el('th', {}, 'Hora'), el('th', {}, 'Para quê'), el('th', {}, 'Comprovante'), el('th', { class: 'dir' }, 'Valor'), el('th', {}))),
+    el('tbody', {}, ...vales.map((v) => {
+      const acoes = el('div', { class: 'bz-acoes' });
+      if (v.anulado) acoes.append(el('span', { class: 'bz-pill' }, 'anulado'));
+      else if (gerirVale && estadoCaixa === 'aberto') acoes.append(botao('Anular', () => {
+        const motivo = el('input', { maxlength: 200, placeholder: 'Motivo (ex.: valor errado)', 'aria-label': 'Motivo da anulação' });
+        acoes.replaceChildren(motivo, botao('Confirmar', async () => {
+          try { await api('POST', `/api/bazar/caixas/${c.id}/vales/${v.id}/anular`, { motivo: motivo.value.trim() }); await recarregar(); }
+          catch (e) { erro.textContent = e.message; }
+        }, 'pequeno'));
+        motivo.focus();
+      }));
+      return el('tr', { class: v.anulado ? 'bz-anulado' : '' },
+        el('td', {}, String(v.numero)),
+        el('td', {}, horaBazar(v.em), el('small', {}, v.por)),
+        el('td', {}, `${CATEGORIAS_VALE_BAZAR[v.categoria] || 'Outro'} · ${v.descricao}`, el('small', {}, `Pegou: ${v.recebidoPor}`),
+          v.anulado ? el('small', {}, `Anulado por ${v.anuladoPor}: ${v.motivoAnulacao}`) : null),
+        el('td', {}, el('div', { class: 'bz-acoes' },
+          v.comprovante ? botao('Ver foto', () => verComprovanteBazar(v.comprovante, erro)) : el('span', { class: 'bz-pill aviso' }, 'falta'),
+          gerirVale && !v.anulado ? botao(v.comprovante ? 'Trocar' : 'Enviar foto', () => enviarComprovanteBazar(c, v, recarregar, erro)) : null)),
+        el('td', { class: 'dir' }, '−' + reaisBazar(v.valorCentavos)),
+        el('td', {}, acoes));
+    }))));
+}
+
 async function detalheCaixaBazar(c) {
   const { dlg, corpo } = janelaBazar(`${c.nome}${c.estado === 'fechado' ? ' (fechado)' : ''}`);
   dlg.classList.add('bz-detalhe-caixa');
@@ -702,32 +797,8 @@ async function detalheCaixaBazar(c) {
   }
   const vales = (d.movimentos || []).filter((m) => m.tipo === 'vale');
   if (vales.length) {
-    const gerirVale = pode('bazarCaixa');
     const reabrir = async () => { dlg.close(); await carregarBazar(); detalheCaixaBazar(c); };
-    corpo.append(el('h3', {}, `Vales (${vales.length})`), el('div', { class: 'bz-rolagem' }, el('table', { class: 'bz-tabela' },
-      el('thead', {}, el('tr', {}, el('th', {}, 'Nº'), el('th', {}, 'Hora'), el('th', {}, 'Para quê'), el('th', {}, 'Comprovante'), el('th', { class: 'dir' }, 'Valor'), el('th', {}))),
-      el('tbody', {}, ...vales.map((v) => {
-        const acoes = el('div', { class: 'bz-acoes' });
-        if (v.anulado) acoes.append(el('span', { class: 'bz-pill' }, 'anulado'));
-        else if (gerirVale && d.estado === 'aberto') acoes.append(botao('Anular', () => {
-          const motivo = el('input', { maxlength: 200, placeholder: 'Motivo (ex.: valor errado)', 'aria-label': 'Motivo da anulação' });
-          acoes.replaceChildren(motivo, botao('Confirmar', async () => {
-            try { await api('POST', `/api/bazar/caixas/${c.id}/vales/${v.id}/anular`, { motivo: motivo.value.trim() }); await reabrir(); }
-            catch (e) { erro.textContent = e.message; }
-          }, 'pequeno'));
-          motivo.focus();
-        }));
-        return el('tr', { class: v.anulado ? 'bz-anulado' : '' },
-          el('td', {}, String(v.numero)),
-          el('td', {}, horaBazar(v.em), el('small', {}, v.por)),
-          el('td', {}, `${CATEGORIAS_VALE_BAZAR[v.categoria] || 'Outro'} · ${v.descricao}`, el('small', {}, `Pegou: ${v.recebidoPor}`),
-            v.anulado ? el('small', {}, `Anulado por ${v.anuladoPor}: ${v.motivoAnulacao}`) : null),
-          el('td', {}, el('div', { class: 'bz-acoes' },
-            v.comprovante ? botao('Ver foto', () => verComprovanteBazar(v.comprovante, erro)) : el('span', { class: 'bz-pill aviso' }, 'falta'),
-            gerirVale && !v.anulado ? botao(v.comprovante ? 'Trocar' : 'Enviar foto', () => enviarComprovanteBazar(c, v, reabrir, erro)) : null)),
-          el('td', { class: 'dir' }, '−' + reaisBazar(v.valorCentavos)),
-          el('td', {}, acoes));
-      })))));
+    corpo.append(el('h3', {}, `Vales (${vales.length})`), tabelaValesBazar(c, vales, d.estado, erro, reabrir));
   }
   const podeCancelar = pode('bazarCaixa') && d.estado === 'aberto';
   corpo.append(el('h3', {}, `Vendas (${d.vendas.length})`), d.vendas.length ? el('div', { class: 'bz-rolagem' }, el('table', { class: 'bz-tabela' },
@@ -792,6 +863,7 @@ function fecharCaixaBazar(c) {
       if (!confirm(`Fechar o ${c.nome}? ${dif === 0 ? 'A contagem confere.' : `Diferença de ${reaisBazar(dif)}.`} Depois de fechado, ele não recebe mais vendas.`)) return;
       try {
         await api('POST', `/api/bazar/caixas/${c.id}/fechar`, { contagem, observacao: obs.value.trim() });
+        if (dadosBazar.edicoes.find((x) => x.id === c.edicaoId)?.modo === 'simples') passoBazar = 's-balanco';
         dlg.close(); await carregarBazar();
         mensagem($('bz-caixa-resultado'), `${c.nome} fechado. ${dif === 0 ? 'A contagem conferiu.' : `Diferença registrada: ${reaisBazar(dif)}.`}`);
       } catch (e) { erro.textContent = e.message; }
@@ -1147,6 +1219,15 @@ const PASSOS_BAZAR = [
 ];
 const ROTULO_SITUACAO_PASSO = { feito: ['ok', 'feito'], anda: ['aviso', 'em andamento'], falta: ['', 'a fazer'], pronto: ['primaria', 'pronto'], espera: ['', 'mais tarde'] };
 
+// Edição simplificada: só o básico. Os ids começam com "s-" para casar com os blocos do painel.
+const PASSOS_SIMPLES_BAZAR = [
+  { id: 's-vendas', nome: 'Lançar vendas', texto: 'Some o que foi vendido no dia e informe quanto entrou em dinheiro, PIX e cartão. Pode lançar de manhã, à noite ou no fim do bazar.' },
+  { id: 's-despesas', nome: 'Despesas', texto: 'Dinheiro que saiu da gaveta para pagar algo na hora, como gás ou gelo. Entra no balanço como despesa e diminui o dinheiro esperado no fechamento.' },
+  { id: 's-fechar', nome: 'Fechar o caixa', texto: 'Conte as cédulas e moedas da gaveta. O sistema compara com o esperado: troco inicial, mais o dinheiro das vendas, menos as despesas.' },
+  { id: 's-balanco', nome: 'Balanço', texto: 'O que a edição arrecadou, gastou e quanto sobra. A parte do Bazar vai para o caixa próprio, e a prestação de contas sai em PDF.' },
+];
+const passosDaEdicaoBazar = (e) => (e?.modo === 'simples' ? PASSOS_SIMPLES_BAZAR : PASSOS_BAZAR);
+
 let passoBazar = null;      // passo aberto; null = o que a situação sugere
 let edicaoPassosId = '';    // edição mostrada no Passo a passo
 
@@ -1220,8 +1301,29 @@ function situacaoPassosBazar(e, dados, hoje) {
   return r;
 }
 
+/** Situação dos 4 passos da edição simplificada, a partir do caixa dela. Função pura. */
+function situacaoSimplesBazar(e, dados) {
+  const caixa = (dados.caixas || []).find((c) => c.edicaoId === e.id);
+  const total = caixa?.resumo?.totalCentavos || 0;
+  const vales = (caixa?.movimentos || []).filter((m) => m.tipo === 'vale' && !m.anulado);
+  const fechado = caixa?.estado === 'fechado';
+  const n = pluralBazar;
+  const dif = caixa?.fechamento?.diferencaCentavos;
+  return {
+    's-vendas': { st: fechado ? 'feito' : total ? 'anda' : 'falta', resumo: total ? `${reaisBazar(total)} lançados` : 'Nada lançado',
+      falta: [[total > 0, total ? `${reaisBazar(total)} lançados` : 'Lançar o total de cada dia'], [fechado, fechado ? 'Caixa fechado: vendas travadas' : 'Os dias entram até o caixa fechar']] },
+    's-despesas': { st: fechado ? 'feito' : vales.length ? 'anda' : 'espera', resumo: vales.length ? n(vales.length, 'despesa', 'despesas') : 'Se houver',
+      falta: [[vales.length > 0, vales.length ? n(vales.length, 'despesa registrada', 'despesas registradas') : 'Nenhuma despesa (se não houve, é só seguir)']] },
+    's-fechar': { st: fechado ? 'feito' : caixa ? 'falta' : 'espera', resumo: fechado ? (dif ? `Diferença ${reaisBazar(dif)}` : 'Conferiu') : 'Caixa aberto',
+      falta: [[fechado, fechado ? 'Caixa fechado e conferido' : 'Contar a gaveta e fechar o caixa']] },
+    's-balanco': { st: fechado ? 'pronto' : total ? 'anda' : 'espera', resumo: fechado ? 'Final' : total ? 'Parcial' : 'Depois das vendas',
+      falta: [[fechado, fechado ? 'Pronto para a prestação de contas' : 'Feche o caixa para o balanço final']] },
+  };
+}
+
 /** Passo que a página abre sozinha: o que importa agora. Função pura. */
 function passoSugeridoBazar(e, situacao, hoje) {
+  if (e?.modo === 'simples') return e.estado === 'encerrada' ? 's-balanco' : 's-vendas';
   if (!e) return 'preparar';
   if (e.estado === 'encerrada') return situacao.fechar.st === 'feito' ? 'contas' : 'fechar';
   if (e.estado === 'aberta') {
@@ -1261,15 +1363,22 @@ function renderTrilhaBazar() {
   select.closest('label').hidden = ordenadas.length < 2;
   const e = edicaoPassosBazar();
   const hoje = diaIso(new Date());
-  $('bz-p-estado').textContent = !e ? '' : { aberta: 'Edição aberta', planejada: 'Próxima edição', encerrada: 'Edição encerrada' }[e.estado];
+  $('bz-p-estado').textContent = !e ? '' : e.modo === 'simples' ? { aberta: 'Edição simplificada aberta', encerrada: 'Edição simplificada encerrada', planejada: 'Edição simplificada' }[e.estado]
+    : { aberta: 'Edição aberta', planejada: 'Próxima edição', encerrada: 'Edição encerrada' }[e.estado];
   $('bz-p-titulo').textContent = e ? e.nome : 'Bazar';
   $('bz-p-sub').textContent = e ? [periodoBazar(e), e.horario, e.local].filter(Boolean).join(' · ')
     : 'Nenhuma edição ainda. Comece pelo primeiro passo.';
 
-  const situacao = situacaoPassosBazar(e, dadosBazar, hoje);
-  if (!passoBazar) passoBazar = passoSugeridoBazar(e, situacao, hoje);
-  const indice = PASSOS_BAZAR.findIndex((p) => p.id === passoBazar);
-  $('bz-trilha').replaceChildren(...PASSOS_BAZAR.map((p, i) => {
+  const simples = e?.modo === 'simples';
+  const passos = passosDaEdicaoBazar(e);
+  const situacao = simples ? situacaoSimplesBazar(e, dadosBazar) : situacaoPassosBazar(e, dadosBazar, hoje);
+  if (!passoBazar || !passos.some((p) => p.id === passoBazar)) passoBazar = passoSugeridoBazar(e, situacao, hoje);
+  const indice = passos.findIndex((p) => p.id === passoBazar);
+  $('bz-trilha').classList.toggle('simples', simples);
+  $('bz-fases').hidden = simples;
+  $('bz-p-promover').hidden = !simples || !podeGerirBazar();
+  $('bz-passo-corpo').hidden = false;
+  $('bz-trilha').replaceChildren(...passos.map((p, i) => {
     const s = situacao[p.id];
     const b = el('button', { type: 'button', class: `bz-pa ${s.st}${i === indice ? ' atual' : ''}`, 'aria-current': i === indice ? 'step' : null },
       el('span', { class: 'bz-bola', 'aria-hidden': 'true' }, s.st === 'feito' ? '✓' : String(i + 1)),
@@ -1279,14 +1388,14 @@ function renderTrilhaBazar() {
     return el('li', {}, b);
   }));
 
-  const p = PASSOS_BAZAR[indice], s = situacao[p.id];
+  const p = passos[indice], s = situacao[p.id];
   const [classe, rotulo] = ROTULO_SITUACAO_PASSO[s.st];
   $('bz-passo-titulo').textContent = `${indice + 1}. ${p.nome}`;
   $('bz-passo-texto').textContent = p.texto;
   $('bz-passo-pill').replaceChildren(el('span', { class: `bz-pill ${classe}` }, rotulo));
   $('bz-passo-falta').replaceChildren(...s.falta.map(([ok, texto]) => el('li', { class: ok ? 'ok' : '' },
     el('span', { class: 'bz-chk', 'aria-hidden': 'true' }, ok ? '✓' : ''), el('span', {}, texto))));
-  const anterior = PASSOS_BAZAR[indice - 1], proximo = PASSOS_BAZAR[indice + 1];
+  const anterior = passos[indice - 1], proximo = passos[indice + 1];
   $('bz-passo-voltar').hidden = !anterior;
   $('bz-passo-voltar').textContent = anterior ? `← ${anterior.nome}` : '';
   $('bz-passo-proximo').hidden = !proximo;
@@ -1299,6 +1408,7 @@ function renderPassosBazar() {
   const { e, p } = renderTrilhaBazar();
   document.querySelectorAll('#bz-passo-corpo [data-corpo]').forEach((c) => (c.hidden = c.dataset.corpo !== p.id));
   $('bz-passo-resultado').textContent = '';
+  if (e?.modo === 'simples') { renderPassoSimplesBazar(e, p); return; }
   const gerir = podeGerirBazar();
   const acoes = [];
   const aviso = (texto) => acoes.push(el('p', { class: 'dica' }, texto));
@@ -1384,10 +1494,187 @@ async function estadoPassoBazar(e, estado) {
 $('bz-p-edicao').addEventListener('change', () => { edicaoPassosId = $('bz-p-edicao').value; passoBazar = null; renderPassosBazar(); });
 $('bz-p-nova').addEventListener('click', () => formEdicaoBazar(null));
 $('bz-passo-voltar').addEventListener('click', () => {
-  const i = PASSOS_BAZAR.findIndex((p) => p.id === passoBazar);
-  if (i > 0) irPassoBazar(PASSOS_BAZAR[i - 1].id);
+  const passos = passosDaEdicaoBazar(edicaoPassosBazar());
+  const i = passos.findIndex((p) => p.id === passoBazar);
+  if (i > 0) irPassoBazar(passos[i - 1].id);
 });
 $('bz-passo-proximo').addEventListener('click', () => {
-  const i = PASSOS_BAZAR.findIndex((p) => p.id === passoBazar);
-  if (i < PASSOS_BAZAR.length - 1) irPassoBazar(PASSOS_BAZAR[i + 1].id);
+  const passos = passosDaEdicaoBazar(edicaoPassosBazar());
+  const i = passos.findIndex((p) => p.id === passoBazar);
+  if (i < passos.length - 1) irPassoBazar(passos[i + 1].id);
 });
+$('bz-p-promover').addEventListener('click', () => { const e = edicaoPassosBazar(); if (e) promoverEdicaoBazar(e); });
+
+// ---------- Passo a passo da edição simplificada ----------
+
+let simplesBazar = null; // { caixa, detalhe, prestacao } da edição mostrada
+
+const caixaSimplesBazar = (e) => (dadosBazar.caixas || []).find((c) => c.edicaoId === e.id);
+const diaSemanaCurtoBazar = (iso) => new Date(`${iso}T12:00:00`).toLocaleDateString('pt-BR', { weekday: 'short', day: '2-digit', month: '2-digit' });
+/** "" → 0; "15,50" → 1550; texto que não é valor → null. */
+const valorOuZeroBazar = (texto) => (texto.trim() === '' ? 0 : centavosBazar(texto));
+
+function tileBazar(rotulo, valor, detalhe) {
+  return el('div', { class: 'bz-cartao bz-tile' }, el('span', {}, rotulo), el('strong', {}, valor), el('small', {}, detalhe || ''));
+}
+
+function renderPassoSimplesBazar(e, p) {
+  const caixa = caixaSimplesBazar(e);
+  const acoes = $('bz-passo-acoes');
+  acoes.replaceChildren(); acoes.hidden = true;
+  if (!pode('bazarCaixa')) {
+    $('bz-passo-corpo').hidden = true;
+    $('bz-passo-resultado').textContent = 'Os totais, as despesas e o balanço ficam com quem cuida do caixa do Bazar.';
+    return;
+  }
+  if (!caixa) {
+    $('bz-passo-corpo').hidden = true;
+    mensagem($('bz-passo-resultado'), 'Esta edição não tem caixa. Fale com a administração.', false);
+    return;
+  }
+  if (p.id === 's-vendas') carregarVendasSimplesBazar(e, caixa);
+  else if (p.id === 's-despesas') renderDespesasSimplesBazar(e, caixa);
+  else if (p.id === 's-fechar') renderFecharSimplesBazar(e, caixa);
+  else carregarBalancoSimplesBazar(e, caixa);
+}
+
+async function carregarVendasSimplesBazar(e, caixa) {
+  const fechado = caixa.estado === 'fechado';
+  $('bzs-form').hidden = fechado;
+  $('bzs-travado').hidden = !fechado;
+  const dia = $('bzs-dia');
+  dia.min = e.inicio; dia.max = e.fim;
+  if (!dia.value || dia.value < e.inicio || dia.value > e.fim) {
+    const hoje = diaIso(new Date());
+    dia.value = hoje < e.inicio ? e.inicio : hoje > e.fim ? e.fim : hoje;
+  }
+  let d;
+  try { d = await api('GET', `/api/bazar/caixas/${caixa.id}`); }
+  catch (ex) { mensagem($('bzs-resultado'), ex.message, false); return; }
+  if (passoBazar !== 's-vendas') return; // trocou de passo enquanto carregava
+  const r = d.resumo;
+  $('bzs-tiles').replaceChildren(
+    tileBazar('Total vendido', reaisBazar(r.totalCentavos), `${pluralBazar(d.lancamentos.filter((l) => !l.anulado).length, 'dia lançado', 'dias lançados')}`),
+    tileBazar('Dinheiro', reaisBazar(r.porForma.dinheiro)), tileBazar('PIX', reaisBazar(r.porForma.pix)), tileBazar('Cartão', reaisBazar(r.porForma.cartao)));
+  const lista = d.lancamentos;
+  $('bzs-lista').replaceChildren(...(lista.length ? lista.map((l) => {
+    const acoesLinha = el('div', { class: 'bz-acoes' });
+    if (l.anulado) acoesLinha.append(el('span', { class: 'bz-pill' }, 'anulado'));
+    else if (!fechado) acoesLinha.append(botao('Anular', () => {
+      const motivo = el('input', { maxlength: 200, placeholder: 'Motivo (ex.: valor errado)', 'aria-label': 'Motivo da anulação' });
+      acoesLinha.replaceChildren(motivo, botao('Confirmar', async () => {
+        try {
+          await api('POST', `/api/bazar/caixas/${caixa.id}/lancamentos/${l.id}/anular`, { motivo: motivo.value.trim() });
+          mensagem($('bzs-resultado'), 'Lançamento anulado. Ele continua no histórico, com o motivo.');
+          await carregarBazar();
+        } catch (ex) { mensagem($('bzs-resultado'), ex.message, false); }
+      }, 'pequeno'));
+      motivo.focus();
+    }));
+    return el('tr', { class: l.anulado ? 'bz-anulado' : '' },
+      el('td', {}, diaSemanaCurtoBazar(l.dia), l.observacao ? el('small', {}, l.observacao) : null,
+        l.anulado ? el('small', {}, `Anulado por ${l.anuladoPor}: ${l.motivoAnulacao}`) : null),
+      el('td', { class: 'dir' }, reaisBazar(l.porForma.dinheiro)), el('td', { class: 'dir' }, reaisBazar(l.porForma.pix)),
+      el('td', { class: 'dir' }, reaisBazar(l.porForma.cartao)), el('td', { class: 'dir' }, el('b', {}, reaisBazar(l.totalCentavos))),
+      el('td', {}, l.por), el('td', {}, acoesLinha));
+  }) : [el('tr', {}, el('td', { colspan: '7', class: 'bz-vazio' }, fechado ? 'Nenhuma venda foi lançada.' : 'Nada lançado ainda. Informe os totais do primeiro dia acima.'))]));
+}
+
+$('bzs-form').addEventListener('submit', async (ev) => {
+  ev.preventDefault();
+  const e = edicaoPassosBazar(), caixa = e && caixaSimplesBazar(e);
+  if (!caixa) return;
+  const valores = { dinheiro: $('bzs-dinheiro').value, pix: $('bzs-pix').value, cartao: $('bzs-cartao').value };
+  const corpo = { dia: $('bzs-dia').value, observacao: $('bzs-obs').value.trim() };
+  for (const [forma, texto] of Object.entries(valores)) {
+    const c = valorOuZeroBazar(texto);
+    if (c == null) { mensagem($('bzs-resultado'), `${FORMAS_BAZAR[forma]}: valor inválido. Use números como 150,00.`, false); $(`bzs-${forma}`).focus(); return; }
+    corpo[forma] = c;
+  }
+  try {
+    const l = await api('POST', `/api/bazar/caixas/${caixa.id}/lancamentos`, corpo);
+    for (const id of ['bzs-dinheiro', 'bzs-pix', 'bzs-cartao', 'bzs-obs']) $(id).value = '';
+    mensagem($('bzs-resultado'), `Lançado: ${reaisBazar(l.totalCentavos)} em ${diaSemanaCurtoBazar(l.dia)}.`);
+    $('bzs-dinheiro').focus();
+    await carregarBazar();
+  } catch (ex) { mensagem($('bzs-resultado'), ex.message, false); }
+});
+
+function renderDespesasSimplesBazar(e, caixa) {
+  const vales = (caixa.movimentos || []).filter((m) => m.tipo === 'vale');
+  const fechado = caixa.estado === 'fechado';
+  $('bzs-vale').hidden = fechado;
+  $('bzs-vale').onclick = () => valeCaixaBazar(caixa);
+  const erro = el('p', { class: 'erro', role: 'alert' });
+  $('bzs-vales').replaceChildren(
+    vales.length ? tabelaValesBazar(caixa, vales, caixa.estado, erro, carregarBazar) : el('p', { class: 'bz-vazio' }, 'Nenhuma despesa registrada. Se não houve, é só seguir para o fechamento.'),
+    erro,
+    el('p', { class: 'dica' }, `Na gaveta deveria haver ${reaisBazar(caixa.resumo.dinheiroEsperadoCentavos)} em dinheiro${fechado ? ' no fechamento' : ''}.`));
+}
+
+function renderFecharSimplesBazar(e, caixa) {
+  const alvo = $('bzs-fechar');
+  const f = caixa.fechamento;
+  if (f) {
+    alvo.replaceChildren(
+      el('p', {}, `Fechado ${dataHoraBazar(f.em)} por ${f.por}. Esperado ${reaisBazar(f.esperadoCentavos)}, contado ${reaisBazar(f.contadoCentavos)} `, pillDiferenca(f.diferencaCentavos)),
+      el('p', { class: 'dica' }, Object.entries(f.contagem).sort((a, b) => b[0] - a[0]).map(([ced, q]) => `${q} × ${nomeCedula(Number(ced))}`).join(' · ') || 'Gaveta vazia.'),
+      f.observacao ? el('p', {}, f.observacao) : '',
+      el('div', { class: 'bz-passo-acoes' }, botao('Ver o balanço', () => irPassoBazar('s-balanco'), 'pequeno')));
+    return;
+  }
+  const r = caixa.resumo;
+  alvo.replaceChildren(
+    el('p', { class: 'dica' }, 'Confira o esperado abaixo, conte a gaveta e feche. A diferença, se houver, fica registrada e vai para a prestação de contas. Ao fechar, a edição se encerra.'),
+    el('dl', { class: 'bz-resumo-caixa bz-conta' },
+      el('dt', {}, 'Troco inicial'), el('dd', {}, reaisBazar(caixa.trocoCentavos)),
+      el('dt', {}, 'Dinheiro das vendas'), el('dd', {}, '+' + reaisBazar(r.porForma.dinheiro)),
+      el('dt', {}, 'Despesas pagas da gaveta'), el('dd', {}, '−' + reaisBazar(r.valesCentavos)),
+      el('dt', {}, el('b', {}, 'Esperado na gaveta')), el('dd', {}, el('b', {}, reaisBazar(r.dinheiroEsperadoCentavos))),
+      el('dt', {}, 'PIX (confira no extrato)'), el('dd', {}, reaisBazar(r.porForma.pix)),
+      el('dt', {}, 'Cartão (confira na maquininha)'), el('dd', {}, reaisBazar(r.porForma.cartao))),
+    el('div', { class: 'bz-passo-acoes' }, botao('Contar e fechar o caixa', () => fecharCaixaBazar(caixa), 'pequeno')));
+}
+
+async function carregarBalancoSimplesBazar(e, caixa) {
+  const alvo = $('bzs-balanco');
+  if (!pode('bazarRelatorios')) {
+    alvo.replaceChildren(el('p', { class: 'dica' }, 'O balanço e a prestação de contas ficam com quem tem acesso aos relatórios do Bazar.'));
+    return;
+  }
+  let d;
+  try { d = await api('GET', `/api/bazar/relatorio/prestacao?edicao=${encodeURIComponent(e.id)}`); }
+  catch (ex) { alvo.replaceChildren(el('p', { class: 'erro', role: 'alert' }, ex.message)); return; }
+  if (passoBazar !== 's-balanco') return;
+  const parcial = d.caixasAbertos.length > 0;
+  const total = d.vendidoCentavos;
+  const baixar = (caminho, nome) => async () => {
+    try { await baixarArquivo(`${caminho}?edicao=${encodeURIComponent(e.id)}`, nome); }
+    catch (ex) { mensagem($('bz-passo-resultado'), ex.message, false); }
+  };
+  alvo.replaceChildren(
+    parcial ? el('p', { class: 'aviso-parcial' }, 'Balanço parcial: o caixa ainda está aberto. O dinheiro entra pelo valor esperado, sem contagem.') : '',
+    el('div', { class: 'bz-tiles' },
+      tileBazar('Entradas', reaisBazar(total), pluralBazar(d.vendas, 'dia lançado', 'dias lançados')),
+      tileBazar('Despesas', reaisBazar(d.valesCentavos), pluralBazar(d.vales.length, 'despesa', 'despesas')),
+      tileBazar('Resultado', reaisBazar(d.liquidoCentavos), 'entradas menos despesas'),
+      tileBazar(`Parte do Bazar (${d.parte.percentual}%)`, reaisBazar(d.parte.valorCentavos), d.parte.baseTexto)),
+    el('div', { class: 'bz-rolagem' }, el('table', { class: 'bz-tabela' },
+      el('thead', {}, el('tr', {}, el('th', {}, 'Entradas por forma'), el('th', { class: 'dir' }, 'Valor'), el('th', { class: 'dir' }, '%'))),
+      el('tbody', {}, ...Object.entries(FORMAS_BAZAR).map(([f, nome]) => el('tr', {},
+        el('td', {}, nome), el('td', { class: 'dir' }, reaisBazar(d.porForma[f].totalCentavos)),
+        el('td', { class: 'dir' }, `${total ? Math.round(d.porForma[f].totalCentavos * 100 / total) : 0}%`))))),
+    ),
+    el('dl', { class: 'bz-resumo-caixa bz-conta' },
+      el('dt', {}, 'Total vendido'), el('dd', {}, reaisBazar(total)),
+      el('dt', {}, 'Despesas (vales)'), el('dd', {}, '−' + reaisBazar(d.valesCentavos)),
+      el('dt', {}, el('b', {}, 'Resultado da edição')), el('dd', {}, el('b', {}, reaisBazar(d.liquidoCentavos))),
+      el('dt', {}, `Parte do Bazar, ${d.parte.percentual}% ${d.parte.base === 'lucro' ? 'do lucro' : 'do faturamento'}`), el('dd', {}, reaisBazar(d.parte.valorCentavos)),
+      el('dt', {}, 'Repasse à igreja'), el('dd', {}, reaisBazar(d.repasseIgrejaCentavos)),
+      el('dt', {}, 'Diferença da contagem do caixa'), el('dd', {}, parcial ? 'caixa aberto' : reaisBazar(d.dinheiro.diferencaCentavos))),
+    el('div', { class: 'bz-passo-acoes' },
+      botao('Prestação de contas (PDF)', baixar('/api/bazar/relatorio/prestacao.pdf', 'prestacao-bazar.pdf'), 'pequeno'),
+      botao('Planilha (CSV)', baixar('/api/bazar/relatorio.csv', 'vendas-bazar.csv')),
+      botao('Caixa próprio do Bazar', () => mostrarAba('bazarCaixa'))),
+    el('p', { class: 'dica' }, 'A prestação de contas traz as linhas de assinatura dos pastores e da liderança, preenchidas nos dados da edição.'));
+}

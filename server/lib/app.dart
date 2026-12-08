@@ -394,6 +394,7 @@ class Servidor {
       ..post('/api/admin/perfis/<id>/restaurar', _restaurarPerfil)
       ..delete('/api/admin/perfis/<id>', _excluirPerfil)
       ..get('/api/acessos-escala', _listarAcessosEscala)
+      ..get('/api/acessos-escala/painel', _painelAcessosEscala)
       ..post('/api/acessos-escala', _criarAcessoEscala)
       ..post('/api/acessos-escala/vincular', _vincularAcessoEscala)
       ..post('/api/acessos-escala/<id>/senha', _senhaAcessoEscala)
@@ -579,8 +580,14 @@ class Servidor {
           bazar.abrirCaixa(await _corpo(req), por: _autorCasa(req)), status: 201))
       ..get('/api/bazar/caixas/<id>', (Request _, String id) => _operacaoCasais(() {
             final c = bazar.caixa(id);
-            return {...c, 'resumo': bazar.resumoCaixa(c), 'vendas': bazar.vendasDoCaixa(id)};
+            return {...c, 'resumo': bazar.resumoCaixa(c), 'vendas': bazar.vendasDoCaixa(id), 'lancamentos': bazar.lancamentos(id)};
           }))
+      ..post('/api/bazar/caixas/<id>/lancamentos', (Request req, String id) => _operacaoCasais(() async =>
+          bazar.lancarTotais(id, await _corpo(req), por: _autorCasa(req)), status: 201))
+      ..post('/api/bazar/caixas/<id>/lancamentos/<lancamento>/anular', (Request req, String id, String lancamento) => _operacaoCasais(() async =>
+          bazar.anularLancamento(id, lancamento, await _corpo(req), por: _autorCasa(req))))
+      ..post('/api/bazar/edicoes/<id>/completa', (Request req, String id) => _operacaoCasais(() async =>
+          bazar.promoverParaCompleta(id, por: _autorCasa(req))))
       ..post('/api/bazar/caixas/<id>/movimentos', (Request req, String id) => _operacaoCasais(() async =>
           bazar.movimentarCaixa(id, await _corpo(req), por: _autorCasa(req))))
       ..post('/api/bazar/caixas/<id>/fechar', (Request req, String id) => _operacaoCasais(() async =>
@@ -1472,6 +1479,76 @@ class Servidor {
               },
         ],
       });
+
+  /// Quem serve em alguma escala (pelo ministério da ficha ou por já estar escalado nos últimos 90 dias
+  /// ou depois) e a situação do acesso de cada pessoa. Só a conta de escalas mostra login e perfil;
+  /// contas de outros perfis aparecem só como "com acesso".
+  Response _painelAcessosEscala(Request _) {
+    final usuarios = _usuarios;
+    final corte = diaEscala(_agora().subtract(const Duration(days: 90)));
+    final escalados = <String, Map<TipoEscala, Set<String>>>{};
+    for (final c in _cultos()) {
+      if (c.data.compareTo(corte) < 0) continue;
+      for (final s in c.servindo) {
+        ((escalados[s.membroId] ??= {})[s.tipo] ??= <String>{}).add(s.funcao);
+      }
+    }
+    final porMembro = <String, Usuario>{};
+    for (final u in usuarios?.lista ?? const <Usuario>[]) {
+      if (u.membroId != null) porMembro[u.membroId!] = u;
+    }
+    final usados = {for (final u in usuarios?.lista ?? const <Usuario>[]) u.login};
+    String sugerir(String nome) {
+      final partes = (semAcento(nome.toLowerCase()) ?? '')
+          .replaceAll(RegExp(r'[^a-z0-9\s]'), ' ')
+          .split(RegExp(r'\s+'))
+          .where((x) => x.length > 1 && !const {'pr', 'pra', 'dc', 'da', 'de', 'do', 'das', 'dos', 'e'}.contains(x))
+          .toList();
+      var base = partes.length > 1 ? '${partes.first}.${partes.last}' : (partes.isEmpty ? 'usuario' : partes.first);
+      if (base.length < 3) base = '${base}001';
+      if (base.length > 28) base = base.substring(0, 28);
+      var login = base, n = 2;
+      while (usados.contains(login)) {
+        login = '$base${n++}';
+      }
+      usados.add(login);
+      return login;
+    }
+
+    final pessoas = <Map<String, dynamic>>[];
+    for (final m in _membros()..sort((a, b) => (semAcento(a.nome.toLowerCase()) ?? '').compareTo(semAcento(b.nome.toLowerCase()) ?? ''))) {
+      if (!m.ativo) continue;
+      final u = porMembro[m.id];
+      final minhas = escalados[m.id] ?? const <TipoEscala, Set<String>>{};
+      final escalas = {
+        for (final t in TipoEscala.values)
+          if (podeServir(m, t) || minhas.containsKey(t)) t.name: [...?minhas[t]],
+      };
+      final deEscala = u != null && _contaDeEscala(u);
+      if (escalas.isEmpty && !deEscala) continue;
+      pessoas.add({
+        'id': m.id,
+        'nome': m.nome,
+        'escalas': escalas,
+        'whatsapp': whatsappDoMembro(store.buscar('membros', m.id)) != null,
+        'acesso': u == null ? 'nenhum' : (u.trocarSenha ? 'aguardando' : 'ativo'),
+        if (u != null) 'usuarioId': u.id,
+        if (u != null && !u.ativo) 'desativado': true,
+        if (u != null && u.trocarSenha) 'senhaVencida': u.senhaTemporariaVencida(_agora()),
+        if (u != null && u.ultimoAcesso != null) 'ultimoAcesso': u.ultimoAcesso!.toIso8601String(),
+        if (deEscala) ...{
+          'login': u.login,
+          'perfilNome': u.perfil.nome,
+          'soIntegrante': u.idsPerfis.join() == PerfilPadrao.integrante.id,
+        },
+        if (u == null) 'loginSugerido': sugerir(m.nome),
+      });
+    }
+    return _json({
+      'escalas': [for (final t in TipoEscala.values) {'id': t.name, 'nome': t.nome}],
+      'pessoas': pessoas,
+    });
+  }
 
   Future<Response> _criarAcessoEscala(Request req) async {
     final usuarios = _usuarios;

@@ -1,0 +1,44 @@
+/* Aba "Acessos às escalas" */
+.acx-topo { display: flex; flex-wrap: wrap; gap: 12px 20px; align-items: flex-start; justify-content: space-between; margin-bottom: 8px; }
+.acx-topo h1 { margin-bottom: 4px; }
+.acx-topo p { margin: 0; max-width: 70ch; }
+.acx-cartoes { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 12px; margin: 14px 0 16px; }
+.acx-cartao { display: flex; flex-direction: column; gap: 8px; text-align: left; cursor: pointer; background: var(--superficie); border: 1.5px solid var(--linha); border-radius: 16px; padding: 14px 16px; border-top: 5px solid var(--acx-cor, var(--primaria)); }
+.acx-cartao[aria-pressed=true] { border-color: var(--acx-cor, var(--primaria)); box-shadow: 0 0 0 2px var(--acx-cor, var(--primaria)) inset; }
+.acx-cartao-topo { display: flex; justify-content: space-between; align-items: baseline; font-size: 17px; }
+.acx-num { font: 600 28px var(--fonte-titulo); font-variant-numeric: tabular-nums; }
+.acx-cartao small { color: var(--suave); font-size: 13px; }
+.acx-barra { display: flex; height: 8px; border-radius: 5px; background: var(--neutro); overflow: hidden; }
+.acx-barra i { display: block; height: 100%; }
+.acx-barra .ok { background: var(--ok); }
+.acx-barra .aviso { background: #c9961f; }
+.acx-cartao.pastoral, .acx-esc.pastoral { --acx-cor: #1f5f5b; }
+.acx-cartao.louvor, .acx-esc.louvor { --acx-cor: #7a4a7a; }
+.acx-cartao.infantil, .acx-esc.infantil { --acx-cor: #b5562f; }
+.acx-cartao.recepcao, .acx-esc.recepcao { --acx-cor: #2f4f7a; }
+.acx-filtros { display: flex; flex-wrap: wrap; gap: 12px; align-items: flex-end; }
+.acx-filtros .campo { flex: 1 1 200px; margin-bottom: 12px; }
+.acx-filtros > .botao { margin-bottom: 12px; }
+.acx-lote { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: space-between; background: var(--primaria-suave); border-radius: 12px; padding: 10px 14px; margin-bottom: 12px; }
+.acx-acoes { display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; }
+.acx-rolagem { overflow-x: auto; }
+.acx-tabela { width: 100%; border-collapse: collapse; font-size: 14px; }
+.acx-tabela th { text-align: left; font-size: 12.5px; color: var(--suave); font-weight: 600; padding: 6px 8px; border-bottom: 2px solid var(--primaria); white-space: nowrap; }
+.acx-tabela td { padding: 10px 8px; border-bottom: 1px solid var(--linha); vertical-align: middle; }
+.acx-tabela input[type=checkbox] { width: 20px; height: 20px; accent-color: var(--primaria); }
+.acx-chips { display: flex; flex-wrap: wrap; gap: 5px; }
+.acx-esc { display: inline-flex; align-items: center; gap: 6px; font-size: 12.5px; font-weight: 600; padding: 2px 10px 2px 8px; border-radius: 12px; border: 1.5px solid var(--acx-cor, var(--primaria)); color: var(--acx-cor, var(--primaria)); }
+.acx-esc::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: currentColor; }
+.acx-esc small { font-weight: 500; color: var(--suave); font-size: 12px; }
+.acx-pill { display: inline-block; font-size: 12.5px; font-weight: 600; padding: 2px 10px; border-radius: 12px; white-space: nowrap; background: var(--neutro); color: var(--suave); }
+.acx-pill.ok { background: #e1f0e6; color: #1f5a37; }
+.acx-pill.aviso { background: #f7ecd8; color: #7a4d0a; }
+.acx-pill.nao { background: #f9e3e1; color: var(--perigo); }
+.acx-linha-login { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr) auto; gap: 10px; align-items: center; padding: 8px 0; border-bottom: 1px solid var(--linha); }
+.acx-entrega { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: space-between; padding: 10px 0; border-bottom: 1px solid var(--linha); }
+dialog.acx-dialogo { width: min(720px, calc(100vw - 32px)); max-height: calc(100vh - 48px); padding: 0; overflow: hidden; }
+dialog.acx-dialogo[open] { display: flex; flex-direction: column; }
+.acx-dialogo .dialogo-coluna { display: flex; flex-direction: column; gap: 10px; padding: 22px 24px; overflow-y: auto; min-height: 0; }
+.acx-dialogo h2 { margin: 0; }
+.acx-dialogo .dialogo-acoes { margin-top: 8px; }
+@media (max-width: 720px) { .acx-linha-login { grid-template-columns: minmax(0, 1fr); } }
