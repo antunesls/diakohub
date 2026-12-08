@@ -310,6 +310,12 @@ void main() {
     final anulado = eventos.singleWhere((ev) => ev['acao'] == 'lancamento-anulado');
     expect(anulado['detalhe'], allOf(contains('Motivo: errado'), contains('R\$ ')));
     expect(eventos.where((ev) => ev['acao'] == 'edicao-completa'), hasLength(1));
+    // A tela pede uma página por vez, com o total para montar os botões.
+    final (_, pagina) = await chamar('GET', '/api/auditoria?pagina=1&porPagina=5&tipo=bazar&q=motivo', token: admin);
+    expect(pagina['total'], 1);
+    expect(pagina['porPagina'], 5);
+    expect((pagina['eventos'] as List).single['acao'], 'lancamento-anulado');
+    expect((await chamar('GET', '/api/auditoria?pagina=1', token: coordenacao)).$1, 403);
   });
 
   test('só a Administração exclui edição do Bazar, com o nome como confirmação', () async {

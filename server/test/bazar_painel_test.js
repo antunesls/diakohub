@@ -261,7 +261,11 @@ test('Auditoria: busca no texto todo, filtro do Bazar e rótulos das ações nov
   assert.ok(secao.includes('id="aud-busca"') && secao.includes('id="aud-contagem"'));
   assert.ok(secao.includes('name="filtro-auditoria" value="bazar"'));
   const js = ler('painel.js');
-  assert.match(js, /\$\('aud-busca'\)\.addEventListener\('input', desenharAuditoria\)/);
+  assert.match(js, /\$\('aud-busca'\)\.addEventListener\('input'/);
+  // Paginação no servidor: pede só a página, não o registro inteiro.
+  assert.match(js, /new URLSearchParams\(\{ pagina: paginaAuditoria, porPagina: \$\('aud-por-pagina'\)\.value \}\)/);
+  assert.ok(!js.includes("/api/auditoria?limite=1000"));
+  for (const id of ['aud-anterior', 'aud-proxima', 'aud-por-pagina', 'aud-pagina-atual']) assert.ok(html.includes(`id="${id}"`), id);
   for (const acao of ['lancamento-anulado', 'edicao-completa', 'venda-cancelada', 'caixa-fechado', 'conta-vinculada'])
     assert.ok(js.includes(`'${acao}':`), acao);
   assert.ok(!/desenharAuditoria[\s\S]{0,2500}innerHTML/.test(js.slice(js.indexOf('function desenharAuditoria'), js.indexOf('async function carregarAuditoria'))));

@@ -50,6 +50,11 @@
   .lista { display: flex; flex-direction: column; gap: 8px; }
   .aud-filtros { display: flex; flex-direction: column; gap: 12px; margin: 14px 0 10px; }
   .aud-filtros .campo { margin: 0; }
+  .aud-resumo { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; justify-content: space-between; margin: 0 0 8px; }
+  .aud-resumo p { margin: 0; }
+  .aud-por-pagina { display: flex; align-items: center; gap: 8px; margin: 0; font-size: 14px; font-weight: 500; }
+  .aud-por-pagina select { width: auto; padding: 6px 10px; }
+  .aud-paginas { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; justify-content: center; margin: 14px 0 4px; font-size: 14px; }
   .aud-rolagem { overflow-x: auto; background: var(--superficie); border: 1px solid var(--linha); border-radius: var(--raio); }
   .aud-tabela { width: 100%; border-collapse: collapse; font-size: 14px; }
   .aud-tabela th { text-align: left; font-size: 12.5px; color: var(--suave); font-weight: 600; padding: 10px 14px; border-bottom: 2px solid var(--primaria); white-space: nowrap; }
@@ -1196,13 +1201,22 @@
           <label><input type="radio" name="filtro-auditoria" value="bazar">Bazar</label>
         </div>
       </div>
-      <p class="dica" id="aud-contagem" role="status"></p>
+      <div class="aud-resumo">
+        <p class="dica" id="aud-contagem" role="status"></p>
+        <label class="aud-por-pagina" for="aud-por-pagina">Por página
+          <select id="aud-por-pagina"><option>25</option><option>50</option><option>100</option></select></label>
+      </div>
       <div class="aud-rolagem">
         <table class="aud-tabela">
           <thead><tr><th>Quando</th><th>Quem</th><th>O que foi feito</th><th>Sobre</th></tr></thead>
           <tbody id="lista-auditoria"></tbody>
         </table>
       </div>
+      <nav class="aud-paginas" id="aud-paginas" aria-label="Páginas da auditoria" hidden>
+        <button type="button" class="botao secundario pequeno" id="aud-anterior">‹ Anterior</button>
+        <span id="aud-pagina-atual" aria-live="polite"></span>
+        <button type="button" class="botao secundario pequeno" id="aud-proxima">Próxima ›</button>
+      </nav>
     </section>
 
     <section data-painel="recados" hidden>
@@ -2404,7 +2418,7 @@
 <script src="/casais.js?v=11"></script>
 <script src="/devocionais.js?v=5"></script>
 <script src="/aniversarios-inicio.js?v=1"></script>
-<script src="/painel.js?v=48"></script>
+<script src="/painel.js?v=49"></script>
 <script src="/certificado.js?v=1"></script>
 <script src="/acessos-escala.js?v=7"></script>
 <script src="/ministerios.js?v=3"></script>

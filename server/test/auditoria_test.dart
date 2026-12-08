@@ -68,6 +68,31 @@ void main() {
     expect((await a.listar()).length, 2);
   });
 
+  test('paginação: página, total, busca sem acento em todo o registro e filtro por tipo', () async {
+    final tmp = await Directory.systemTemp.createTemp('diako_auditoria_pag');
+    addTearDown(() => tmp.delete(recursive: true));
+    final a = Auditoria(tmp.path);
+    expect((await a.pagina()).total, 0);
+    for (var i = 1; i <= 7; i++) {
+      await a.registrar(tipo: i.isEven ? 'bazar' : 'escala', acao: i.isEven ? 'caixa-fechado' : 'culto-criado',
+          alvo: 'Item $i', detalhe: i == 3 ? 'Motivo: ação errada' : '', usuario: 'Ana');
+    }
+    var r = await a.pagina(porPagina: 3);
+    expect(r.total, 7);
+    expect(r.eventos.map((e) => e['alvo']), ['Item 7', 'Item 6', 'Item 5']);
+    r = await a.pagina(pagina: 3, porPagina: 3);
+    expect(r.eventos.map((e) => e['alvo']), ['Item 1']); // última página, só o que sobrou
+    expect((await a.pagina(pagina: 9, porPagina: 3)).eventos, isEmpty);
+    r = await a.pagina(tipo: 'bazar', porPagina: 10);
+    expect(r.total, 3);
+    expect(r.eventos.map((e) => e['alvo']), ['Item 6', 'Item 4', 'Item 2']);
+    // Busca em todo o registro (não só na página), sem acento nem caixa, também pelo nome do tipo e da ação.
+    expect((await a.pagina(busca: 'ACAO errada', porPagina: 3)).eventos.single['alvo'], 'Item 3');
+    expect((await a.pagina(busca: 'caixa fechado')).total, 3);
+    expect((await a.pagina(busca: 'escala', porPagina: 2)).total, 4);
+    expect((await a.pagina(busca: 'inexistente')).total, 0);
+  });
+
   group('servidor', () {
     late Directory tmp;
     late Store store;

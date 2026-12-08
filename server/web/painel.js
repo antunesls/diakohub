@@ -560,8 +560,11 @@ const ACOES_AUDITORIA = {
 };
 
 let eventosAuditoria = [];
+let totalAuditoria = 0;
+let paginaAuditoria = 1;
+let termoAuditoria = '';
+let atrasoBuscaAuditoria = null;
 
-/** Minúsculas e sem acento, letra por letra (o tamanho não muda, então dá para marcar o trecho achado). */
 function normalizarBuscaAuditoria(texto) {
   return Array.from(String(texto ?? '')).map((c) => {
     const n = c.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
@@ -592,34 +595,62 @@ function quandoAuditoria(e) {
 }
 
 function desenharAuditoria() {
-  const termo = normalizarBuscaAuditoria($('aud-busca').value.trim());
-  const linhas = eventosAuditoria.map((e) => {
-    const acao = ACOES_AUDITORIA[e.acao] || e.acao;
-    const tipo = TIPOS_AUDITORIA[e.tipo] || e.tipo;
-    const q = quandoAuditoria(e);
-    return { e, acao, tipo, q, texto: normalizarBuscaAuditoria([q.dia, q.hora, e.usuario, e.perfil, tipo, acao, e.alvo, e.detalhe].join(' | ')) };
-  }).filter((l) => !termo || l.texto.includes(termo));
-  $('aud-contagem').textContent = !eventosAuditoria.length ? ''
-    : termo ? `${linhas.length} de ${eventosAuditoria.length} registros` : `${eventosAuditoria.length} registros mais recentes`;
-  $('lista-auditoria').replaceChildren(...(linhas.length
-    ? linhas.map(({ e, acao, tipo, q }) => el('tr', {},
+  const termo = normalizarBuscaAuditoria(termoAuditoria.trim());
+  const porPagina = Number($('aud-por-pagina').value);
+  const paginas = Math.max(1, Math.ceil(totalAuditoria / porPagina));
+  const primeiro = totalAuditoria ? (paginaAuditoria - 1) * porPagina + 1 : 0;
+  $('aud-contagem').textContent = !totalAuditoria ? ''
+    : `Mostrando ${primeiro}–${primeiro + eventosAuditoria.length - 1} de ${totalAuditoria} ${termo ? 'registros encontrados' : 'registros'}`;
+  $('aud-paginas').hidden = paginas <= 1;
+  $('aud-pagina-atual').textContent = `Página ${paginaAuditoria} de ${paginas}`;
+  $('aud-anterior').disabled = paginaAuditoria <= 1;
+  $('aud-proxima').disabled = paginaAuditoria >= paginas;
+  $('lista-auditoria').replaceChildren(...(eventosAuditoria.length
+    ? eventosAuditoria.map((e) => {
+      const acao = ACOES_AUDITORIA[e.acao] || e.acao;
+      const tipo = TIPOS_AUDITORIA[e.tipo] || e.tipo;
+      const q = quandoAuditoria(e);
+      return el('tr', {},
         el('td', { class: 'quando' }, destacarBuscaAuditoria(q.dia, termo), el('small', {}, destacarBuscaAuditoria(q.hora, termo))),
         el('td', {}, destacarBuscaAuditoria(e.usuario, termo), e.perfil ? el('small', {}, 'perfil ', destacarBuscaAuditoria(e.perfil, termo)) : null),
         el('td', {}, el('span', { class: 'aud-tipo ' + e.tipo }, destacarBuscaAuditoria(tipo, termo)), el('div', {}, destacarBuscaAuditoria(acao, termo))),
-        el('td', { class: 'sobre' }, el('b', {}, destacarBuscaAuditoria(e.alvo, termo)), e.detalhe ? el('span', {}, destacarBuscaAuditoria(e.detalhe, termo)) : null)))
+        el('td', { class: 'sobre' }, el('b', {}, destacarBuscaAuditoria(e.alvo, termo)), e.detalhe ? el('span', {}, destacarBuscaAuditoria(e.detalhe, termo)) : null));
+    })
     : [el('tr', {}, el('td', { colspan: 4, class: 'aud-vazio' },
-        eventosAuditoria.length ? 'Nenhum registro com esse texto.' : 'Nenhuma alteração registrada ainda.'))]));
+        termo ? 'Nenhum registro com esse texto.' : 'Nenhuma alteração registrada ainda.'))]));
 }
 
+/** Busca no servidor só a página pedida (a busca e o filtro valem para todo o registro, não só para a página). */
 async function carregarAuditoria() {
   if (!pode('admin')) return; // a aba só existe para a administração, mas não custa conferir
   const filtro = document.querySelector('input[name=filtro-auditoria]:checked');
   const tipo = filtro ? filtro.value : '';
-  eventosAuditoria = await api('GET', '/api/auditoria?limite=1000' + (tipo ? '&tipo=' + encodeURIComponent(tipo) : ''));
+  const consulta = new URLSearchParams({ pagina: paginaAuditoria, porPagina: $('aud-por-pagina').value });
+  if (tipo) consulta.set('tipo', tipo);
+  if (termoAuditoria.trim()) consulta.set('q', termoAuditoria.trim());
+  const r = await api('GET', '/api/auditoria?' + consulta);
+  const paginas = Math.max(1, Math.ceil(r.total / r.porPagina));
+  if (paginaAuditoria > paginas) { paginaAuditoria = paginas; return carregarAuditoria(); } // o registro encolheu
+  eventosAuditoria = r.eventos;
+  totalAuditoria = r.total;
   desenharAuditoria();
 }
-document.querySelectorAll('input[name=filtro-auditoria]').forEach((r) => r.addEventListener('change', carregarAuditoria));
-$('aud-busca').addEventListener('input', desenharAuditoria);
+
+function irParaPaginaAuditoria(pagina) {
+  paginaAuditoria = pagina;
+  carregarAuditoria();
+  $('aud-busca').scrollIntoView({ block: 'start' });
+}
+
+// Mudar o filtro, a busca ou o tamanho da página volta para a primeira página.
+document.querySelectorAll('input[name=filtro-auditoria]').forEach((r) => r.addEventListener('change', () => { paginaAuditoria = 1; carregarAuditoria(); }));
+$('aud-por-pagina').addEventListener('change', () => { paginaAuditoria = 1; carregarAuditoria(); });
+$('aud-busca').addEventListener('input', (e) => {
+  clearTimeout(atrasoBuscaAuditoria);
+  atrasoBuscaAuditoria = setTimeout(() => { termoAuditoria = e.target.value; paginaAuditoria = 1; carregarAuditoria(); }, 250);
+});
+$('aud-anterior').addEventListener('click', () => irParaPaginaAuditoria(paginaAuditoria - 1));
+$('aud-proxima').addEventListener('click', () => irParaPaginaAuditoria(paginaAuditoria + 1));
 
 function atualizarBadge() {
   const n = motivos.filter((m) => m.status === 'aguardando').length;

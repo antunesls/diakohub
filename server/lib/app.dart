@@ -6154,6 +6154,14 @@ class Servidor {
   Future<Response> _listarAuditoria(Request req) async {
     final tipo = req.url.queryParameters['tipo'] ?? '';
     if (tipo.isNotEmpty && !Auditoria.tipos.contains(tipo)) return _erro(400, 'Tipo inválido.');
+    // Com "pagina": uma página com o total (a tela da Auditoria). Sem ela: a lista simples de sempre.
+    if (req.url.queryParameters.containsKey('pagina')) {
+      final porPagina = (int.tryParse(req.url.queryParameters['porPagina'] ?? '') ?? 25).clamp(5, 100);
+      final r = await auditoria.pagina(
+          tipo: tipo, busca: req.url.queryParameters['q'] ?? '',
+          pagina: int.tryParse(req.url.queryParameters['pagina'] ?? '') ?? 1, porPagina: porPagina);
+      return _json({'eventos': r.eventos, 'total': r.total, 'porPagina': porPagina});
+    }
     final limite = int.tryParse(req.url.queryParameters['limite'] ?? '') ?? 300;
     return _json(await auditoria.listar(tipo: tipo, limite: limite.clamp(1, 2000)));
   }

@@ -65,6 +65,51 @@ class Auditoria {
     return eventos;
   }
 
+  /// Nome de cada tipo como o painel mostra (a busca também acha por ele).
+  static const rotulosTipos = {
+    'escala': 'Escala', 'musicas': 'Músicas', 'repertorio': 'Repertório', 'roteiro': 'Roteiro',
+    'indisponibilidade': 'Indisponibilidade', 'acesso': 'Acesso', 'encontro': 'Encontro', 'bazar': 'Bazar',
+  };
+
+  /// Minúsculas e sem acento: "Ação" e "acao" se acham.
+  static String _plano(String s) {
+    const de = 'áàâãäéèêëíìîïóòôõöúùûüç', para = 'aaaaaeeeeiiiiooooouuuuc';
+    return s.toLowerCase().split('').map((c) => de.contains(c) ? para[de.indexOf(c)] : c).join();
+  }
+
+  /// O que a busca varre num evento: pessoa, perfil, tipo, ação, alvo, detalhe e a data (dd/mm/aaaa hh:mm).
+  static String _textoBusca(Map<String, dynamic> e) {
+    final q = DateTime.tryParse('${e['quando']}');
+    String d2(int n) => n.toString().padLeft(2, '0');
+    final data = q == null ? '' : '${d2(q.day)}/${d2(q.month)}/${q.year} ${d2(q.hour)}:${d2(q.minute)}';
+    return _plano([
+      e['usuario'], e['perfil'], rotulosTipos[e['tipo']] ?? e['tipo'], '${e['acao']}'.replaceAll('-', ' '),
+      e['alvo'], e['detalhe'], data,
+    ].where((x) => x != null).join(' | '));
+  }
+
+  /// Uma página dos eventos (mais recentes primeiro), com o total que bate com o filtro.
+  /// [busca] filtra por qualquer trecho do texto do evento; [pagina] começa em 1.
+  Future<({List<Map<String, dynamic>> eventos, int total})> pagina(
+      {String? tipo, String busca = '', int pagina = 1, int porPagina = 25}) async {
+    await _fila;
+    if (!await arquivo.exists()) return (eventos: <Map<String, dynamic>>[], total: 0);
+    final termo = _plano(busca.trim());
+    final achados = <Map<String, dynamic>>[];
+    for (final l in (await arquivo.readAsLines()).reversed) {
+      try {
+        final e = Map<String, dynamic>.from(jsonDecode(l) as Map);
+        if (tipo != null && tipo.isNotEmpty && e['tipo'] != tipo) continue;
+        if (termo.isNotEmpty && !_textoBusca(e).contains(termo)) continue;
+        achados.add(e);
+      } catch (_) {
+        // Linha incompleta (ex: queda de energia): ignora.
+      }
+    }
+    final de = ((pagina < 1 ? 1 : pagina) - 1) * porPagina;
+    return (eventos: achados.skip(de).take(porPagina).toList(), total: achados.length);
+  }
+
   // ---------- Comparações que viram os detalhes legíveis ----------
 
   /// "Violão: João, Maria → Maria, Ana" (null quando nada mudou).
