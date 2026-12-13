@@ -226,6 +226,8 @@ void main() {
       expect(texto, contains('2 fotos · 13/12/2026'));
       expect(texto, contains('og:image" content="http://192.168.0.10:8080/momentos/${m['id']}/previa.jpg"'));
       expect(texto, contains('<title>Café &amp; &quot;comunhão&quot; · '));
+      // No começo do <head>: o WhatsApp no celular só lê o início da página.
+      expect(texto.indexOf('og:image'), lessThan(texto.indexOf('<title>')));
 
       final (stImg, previa, hImg) = await chamar('GET', '/momentos/${m['id']}/previa.jpg', login: false);
       expect(stImg, 200);

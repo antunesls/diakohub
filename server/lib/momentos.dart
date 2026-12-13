@@ -212,12 +212,15 @@ String etiquetasPrevia({
   ].join('\n');
 }
 
-/// Põe [etiquetas] no fim do <head> e troca o <title> (se [titulo] vier).
+/// Põe [etiquetas] logo no começo do <head> (depois do charset) e troca o <title> (se [titulo] vier).
+/// O WhatsApp no celular lê só o começo da página: depois do CSS embutido ele não acha a imagem.
 String comPrevia(String html, String etiquetas, {String? titulo}) {
   var r = html;
   if (titulo != null) r = r.replaceFirst(RegExp(r'<title>[^<]*</title>'), '<title>${_escaparHtml(titulo)}</title>');
-  final i = r.indexOf('</head>');
-  return i < 0 ? r : '${r.substring(0, i)}$etiquetas\n${r.substring(i)}';
+  final charset = RegExp(r'<meta charset[^>]*>', caseSensitive: false).firstMatch(r);
+  final head = RegExp(r'<head(\s[^>]*)?>', caseSensitive: false).firstMatch(r);
+  final i = charset?.end ?? head?.end;
+  return i == null ? r : '${r.substring(0, i)}\n$etiquetas${r.substring(i)}';
 }
 
 /// Recorta a foto para 1200×630 (centro), em JPEG leve: o WhatsApp ignora imagens pesadas.
