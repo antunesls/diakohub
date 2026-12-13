@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:crypto/crypto.dart';
@@ -495,6 +496,15 @@ class Devocionais {
       ],
     });
   }
+
+  /// Devocional publicado (para a prévia do link), ou null.
+  Map<String, dynamic>? publicadoOuNulo(String id) {
+    final d = store.buscar('devocionais', id);
+    return d != null && d['status'] == 'publicado' ? d : null;
+  }
+
+  /// Arquivo da foto de um devocional, ou null.
+  File? arquivoFoto(Map<String, dynamic> d) => d['foto'] is String ? fotos.arquivo(d['foto'] as String) : null;
 
   Map<String, dynamic> _buscar(String id) => store.buscar('devocionais', id) ??
       (throw const _HttpErro(404, 'Devocional não encontrado.'));

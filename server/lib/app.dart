@@ -316,11 +316,13 @@ class Servidor {
       ..get('/ajuda/bazar', (Request _) => _pagina('ajuda-bazar.html'))
       ..get('/visitante', (Request _) => cfg?.visitanteQrAtivo == false ? _paginaDesligada() : _pagina('visitante.html'))
       ..get('/cadastro', (Request _) => _pagina('cadastro.html'))
-      ..get('/devocional', (Request _) => _pagina('devocional.html'))
+      ..get('/devocional', _paginaDevocional)
+      ..get('/devocional/<id>/previa.jpg', _imagemPreviaDevocional)
+      ..get('/previa.jpg', _imagemPreviaPadrao)
       // Inscrição em encontro pelo link público. "cancelar" vem antes de <codigo>.
       ..get('/inscricao/cancelar', (Request _) => _pagina('inscricao.html'))
       ..get('/inscricao/<codigo>/qr.png', _qrInscricao)
-      ..get('/inscricao/<codigo>', (Request _, String codigo) => _pagina('inscricao.html'))
+      ..get('/inscricao/<codigo>', _paginaInscricao)
       ..get('/api/public/inscricao/<codigo>', (Request _, String codigo) =>
           _operacaoCasais(() => inscricoesLink.info(codigo)))
       ..post('/api/public/inscricao/<codigo>', _inscreverPeloLink)
@@ -6336,43 +6338,28 @@ class Servidor {
       : momentosDaFaixa(store.listar('momentos'), _agora()).where((m) => m['id'] == id).firstOrNull;
 
   /// GET / — página inicial. Com ?momento=<id>, já vem com a prévia do link (WhatsApp etc.)
-  /// daquele momento; sem, a prévia mostra o nome da igreja.
-  Future<Response> _paginaInicial(Request req) async {
+  /// daquele momento; sem, a prévia mostra o nome da igreja e a imagem padrão.
+  Response _paginaInicial(Request req) {
     if (cfg?.siteAtivo != true) return Response.found('/painel');
-    final f = File(p.join(pastaWeb, 'inicio.html'));
-    if (!await f.exists()) return Response.notFound('Não encontrado');
-    final html = await f.readAsString();
     final origem = _enderecoPublico(req);
     final m = _momentoPublico(req.url.queryParameters['momento']);
-    final String pagina;
-    if (m != null) {
-      final temImagem = _midiasDe(m).any((x) => x['tipo'] == 'foto' || x['capa'] != null);
-      pagina = comPrevia(
-          html,
-          etiquetasPrevia(
-            titulo: m['titulo'] as String,
-            descricao: '${descricaoMomento(m)} · $nomeIgreja',
-            url: '$origem/?momento=${Uri.encodeQueryComponent(m['id'] as String)}',
-            site: nomeIgreja,
-            imagem: temImagem ? '$origem/momentos/${m['id']}/previa.jpg' : '$origem/icone-512.png',
-            largura: temImagem ? larguraPrevia : 512,
-            altura: temImagem ? alturaPrevia : 512,
-          ),
-          titulo: '${m['titulo']} · $nomeIgreja');
-    } else {
-      pagina = comPrevia(
-          html,
-          etiquetasPrevia(
-            titulo: nomeIgreja,
-            descricao: 'Avisos, agenda, horários dos cultos e pedidos de oração.',
-            url: '$origem/',
-            site: nomeIgreja,
-            imagem: '$origem/icone-512.png',
-            largura: 512,
-            altura: 512,
-          ));
+    if (m == null) {
+      return _pagina('inicio.html',
+          previa: _etiquetasPadrao(origem,
+              titulo: nomeIgreja, descricao: 'Avisos, agenda, horários dos cultos e pedidos de oração.', url: '$origem/'));
     }
-    return Response.ok(pagina, headers: {'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-cache'});
+    final temImagem = _midiasDe(m).any((x) => x['tipo'] == 'foto' || x['capa'] != null);
+    return _pagina('inicio.html',
+        titulo: '${m['titulo']} · $nomeIgreja',
+        previa: etiquetasPrevia(
+          titulo: m['titulo'] as String,
+          descricao: '${descricaoMomento(m)} · $nomeIgreja',
+          url: '$origem/?momento=${Uri.encodeQueryComponent(m['id'] as String)}',
+          site: nomeIgreja,
+          imagem: temImagem ? '$origem/momentos/${m['id']}/previa.jpg' : '$origem/previa.jpg',
+          largura: larguraPrevia,
+          altura: alturaPrevia,
+        ));
   }
 
   /// Prévias já geradas, pela foto de origem (a foto muda de nome quando é trocada).
@@ -6389,18 +6376,8 @@ class Servidor {
             .firstOrNull;
     final f = origem == null ? null : momentos.arquivo(origem);
     if (f == null || !await f.exists()) return Response.notFound('Não encontrado');
-    var bytes = _previas[origem!];
-    if (bytes == null) {
-      final jpeg = await f.readAsBytes();
-      try {
-        bytes = await Isolate.run(() => imagemPrevia(jpeg));
-      } on FormatException {
-        return Response.notFound('Não encontrado');
-      }
-      if (_previas.length >= 30) _previas.remove(_previas.keys.first);
-      _previas[origem] = bytes!;
-    }
-    return Response.ok(bytes, headers: {'content-type': 'image/jpeg', 'cache-control': 'public, max-age=3600'});
+    final jpeg = await f.readAsBytes();
+    return _previaDe('mom:$origem', () => Isolate.run(() => imagemPrevia(jpeg)));
   }
 
   /// Momentos da faixa da página inicial, só com o que é público.
@@ -7411,7 +7388,128 @@ class Servidor {
     return _json({'ok': true});
   }
 
-  Response _pagina(String nome) => _arquivo(File(p.join(pastaWeb, nome)), tipo: 'text/html; charset=utf-8');
+  /// Página HTML com a prévia do link (WhatsApp etc.): [previa] troca a genérica da página.
+  Response _pagina(String nome, {String? previa, String? titulo}) {
+    final f = File(p.join(pastaWeb, nome));
+    if (!f.existsSync()) return Response.notFound('Não encontrado');
+    final html = f.readAsStringSync();
+    final etiquetas = previa ?? _previaGenerica(nome, html);
+    return Response.ok(etiquetas == null ? html : comPrevia(html, etiquetas, titulo: titulo),
+        headers: {'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-cache'});
+  }
+
+  /// Origem absoluta do site para a prévia, ou null quando não se sabe (o WhatsApp exige absoluta).
+  String? get _origemPrevia {
+    final base = _urlBase;
+    return base.startsWith('http') ? base.replaceFirst(RegExp(r'/+$'), '') : null;
+  }
+
+  String? _previaGenerica(String nome, String html) {
+    final origem = _origemPrevia;
+    if (origem == null) return null;
+    final (titulo, descricao) = previasPaginas[nome] ?? (tituloDaPagina(html), nomeIgreja);
+    return _etiquetasPadrao(origem, titulo: titulo.isEmpty ? nomeIgreja : titulo, descricao: descricao);
+  }
+
+  /// Etiquetas com a imagem padrão (/previa.jpg).
+  String _etiquetasPadrao(String origem, {required String titulo, required String descricao, String? url}) =>
+      etiquetasPrevia(
+          titulo: titulo,
+          descricao: descricao,
+          url: url,
+          site: nomeIgreja,
+          imagem: '$origem/previa.jpg',
+          largura: larguraPrevia,
+          altura: alturaPrevia);
+
+  /// GET /devocional?id=<id> — com a prévia do devocional publicado (título, referência e foto).
+  Response _paginaDevocional(Request req) {
+    final id = req.url.queryParameters['id'];
+    final d = id == null ? null : devocionais.publicadoOuNulo(id);
+    final origem = _origemPrevia;
+    if (id == null || d == null || origem == null) return _pagina('devocional.html');
+    final temFoto = devocionais.arquivoFoto(d) != null;
+    final autor = '${d['autorNome'] ?? ''}'.trim();
+    final descricao = [
+      if ('${d['referencia'] ?? ''}'.trim().isNotEmpty) '${d['referencia']}'.trim(),
+      autor.isEmpty ? 'Devocional' : 'Devocional por $autor',
+      nomeIgreja,
+    ].join(' · ');
+    return _pagina('devocional.html',
+        previa: etiquetasPrevia(
+          titulo: '${d['titulo']}',
+          descricao: descricao,
+          url: '$origem/devocional?id=${Uri.encodeQueryComponent(id)}',
+          site: nomeIgreja,
+          imagem: temFoto ? '$origem/devocional/${Uri.encodeComponent(id)}/previa.jpg' : '$origem/previa.jpg',
+          largura: larguraPrevia,
+          altura: alturaPrevia,
+        ));
+  }
+
+  /// GET /inscricao/<codigo> — com a prévia do encontro (nome, data e local) se o link está aberto.
+  Response _paginaInscricao(Request req, String codigo) {
+    final origem = _origemPrevia;
+    Map<String, dynamic>? info;
+    try {
+      info = inscricoesLink.info(codigo);
+    } catch (_) {}
+    if (origem == null || info == null || info['aberto'] != true) return _pagina('inscricao.html');
+    final inicio = DateTime.tryParse('${info['inicio'] ?? ''}');
+    String dois(int n) => n.toString().padLeft(2, '0');
+    final quando = inicio == null
+        ? null
+        : '${dois(inicio.day)}/${dois(inicio.month)} às ${inicio.hour}h${inicio.minute == 0 ? '' : dois(inicio.minute)}';
+    final descricao = [
+      'Inscrições abertas',
+      if (quando != null) quando,
+      if ('${info['local'] ?? ''}'.trim().isNotEmpty) '${info['local']}'.trim(),
+    ].join(' · ');
+    return _pagina('inscricao.html',
+        previa: _etiquetasPadrao(origem,
+            titulo: '${info['titulo'] ?? 'Inscrição'}',
+            descricao: descricao,
+            url: '$origem/inscricao/${Uri.encodeComponent(codigo)}'));
+  }
+
+  /// Prévia 1200×630 guardada em memória pela [chave] (o nome do arquivo muda quando a foto muda).
+  Future<Response> _previaDe(String chave, Future<Uint8List> Function() gerar) async {
+    var bytes = _previas[chave];
+    if (bytes == null) {
+      try {
+        bytes = await gerar();
+      } on FormatException {
+        return Response.notFound('Não encontrado');
+      }
+      if (_previas.length >= 30) _previas.remove(_previas.keys.first);
+      _previas[chave] = bytes;
+    }
+    return Response.ok(bytes, headers: {'content-type': 'image/jpeg', 'cache-control': 'public, max-age=3600'});
+  }
+
+  /// GET /devocional/<id>/previa.jpg — foto do devocional publicado recortada para a prévia.
+  Future<Response> _imagemPreviaDevocional(Request req, String id) async {
+    final d = devocionais.publicadoOuNulo(id);
+    final f = d == null ? null : devocionais.arquivoFoto(d);
+    if (f == null || !await f.exists()) return Response.notFound('Não encontrado');
+    final bytes = await f.readAsBytes();
+    return _previaDe('dev:${d!['foto']}', () => Isolate.run(() => imagemPrevia(bytes)));
+  }
+
+  /// GET /previa.jpg — imagem padrão: a primeira foto do carrossel; sem carrossel, o logo.
+  Future<Response> _imagemPreviaPadrao(Request req) async {
+    for (final foto in _fotos()) {
+      final f = galeria.arquivo('${foto['arquivo']}');
+      if (f == null || !await f.exists()) continue;
+      final bytes = await f.readAsBytes();
+      final r = await _previaDe('gal:${foto['arquivo']}', () => Isolate.run(() => imagemPrevia(bytes)));
+      if (r.statusCode == 200) return r;
+    }
+    final logo = File(p.join(pastaWeb, 'logo-claro.png'));
+    if (!await logo.exists()) return Response.notFound('Não encontrado');
+    final png = await logo.readAsBytes();
+    return _previaDe('logo', () => Isolate.run(() => imagemPreviaLogo(png)));
+  }
 
   static Response _arquivo(File? f, {String? tipo}) {
     if (f == null || !f.existsSync()) return Response.notFound('Não encontrado');

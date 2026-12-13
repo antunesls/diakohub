@@ -186,7 +186,7 @@ String _escaparHtml(String s) => s
 String etiquetasPrevia({
   required String titulo,
   required String descricao,
-  required String url,
+  String? url,
   required String site,
   String? imagem,
   int? largura,
@@ -199,7 +199,7 @@ String etiquetasPrevia({
     '<meta property="og:site_name" content="${_escaparHtml(site)}">',
     '<meta property="og:title" content="$t">',
     '<meta property="og:description" content="$d">',
-    '<meta property="og:url" content="${_escaparHtml(url)}">',
+    if (url != null) '<meta property="og:url" content="${_escaparHtml(url)}">',
     if (imagem != null) ...[
       '<meta property="og:image" content="${_escaparHtml(imagem)}">',
       if (imagem.startsWith('https://')) '<meta property="og:image:secure_url" content="${_escaparHtml(imagem)}">',
@@ -222,7 +222,7 @@ String comPrevia(String html, String etiquetas, {String? titulo}) {
 
 /// Recorta a foto para 1200×630 (centro), em JPEG leve: o WhatsApp ignora imagens pesadas.
 Uint8List imagemPrevia(Uint8List jpeg) {
-  final foto = img.decodeJpg(jpeg);
+  final foto = img.decodeImage(jpeg);
   if (foto == null) throw const FormatException('Imagem inválida.');
   final escala = max(larguraPrevia / foto.width, alturaPrevia / foto.height);
   final redimensionada = img.copyResize(foto,
@@ -233,6 +233,40 @@ Uint8List imagemPrevia(Uint8List jpeg) {
       width: larguraPrevia,
       height: alturaPrevia);
   return img.encodeJpg(recorte, quality: 78);
+}
+
+/// Imagem padrão da prévia sem foto: o logo claro no centro, sobre o fundo escuro do site.
+Uint8List imagemPreviaLogo(Uint8List png) {
+  final fundo = img.Image(width: larguraPrevia, height: alturaPrevia, numChannels: 3);
+  img.fill(fundo, color: img.ColorRgb8(0x12, 0x13, 0x18));
+  final logo = img.decodePng(png);
+  if (logo != null) {
+    final l = img.copyResize(logo, width: 860, interpolation: img.Interpolation.average);
+    img.compositeImage(fundo, l, dstX: (larguraPrevia - l.width) ~/ 2, dstY: (alturaPrevia - l.height) ~/ 2);
+  }
+  return img.encodeJpg(fundo, quality: 85);
+}
+
+/// Título e descrição da prévia de cada página pública (as demais usam o <title> da própria página).
+const previasPaginas = <String, (String, String)>{
+  'oracao.html': ('Pedido de oração', 'Envie seu pedido de oração. A igreja ora por você.'),
+  'mensagens.html': ('Caixa de mensagens', 'Mensagens da igreja para você.'),
+  'autorizar.html': ('Autorização de uso de dados', 'Leia o termo e confirme a autorização (LGPD).'),
+  'minha-escala.html': ('Minha Escala', 'Veja quando você serve, as músicas e ensaie.'),
+  'convidado.html': ('Sua escala', 'Veja os cultos em que você vai servir.'),
+  'bazar.html': ('Bazar da Igreja', 'Datas, horários e destaques do Bazar da igreja.'),
+  'visitante.html': ('Seja bem-vindo', 'Deixe seu contato: queremos conhecer você.'),
+  'cadastro.html': ('Cadastro de membros', 'Faça ou atualize o seu cadastro na igreja.'),
+  'devocional.html': ('Devocionais', 'Um devocional para você ler hoje.'),
+  'inscricao.html': ('Inscrição', 'Faça a sua inscrição.'),
+  'painel.html': ('DiakoHub', 'Área da equipe da igreja.'),
+  'ajuda-agenda-celular.html': ('Agenda da igreja no celular', 'Coloque a agenda da igreja no calendário do seu celular.'),
+};
+
+/// Título da página sem o sufixo (" — DiakoHub", " — Igreja ...").
+String tituloDaPagina(String html) {
+  final t = RegExp(r'<title>([^<]*)</title>').firstMatch(html)?.group(1)?.trim() ?? '';
+  return t.split(' — ').first.trim();
 }
 
 /// Texto da prévia: "8 fotos · 13/12/2026" ou "1 vídeo · 13/12/2026".

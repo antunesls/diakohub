@@ -241,6 +241,86 @@ void main() {
       expect((await chamar('GET', '/momentos/${m['id']}/previa.jpg', login: false)).$1, 404);
     });
 
+    test('páginas públicas têm prévia genérica com a imagem padrão (logo ou carrossel)', () async {
+      final web = p.join(tmp.path, 'web');
+      File(p.join(web, 'oracao.html')).writeAsStringSync('<html><head><title>Pedido — X</title></head></html>');
+      File(p.join(web, 'ajuda-x.html')).writeAsStringSync('<html><head><title>Ajuda nova — DiakoHub</title></head></html>');
+      final logo = img.Image(width: 400, height: 80, numChannels: 4);
+      img.fill(logo, color: img.ColorRgba8(255, 255, 255, 255));
+      File(p.join(web, 'logo-claro.png')).writeAsBytesSync(img.encodePng(logo));
+
+      final oracao = utf8.decode((await chamar('GET', '/oracao', login: false)).$2 as List<int>);
+      expect(oracao, contains('<meta property="og:title" content="Pedido de oração">'));
+      expect(oracao, contains('og:image" content="http://192.168.0.10:8080/previa.jpg"'));
+      expect(oracao, contains('<meta property="og:image:width" content="1200">'));
+      expect(oracao, contains('summary_large_image'));
+
+      // Sem carrossel: o logo sobre o fundo escuro.
+      final (st, logoPrevia, h) = await chamar('GET', '/previa.jpg', login: false);
+      expect(st, 200);
+      expect(h['content-type'], 'image/jpeg');
+      final imagem = img.decodeJpg(Uint8List.fromList(logoPrevia as List<int>))!;
+      expect((imagem.width, imagem.height), (larguraPrevia, alturaPrevia));
+      expect(imagem.getPixel(5, 5).r, lessThan(40));
+      expect(imagem.getPixel(600, 315).r, greaterThan(200));
+
+      // Com carrossel: a primeira foto.
+      final foto = img.Image(width: 1600, height: 900);
+      img.fill(foto, color: img.ColorRgb8(200, 30, 30));
+      expect((await chamar('POST', '/api/galeria', bytes: img.encodeJpg(foto))).$1, anyOf(200, 201));
+      final carrossel = img.decodeJpg(Uint8List.fromList((await chamar('GET', '/previa.jpg', login: false)).$2 as List<int>))!;
+      expect(carrossel.getPixel(5, 5).r, greaterThan(150));
+      expect(carrossel.getPixel(5, 5).g, lessThan(80));
+
+      expect(utf8.decode((await chamar('GET', '/ajuda-x-inexistente', login: false)).$2 as List<int>), isNot(contains('og:')));
+      expect(tituloDaPagina(File(p.join(web, 'ajuda-x.html')).readAsStringSync()), 'Ajuda nova');
+    });
+
+    test('devocional publicado e inscrição aberta têm prévia própria', () async {
+      final web = p.join(tmp.path, 'web');
+      File(p.join(web, 'devocional.html')).writeAsStringSync('<html><head><title>Devocionais</title></head></html>');
+      File(p.join(web, 'inscricao.html')).writeAsStringSync('<html><head><title>Inscrição</title></head></html>');
+
+      final (st, d, _) = await chamar('POST', '/api/devocionais', json: {
+        'titulo': 'Caminhar juntos', 'autorNome': 'Ana', 'data': '2026-12-10', 'tema': 'casais', 'referencia': 'Ec 4:9',
+        'texto': 'Reflexão', 'aplicacao': 'Conversar', 'oracao': 'Senhor, guia-nos.', 'status': 'rascunho',
+      });
+      expect(st, 201, reason: '$d');
+      final id = d['id'] as String;
+      expect((await chamar('POST', '/api/devocionais/$id/foto', bytes: jpeg(1200, 1200))).$1, 200);
+
+      String pagina(List<int> b) => utf8.decode(b);
+      // Rascunho: só a prévia genérica.
+      var html = pagina((await chamar('GET', '/devocional?id=$id', login: false)).$2 as List<int>);
+      expect(html, isNot(contains('Caminhar juntos')));
+      expect((await chamar('GET', '/devocional/$id/previa.jpg', login: false)).$1, 404);
+
+      expect((await chamar('PUT', '/api/devocionais/$id', json: {'status': 'publicado'})).$1, 200);
+      html = pagina((await chamar('GET', '/devocional?id=$id', login: false)).$2 as List<int>);
+      expect(html, contains('<meta property="og:title" content="Caminhar juntos">'));
+      expect(html, contains('Ec 4:9 · Devocional por Ana · '));
+      expect(html, contains('og:image" content="http://192.168.0.10:8080/devocional/$id/previa.jpg"'));
+      final (stImg, previa, _) = await chamar('GET', '/devocional/$id/previa.jpg', login: false);
+      expect(stImg, 200);
+      final imagem = img.decodeJpg(Uint8List.fromList(previa as List<int>))!;
+      expect((imagem.width, imagem.height), (larguraPrevia, alturaPrevia));
+
+      await store.salvar('encontros', {
+        'id': 'e1', 'titulo': 'Retiro de Casais', 'tipo': 'retiro', 'inicio': '2026-12-20T08:30', 'fim': '2026-12-20T17:00',
+        'local': 'Chácara Betel', 'estado': 'aberto', 'linkInscricao': {'codigo': 'abcdefghijkl1234', 'ativo': true},
+      });
+      html = pagina((await chamar('GET', '/inscricao/abcdefghijkl1234', login: false)).$2 as List<int>);
+      expect(html, contains('<meta property="og:title" content="Retiro de Casais">'));
+      expect(html, contains('Inscrições abertas · 20/12 às 8h30 · Chácara Betel'));
+      expect(html, contains('og:image" content="http://192.168.0.10:8080/previa.jpg"'));
+
+      // Rascunho ou link desligado: não expõe o nome do encontro.
+      await store.salvar('encontros', {...store.buscar('encontros', 'e1')!, 'estado': 'rascunho'});
+      html = pagina((await chamar('GET', '/inscricao/abcdefghijkl1234', login: false)).$2 as List<int>);
+      expect(html, isNot(contains('Retiro')));
+      expect(html, contains('<meta property="og:title" content="Inscrição">'));
+    });
+
     test('limite de mídias por momento', () async {
       final (_, m, _) = await chamar('POST', '/api/momentos', json: {'titulo': 'Retiro', 'data': '2026-12-13'});
       await store.salvar('momentos', {
