@@ -48,6 +48,8 @@ class Perfis {
     // "Ver as escalas" mostrava a pastoral e o louvor; agora cada escala tem a sua.
     Permissao.verPastoral: Permissao.escalasVer,
     Permissao.verLouvor: Permissao.escalasVer,
+    // Quem cuidava da galeria do site passa a cuidar também dos momentos.
+    Permissao.momentos: Permissao.galeria,
   };
 
   static String _descricaoAtual(PerfilPadrao? fabrica, String salva) =>

@@ -128,6 +128,7 @@ const carregar = {
   agenda: carregarAgenda,
   cartazes: carregarCartazes,
   galeria: carregarGaleria,
+  momentos: carregarMomentos,
   membros: carregarMembros,
   casais: carregarCasais,
   encontros: carregarEncontros,

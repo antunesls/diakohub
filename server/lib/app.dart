@@ -41,6 +41,7 @@ import 'fotos_membros.dart';
 import 'artes_qr.dart';
 import 'fundos_tv.dart';
 import 'galeria.dart';
+import 'momentos.dart';
 import 'gestao_casa.dart';
 import 'casa_patrimonio.dart';
 import 'imagens_certificado.dart';
@@ -195,6 +196,9 @@ class Servidor {
 
   /// Fotos do carrossel da página inicial (data/galeria).
   final Galeria galeria;
+
+  /// Fotos e vídeos dos eventos na faixa "Momentos" da página inicial (data/momentos).
+  late final Momentos momentos = Momentos(store.pasta);
 
   /// Imagens de fundo das TVs do mural e de boas-vindas (data/fundos-tv).
   late final FundosTv fundosTv = FundosTv(store.pasta);
@@ -375,6 +379,7 @@ class Servidor {
       })
       ..get('/cartazes/<nome>', (Request _, String nome) => _arquivo(cartazes.arquivo(nome)))
       ..get('/galeria/<arquivo>', _fotoGaleria)
+      ..get('/momentos/<arquivo>', _arquivoMomento)
       ..get('/fundo-tv/<arquivo>', _imagemFundoTv)
       ..post('/api/login', _login)
       ..post('/api/logout', _logout)
@@ -810,6 +815,16 @@ class Servidor {
       ..put('/api/galeria/ordem', _ordenarGaleria)
       ..put('/api/galeria/<id>', _atualizarFoto)
       ..delete('/api/galeria/<id>', _excluirFoto)
+      // Momentos (fotos e vídeos dos eventos, estilo stories na página inicial)
+      ..get('/api/momentos', (Request _) => _json(_listaMomentos()))
+      ..post('/api/momentos', _criarMomento)
+      ..put('/api/momentos/<id>/ordem', _ordenarMidias)
+      ..post('/api/momentos/<id>/midias', _enviarMidia)
+      ..put('/api/momentos/<id>/midias/<mid>/capa', _capaMidia)
+      ..put('/api/momentos/<id>/midias/<mid>', _atualizarMidia)
+      ..delete('/api/momentos/<id>/midias/<mid>', _excluirMidia)
+      ..put('/api/momentos/<id>', _atualizarMomento)
+      ..delete('/api/momentos/<id>', _excluirMomento)
       // Holyrics e manutenção
        ..post('/api/holyrics/<acao>', _holyrics)
       // Tablet falando direto com o agente na rede da igreja (pareamento feito com internet)
@@ -6045,6 +6060,288 @@ class Servidor {
         headers: {'content-type': 'image/jpeg', 'cache-control': 'public, max-age=31536000, immutable'});
   }
 
+  // ---------- Momentos (fotos e vídeos dos eventos) ----------
+
+  static Map<String, dynamic> _midiaJson(Map<String, dynamic> m) => {
+        ...m,
+        'url': '/momentos/${m['arquivo']}',
+        if (m['miniatura'] != null) 'urlMiniatura': '/momentos/${m['miniatura']}',
+        if (m['capa'] != null) 'urlCapa': '/momentos/${m['capa']}',
+      };
+
+  Map<String, dynamic> _momentoJson(Map<String, dynamic> m, {Set<String> naFaixa = const {}}) => {
+        ...m,
+        'midias': [for (final x in _midiasDe(m)) _midiaJson(x)],
+        'naFaixa': naFaixa.contains(m['id']),
+      };
+
+  static List<Map<String, dynamic>> _midiasDe(Map<String, dynamic> m) =>
+      [for (final x in (m['midias'] as List? ?? const [])) Map<String, dynamic>.from(x as Map)];
+
+  Future<void> _filaMomentos = Future.value();
+
+  /// Lê o momento atual, aplica [mudar] e grava, um de cada vez (envios simultâneos não se
+  /// sobrescrevem). [mudar] devolve o documento novo, ou null para não gravar nada.
+  /// Devolve o documento gravado, ou null se o momento não existe ou nada mudou.
+  Future<Map<String, dynamic>?> _mudarMomento(String id, Map<String, dynamic>? Function(Map<String, dynamic> atual) mudar) {
+    final operacao = _filaMomentos.then((_) async {
+      final atual = store.buscar('momentos', id);
+      if (atual == null) return null;
+      final doc = mudar(atual);
+      if (doc != null) await store.salvar('momentos', doc);
+      return doc;
+    });
+    _filaMomentos = operacao.then((_) {}, onError: (_) {});
+    return operacao;
+  }
+
+  /// Todos os momentos para o painel, mais recentes primeiro.
+  List<Map<String, dynamic>> _listaMomentos() {
+    final todos = store.listar('momentos').toList();
+    final naFaixa = {for (final m in momentosDaFaixa(todos, _agora())) m['id'] as String};
+    todos.sort((a, b) {
+      final c = ((b['data'] as String?) ?? '').compareTo((a['data'] as String?) ?? '');
+      return c != 0 ? c : ((b['criadoEm'] as String?) ?? '').compareTo((a['criadoEm'] as String?) ?? '');
+    });
+    return [for (final m in todos) _momentoJson(m, naFaixa: naFaixa)];
+  }
+
+  /// Valida título e data do corpo; devolve a mensagem de erro ou null.
+  static String? _validarMomento(Map<String, dynamic> corpo, {required bool novo}) {
+    final titulo = corpo['titulo'];
+    if (novo || corpo.containsKey('titulo')) {
+      if (titulo is! String || titulo.trim().isEmpty) return 'Informe o nome do evento.';
+      if (titulo.trim().length > Momentos.tituloMaximo) return 'Nome muito longo (máximo ${Momentos.tituloMaximo} letras).';
+    }
+    if ((novo || corpo.containsKey('data')) && lerDataMomento(corpo['data']) == null) return 'Data inválida.';
+    if (corpo.containsKey('ativo') && corpo['ativo'] is! bool) return '"ativo" deve ser verdadeiro ou falso.';
+    return null;
+  }
+
+  /// Corpo: {"titulo", "data": "AAAA-MM-DD"}.
+  Future<Response> _criarMomento(Request req) async {
+    final corpo = await _corpo(req);
+    final erro = _validarMomento(corpo, novo: true);
+    if (erro != null) return _erro(400, erro);
+    final doc = <String, dynamic>{
+      'id': novoId(),
+      'titulo': (corpo['titulo'] as String).trim(),
+      'data': corpo['data'],
+      'ativo': true,
+      'midias': <Map<String, dynamic>>[],
+      'criadoEm': _agora().toIso8601String(),
+    };
+    await store.salvar('momentos', doc);
+    return _json(_momentoJson(doc), status: 201);
+  }
+
+  /// Corpo: {"titulo", "data", "ativo"} (só os campos a mudar).
+  Future<Response> _atualizarMomento(Request req, String id) async {
+    if (store.buscar('momentos', id) == null) return _erro(404, 'Momento não encontrado.');
+    final corpo = await _corpo(req);
+    final erro = _validarMomento(corpo, novo: false);
+    if (erro != null) return _erro(400, erro);
+    final doc = await _mudarMomento(id, (atual) => {
+          ...atual,
+          if (corpo['titulo'] is String) 'titulo': (corpo['titulo'] as String).trim(),
+          if (corpo.containsKey('data')) 'data': corpo['data'],
+          if (corpo['ativo'] is bool) 'ativo': corpo['ativo'],
+        });
+    if (doc == null) return _erro(404, 'Momento não encontrado.');
+    return _json(_momentoJson(doc));
+  }
+
+  Future<Response> _excluirMomento(Request _, String id) async {
+    Map<String, dynamic>? removido;
+    final operacao = _filaMomentos.then((_) async {
+      removido = store.buscar('momentos', id);
+      if (removido != null) await store.excluir('momentos', id);
+    });
+    _filaMomentos = operacao.then((_) {}, onError: (_) {});
+    await operacao;
+    if (removido == null) return _erro(404, 'Momento não encontrado.');
+    await momentos.excluir([for (final x in _midiasDe(removido!)) ...Momentos.arquivosDa(x)]);
+    return _json({'ok': true});
+  }
+
+  /// Corpo: o arquivo (foto JPG/PNG ou vídeo MP4/WebM). ?legenda= e ?duracao= (segundos) opcionais.
+  Future<Response> _enviarMidia(Request req, String id) async {
+    final atual = store.buscar('momentos', id);
+    if (atual == null) return _erro(404, 'Momento não encontrado.');
+    final cheio = 'Este momento já tem ${Momentos.midiasPorMomento} fotos e vídeos. Exclua algum antes de enviar outro.';
+    if (_midiasDe(atual).length >= Momentos.midiasPorMomento) return _erro(400, cheio);
+    final legenda = (req.url.queryParameters['legenda'] ?? '').trim();
+    if (legenda.length > Momentos.legendaMaxima) return _erro(400, 'Legenda muito longa (máximo ${Momentos.legendaMaxima} letras).');
+    final duracao = double.tryParse(req.url.queryParameters['duracao'] ?? '');
+    final tamanho = req.contentLength;
+    if (tamanho != null && tamanho > Momentos.videoMaximo) return _erro(413, 'Arquivo maior que 80 MB.');
+
+    // Lê o começo para saber se é foto ou vídeo; o vídeo vai direto para o disco.
+    final partes = StreamIterator(req.read());
+    final inicio = BytesBuilder(copy: false);
+    while (inicio.length < 12 && await partes.moveNext()) {
+      inicio.add(partes.current);
+    }
+    final primeiro = inicio.takeBytes();
+    Stream<List<int>> resto() async* {
+      while (await partes.moveNext()) {
+        yield partes.current;
+      }
+    }
+
+    final Map<String, dynamic> midia;
+    try {
+      if (Momentos.tipoVideo(primeiro) != null) {
+        final nome = await momentos.salvarVideo(primeiro, resto());
+        midia = {
+          'tipo': 'video',
+          'arquivo': nome,
+          if (duracao != null && duracao.isFinite && duracao > 0) 'duracao': (duracao * 10).round() / 10,
+        };
+      } else {
+        final b = BytesBuilder(copy: false)..add(primeiro);
+        await for (final parte in resto()) {
+          b.add(parte);
+          if (b.length > Momentos.fotoMaxima) return _erro(413, 'Foto maior que 15 MB.');
+        }
+        final r = await momentos.salvarFoto(b.takeBytes());
+        midia = {'tipo': 'foto', 'arquivo': r.arquivo, 'miniatura': r.miniatura, 'largura': r.largura, 'altura': r.altura};
+      }
+    } on FormatException catch (e) {
+      return _erro(e.message.startsWith('Vídeo maior') ? 413 : 400, e.message);
+    }
+    midia
+      ..['id'] = novoId()
+      ..['legenda'] = legenda
+      ..['criadoEm'] = _agora().toIso8601String();
+    var lotado = false;
+    final doc = await _mudarMomento(id, (atual) {
+      final lista = _midiasDe(atual);
+      if (lista.length >= Momentos.midiasPorMomento) {
+        lotado = true;
+        return null;
+      }
+      return {...atual, 'midias': [...lista, midia]};
+    });
+    if (doc == null) {
+      await momentos.excluir(Momentos.arquivosDa(midia));
+      return lotado ? _erro(400, cheio) : _erro(404, 'Momento não encontrado.');
+    }
+    return _json(_midiaJson(midia), status: 201);
+  }
+
+  /// Mídia [mid] do momento [id], ou null.
+  Map<String, dynamic>? _midia(String id, String mid) {
+    final m = store.buscar('momentos', id);
+    return m == null ? null : _midiasDe(m).where((x) => x['id'] == mid).firstOrNull;
+  }
+
+  /// Troca a mídia [mid] por [mudar] dela, na fila. Devolve a mídia nova (null: não existe).
+  Future<Map<String, dynamic>?> _mudarMidia(String id, String mid, Map<String, dynamic> Function(Map<String, dynamic>) mudar) async {
+    Map<String, dynamic>? nova;
+    await _mudarMomento(id, (atual) {
+      final lista = _midiasDe(atual);
+      final i = lista.indexWhere((x) => x['id'] == mid);
+      if (i < 0) return null;
+      lista[i] = nova = mudar(lista[i]);
+      return {...atual, 'midias': lista};
+    });
+    return nova;
+  }
+
+  /// Corpo: JPEG com um quadro do vídeo (gerado no navegador), usado como capa.
+  Future<Response> _capaMidia(Request req, String id, String mid) async {
+    final midia = _midia(id, mid);
+    if (midia == null) return _erro(404, 'Vídeo não encontrado.');
+    if (midia['tipo'] != 'video') return _erro(400, 'Só vídeos têm capa.');
+    final bytes = await _lerBytes(req, Momentos.fotoMaxima);
+    if (bytes == null) return _erro(413, 'Capa maior que 15 MB.');
+    final String nome;
+    try {
+      nome = await momentos.salvarCapa(bytes);
+    } on FormatException catch (e) {
+      return _erro(400, e.message);
+    }
+    String? antiga;
+    final nova = await _mudarMidia(id, mid, (x) {
+      antiga = x['capa'] as String?;
+      return {...x, 'capa': nome};
+    });
+    await momentos.excluir([nova == null ? nome : antiga]);
+    if (nova == null) return _erro(404, 'Vídeo não encontrado.');
+    return _json(_midiaJson(nova));
+  }
+
+  /// Corpo: {"legenda"}.
+  Future<Response> _atualizarMidia(Request req, String id, String mid) async {
+    if (_midia(id, mid) == null) return _erro(404, 'Foto ou vídeo não encontrado.');
+    final legenda = (await _corpo(req))['legenda'];
+    if (legenda is! String) return _erro(400, 'Envie a legenda.');
+    if (legenda.trim().length > Momentos.legendaMaxima) {
+      return _erro(400, 'Legenda muito longa (máximo ${Momentos.legendaMaxima} letras).');
+    }
+    final nova = await _mudarMidia(id, mid, (x) => {...x, 'legenda': legenda.trim()});
+    if (nova == null) return _erro(404, 'Foto ou vídeo não encontrado.');
+    return _json(_midiaJson(nova));
+  }
+
+  Future<Response> _excluirMidia(Request _, String id, String mid) async {
+    Map<String, dynamic>? removida;
+    await _mudarMomento(id, (atual) {
+      final lista = _midiasDe(atual);
+      removida = lista.where((x) => x['id'] == mid).firstOrNull;
+      if (removida == null) return null;
+      return {...atual, 'midias': lista.where((x) => x['id'] != mid).toList()};
+    });
+    if (removida == null) return _erro(404, 'Foto ou vídeo não encontrado.');
+    await momentos.excluir(Momentos.arquivosDa(removida!));
+    return _json({'ok': true});
+  }
+
+  /// Corpo: lista com os ids das mídias na nova ordem (as que faltarem vão para o fim).
+  Future<Response> _ordenarMidias(Request req, String id) async {
+    if (store.buscar('momentos', id) == null) return _erro(404, 'Momento não encontrado.');
+    final ids = jsonDecode(await req.readAsString());
+    if (ids is! List) return _erro(400, 'Envie a lista de ids.');
+    int pos(Map<String, dynamic> x) {
+      final i = ids.indexOf(x['id']);
+      return i < 0 ? ids.length : i;
+    }
+
+    await _mudarMomento(id, (atual) => {...atual, 'midias': _midiasDe(atual)..sort((a, b) => pos(a).compareTo(pos(b)))});
+    return _json({'ok': true});
+  }
+
+  /// GET /momentos/<arquivo> — foto ou vídeo público (nome aleatório: cache longo; vídeo com Range).
+  Future<Response> _arquivoMomento(Request req, String arquivo) async {
+    final f = momentos.arquivo(arquivo);
+    if (f == null || !await f.exists()) return Response.notFound('Não encontrado');
+    final tipo = arquivo.endsWith('.mp4') ? 'video/mp4' : arquivo.endsWith('.webm') ? 'video/webm' : 'image/jpeg';
+    return respostaComRange(req, f, tipo);
+  }
+
+  /// Momentos da faixa da página inicial, só com o que é público.
+  List<Map<String, dynamic>> _momentosPublicos() => [
+        for (final m in momentosDaFaixa(store.listar('momentos'), _agora()))
+          {
+            'id': m['id'],
+            'titulo': m['titulo'],
+            'data': m['data'],
+            'midias': [
+              for (final x in _midiasDe(m))
+                {
+                  'id': x['id'],
+                  'tipo': x['tipo'],
+                  'url': '/momentos/${x['arquivo']}',
+                  if (x['miniatura'] != null) 'miniatura': '/momentos/${x['miniatura']}',
+                  if (x['capa'] != null) 'capa': '/momentos/${x['capa']}',
+                  'legenda': x['legenda'] ?? '',
+                  if (x['duracao'] != null) 'duracao': x['duracao'],
+                },
+            ],
+          },
+      ];
+
   // ---------- Holyrics / backup / tempo real ----------
 
   Future<Response> _holyrics(Request req, String acao) async {
@@ -6670,6 +6967,7 @@ class Servidor {
               'altura': f['altura'],
             },
       ],
+      'momentos': _momentosPublicos(),
       'cultos': lerCultos(c.siteCultos),
       // Devocional da semana: o mais recente publicado (some se não houver nenhum).
       if (devocionais.destaque() case final d?) 'devocional': d,

@@ -12,6 +12,7 @@
 <meta name="apple-mobile-web-app-title" content="DiakoHub">
 <meta name="description" content="Avisos, agenda, horários dos cultos e pedidos de oração.">
 <link rel="stylesheet" href="/estilo.css?v=5">
+<link rel="stylesheet" href="/momentos-inicio.css?v=1">
 <style>
   .topo-site { background: var(--superficie); border-bottom: 1px solid var(--linha); }
   .topo-site .dentro { max-width: 1120px; margin: 0 auto; padding: 14px 20px; display: flex; flex-wrap: wrap; align-items: center; gap: 12px 24px; }
@@ -229,6 +230,7 @@
   </div>
 </header>
 <div id="urgentes"></div>
+<section class="momentos" id="momentos" aria-labelledby="momentos-t" hidden></section>
 <section class="capa" id="capa" aria-roledescription="carrossel" aria-label="Fotos da igreja" hidden></section>
 
 <main class="conteudo" id="conteudo">
@@ -260,6 +262,7 @@
   </div>
 </dialog>
 
+<script src="/momentos-inicio.js?v=1"></script>
 <script>
   'use strict';
   /** Cria elementos sem innerHTML (o conteúdo vem do painel). */
@@ -419,6 +422,7 @@
         el('p', {}, el('strong', {}, u.titulo.replace(/[.!?]?$/, '.')), u.texto ? ' ' + u.texto : '')))));
 
     montarCarrossel(s.galeria || []);
+    if (window.MomentosInicio) MomentosInicio.montar(s.momentos || [], $('momentos'));
 
     const principal = [];
     $('avisos').replaceChildren();

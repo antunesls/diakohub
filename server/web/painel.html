@@ -18,6 +18,7 @@
 <link rel="stylesheet" href="/bazar.css?v=10">
 <link rel="stylesheet" href="/patrimonio.css?v=5">
 <link rel="stylesheet" href="/acessos-escala.css?v=3">
+<link rel="stylesheet" href="/momentos.css?v=1">
 <style>
   .topo {
     display: flex; flex-wrap: wrap; align-items: center; gap: 16px;
@@ -1252,6 +1253,27 @@
       <div class="grade-galeria" id="lista-galeria"></div>
     </section>
 
+    <section data-painel="momentos" hidden>
+      <div id="mo-tela-lista">
+        <div class="barra">
+          <span class="dica">Fotos e vídeos dos eventos. Aparecem como bolinhas no topo da página inicial por 30 dias depois da data; depois ficam guardados aqui.</span>
+          <span class="espaco"></span>
+          <button class="botao" type="button" id="mo-novo">Novo momento</button>
+        </div>
+        <form id="mo-form-novo" class="mo-form-novo" hidden>
+          <label for="mo-novo-titulo">Nome do evento<input id="mo-novo-titulo" type="text" maxlength="60" required placeholder="Ex.: Batismo nas águas"></label>
+          <label for="mo-novo-data">Data<input id="mo-novo-data" type="date" required></label>
+          <div class="acoes">
+            <button class="botao" type="submit">Criar e enviar fotos</button>
+            <button class="botao secundario" type="button" id="mo-novo-cancelar">Cancelar</button>
+          </div>
+        </form>
+        <p id="mo-resultado" role="status"></p>
+        <div class="mo-lista" id="mo-lista"></div>
+      </div>
+      <div id="mo-detalhe" hidden></div>
+    </section>
+
     <section data-painel="patrimonio" hidden>
       <div class="pt-topo">
         <div><p class="pt-sobretitulo" id="pt-sobretitulo">Todas as áreas autorizadas</p><h1>Equipamentos</h1></div>
@@ -2408,7 +2430,7 @@
 <script src="/comum.js?v=7"></script>
 <script src="/primeiro-acesso.js?v=1"></script>
 <script src="/form-visitante.js?v=2"></script>
-<script src="/menu-lateral.js?v=19"></script>
+<script src="/menu-lateral.js?v=20"></script>
 <script src="/gestao-casa.js?v=4"></script>
 <script src="/atas.js?v=3"></script>
 <script src="/encontros.js?v=7"></script>
@@ -2418,7 +2440,8 @@
 <script src="/casais.js?v=11"></script>
 <script src="/devocionais.js?v=5"></script>
 <script src="/aniversarios-inicio.js?v=1"></script>
-<script src="/painel.js?v=49"></script>
+<script src="/momentos.js?v=1"></script>
+<script src="/painel.js?v=50"></script>
 <script src="/certificado.js?v=1"></script>
 <script src="/acessos-escala.js?v=7"></script>
 <script src="/ministerios.js?v=3"></script>

@@ -1,0 +1,41 @@
+/* Aba Momentos do painel (fotos e vídeos dos eventos). */
+.mo-form-novo { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); gap: 12px; align-items: end; margin-bottom: 16px;
+  padding: 16px; background: var(--superficie); border: 1px solid var(--linha); border-radius: var(--raio); }
+.mo-form-novo label, .mo-campos label { display: flex; flex-direction: column; gap: 6px; font-size: 14px; font-weight: 600; }
+.mo-form-novo .acoes { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 8px; }
+.mo-lista { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 12px; }
+.mo-cartao { display: flex; align-items: center; gap: 14px; padding: 14px; text-align: left; font: inherit; color: inherit; cursor: pointer;
+  background: var(--superficie); border: 1px solid var(--linha); border-radius: var(--raio); min-height: 44px; }
+.mo-cartao:hover { border-color: var(--borda); }
+.mo-cartao:focus-visible { outline: 3px solid var(--primaria); outline-offset: 2px; }
+.mo-cartao.oculto { opacity: .7; }
+.mo-anel { flex: none; width: 64px; height: 64px; border-radius: 50%; padding: 3px; border: 3px solid var(--borda); box-sizing: border-box; }
+.mo-anel.no-ar { border-color: var(--primaria); }
+.mo-anel img, .mo-anel .mo-sem-capa { width: 100%; height: 100%; border-radius: 50%; object-fit: cover; display: block; }
+.mo-sem-capa { display: block; background: var(--neutro); }
+.mo-cartao-texto { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.mo-cartao-texto strong { font-size: 16px; overflow-wrap: anywhere; }
+.mo-situacao { font-size: 13px; font-weight: 600; color: var(--suave); margin: 0; }
+.mo-situacao.no-ar { color: var(--ok); }
+.mo-situacao.oculto { color: #8a2d07; }
+.mo-campos { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); gap: 12px; margin-bottom: 8px; }
+.mo-enviar { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin: 14px 0 6px; }
+.mo-enviar .botao { min-height: 52px; }
+.mo-progresso { display: flex; flex-direction: column; gap: 6px; margin: 10px 0; font-size: 14px; }
+.mo-progresso[hidden] { display: none; }
+.mo-progresso progress { width: 100%; height: 10px; accent-color: var(--primaria); }
+.mo-midias { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 12px; margin-top: 12px; }
+.mo-midia { background: var(--superficie); border: 1px solid var(--linha); border-radius: var(--raio); overflow: hidden; display: flex; flex-direction: column; }
+.mo-midia-img { position: relative; display: block; aspect-ratio: 4 / 5; overflow: hidden; background: #2f4a47; }
+.mo-midia-img img, .mo-midia-img .mo-sem-capa { width: 100%; height: 100%; object-fit: cover; display: block; background: #2f4a47; }
+.mo-play { position: absolute; inset: 0; margin: auto; width: 48px; height: 48px; border-radius: 50%; background: rgba(18, 19, 24, .7);
+  color: #fff; display: flex; align-items: center; justify-content: center; font-size: 18px; padding-left: 3px; box-sizing: border-box; }
+.mo-midia-corpo { padding: 10px 12px 12px; display: flex; flex-direction: column; gap: 8px; }
+.mo-midia-corpo input { padding: 9px 12px; font-size: 14px; }
+.mo-midia-corpo .acoes { display: flex; flex-wrap: wrap; gap: 6px; }
+@media (max-width: 600px) {
+  .mo-form-novo, .mo-campos { grid-template-columns: 1fr; }
+  .mo-enviar { grid-template-columns: 1fr 1fr; }
+  .mo-enviar .botao:last-of-type { grid-column: 1 / -1; }
+  .mo-midias { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}

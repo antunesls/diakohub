@@ -16,6 +16,7 @@ import 'limpeza_escalas.dart' show prefixoConvidado;
 import 'artes_qr.dart';
 import 'fundos_tv.dart';
 import 'galeria.dart';
+import 'momentos.dart';
 import 'qr_oracao.dart';
 import 'materiais.dart';
 import 'repertorio.dart';
@@ -147,6 +148,16 @@ class Backup {
       await for (final e in dirGaleria.list()) {
         final nome = p.basename(e.path);
         if (e is File && Galeria.nomeValido(nome)) arquivo.add(ArchiveFile.bytes('galeria/$nome', await e.readAsBytes()));
+      }
+    }
+    // Momentos: só as fotos e capas (.jpg). Os vídeos ficam de fora: o zip é montado em memória.
+    final dirMomentos = Directory(Momentos(pastaDados).pasta);
+    if (await dirMomentos.exists()) {
+      await for (final e in dirMomentos.list()) {
+        final nome = p.basename(e.path);
+        if (e is File && Momentos.nomeValido(nome) && !Momentos.ehVideo(nome)) {
+          arquivo.add(ArchiveFile.bytes('momentos/$nome', await e.readAsBytes()));
+        }
       }
     }
     final dirFundos = Directory(FundosTv(pastaDados).pasta);
@@ -463,6 +474,17 @@ class Restauracao {
                   !Galeria.nomeValido(doc['miniatura'] as String? ?? '')) {
                 throw const FormatException('Foto da galeria inválida.');
               }
+            case 'momentos':
+              if (doc['id'] is! String || doc['titulo'] is! String || lerDataMomento(doc['data']) == null) {
+                throw const FormatException('Momento inválido.');
+              }
+              for (final m in (doc['midias'] as List? ?? const [])) {
+                final midia = m as Map;
+                if (!Momentos.nomeValido(midia['arquivo'] as String? ?? '') ||
+                    [midia['miniatura'], midia['capa']].any((n) => n != null && !Momentos.nomeValido(n as String))) {
+                  throw const FormatException('Foto ou vídeo de momento inválido.');
+                }
+              }
             case 'visitas':
               Visita.fromJson(doc);
             case 'escalas':
@@ -540,6 +562,14 @@ class Restauracao {
       temPastaGaleria = true;
       final nome = f.name.substring('galeria/'.length);
       if (Galeria.nomeValido(nome)) fotos[nome] = f.content;
+    }
+    final fotosMomentos = <String, List<int>>{};
+    var temPastaMomentos = false;
+    for (final f in arquivo.files) {
+      if (!f.isFile || !f.name.startsWith('momentos/')) continue;
+      temPastaMomentos = true;
+      final nome = f.name.substring('momentos/'.length);
+      if (Momentos.nomeValido(nome) && !Momentos.ehVideo(nome)) fotosMomentos[nome] = f.content;
     }
     final fundos = <String, List<int>>{};
     var temPastaFundos = false;
@@ -666,6 +696,18 @@ class Restauracao {
       }
       resumo.fotosGaleria = fotos.keys.where((k) => !k.endsWith('-m.jpg')).length;
       store.avisar('galeria');
+    }
+    // Fotos dos momentos (os vídeos não vão no backup: os que estão no servidor ficam).
+    if (temPastaMomentos) {
+      final dir = Directory(Momentos(pastaDados).pasta);
+      await dir.create(recursive: true);
+      await for (final e in dir.list()) {
+        final nome = p.basename(e.path);
+        if (e is File && Momentos.nomeValido(nome) && !Momentos.ehVideo(nome)) await e.delete();
+      }
+      for (final f in fotosMomentos.entries) {
+        await File(p.join(dir.path, f.key)).writeAsBytes(f.value, flush: true);
+      }
     }
     // Fundos das TVs (backups de antes deles mantêm os atuais).
     if (temPastaFundos) {

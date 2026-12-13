@@ -58,6 +58,7 @@ enum Permissao {
   agendaEditar('Criar e editar eventos da agenda', AreaPermissao.comunicacao, ''),
   cartazes('Cartazes', AreaPermissao.comunicacao, ''),
   galeria('Galeria do site', AreaPermissao.comunicacao, 'Fotos do carrossel da página inicial.'),
+  momentos('Momentos do site', AreaPermissao.comunicacao, 'Fotos e vídeos dos eventos na faixa de bolinhas do topo da página inicial.'),
   gestaoCasa('Gestão da Casa: pendências, compras e manutenção', AreaPermissao.gestao, ''),
   patrimonio('Abrir o Patrimônio', AreaPermissao.gestao, 'Os bens dependem dos acessos por ministério, concedidos no próprio módulo. Esta permissão sozinha não libera bens.'),
   patrimonioGeral('Gestão geral do Patrimônio', AreaPermissao.gestao, 'Gerencia bens de todos os ministérios e da Igreja / Uso geral; concede acessos locais de Gestão e Consulta.'),
@@ -139,7 +140,7 @@ enum PerfilPadrao {
   administrador('Administrador', 'Tudo, inclusive configurações, backup e usuários.', {
     Permissao.patrimonioGeral,
     ..._base, Permissao.motivosParticulares, Permissao.motivosEditar, Permissao.mensagens, Permissao.agendaEditar,
-    Permissao.galeria, Permissao.membros, Permissao.gestaoCasa, Permissao.resumo, Permissao.projetar, Permissao.admin, Permissao.usuarios,
+    Permissao.galeria, Permissao.momentos, Permissao.membros, Permissao.gestaoCasa, Permissao.resumo, Permissao.projetar, Permissao.admin, Permissao.usuarios,
     Permissao.visitantes, Permissao.visitantesHistorico, Permissao.visitantesCadastrar, Permissao.escalasVer, ..._todasEscalas,
     Permissao.minhaEscala, Permissao.indisponibilidade,
     Permissao.acessosEscala, Permissao.palavras, Permissao.palavrasTodas, Permissao.atas, Permissao.atasSigilosas,
@@ -148,7 +149,7 @@ enum PerfilPadrao {
   }),
   pastor('Pastor', 'Todo o conteúdo, inclusive pedidos particulares. Sem configurações técnicas.', {
     ..._base, Permissao.motivosParticulares, Permissao.motivosEditar, Permissao.mensagens, Permissao.agendaEditar,
-    Permissao.galeria, Permissao.membros, Permissao.gestaoCasa, Permissao.resumo, Permissao.projetar,
+    Permissao.galeria, Permissao.momentos, Permissao.membros, Permissao.gestaoCasa, Permissao.resumo, Permissao.projetar,
     Permissao.visitantes, Permissao.visitantesHistorico, Permissao.visitantesCadastrar, Permissao.escalasVer, ..._todasEscalas,
     Permissao.minhaEscala, Permissao.indisponibilidade,
     Permissao.palavras, Permissao.palavrasTodas, Permissao.atas, Permissao.atasSigilosas,
@@ -162,8 +163,8 @@ enum PerfilPadrao {
     Permissao.minhaEscala, Permissao.indisponibilidade, Permissao.acessosEscala, Permissao.atas, Permissao.ministerios, Permissao.casais,
     Permissao.encontros,
   }),
-  midia('Mídia', 'Cartazes, galeria do site, recados e projeção no telão.', {
-    ..._base, Permissao.galeria, Permissao.projetar, ..._verPastoralELouvor,
+  midia('Mídia', 'Cartazes, galeria e momentos do site, recados e projeção no telão.', {
+    ..._base, Permissao.galeria, Permissao.momentos, Permissao.projetar, ..._verPastoralELouvor,
   }),
   telao('Telão (tablet)', 'Operar o telão no culto: recados, pedidos públicos, boas-vindas e projeção.', {
     ..._base, Permissao.projetar, Permissao.visitantes, Permissao.visitantesHistorico, ..._verPastoralELouvor,
@@ -328,6 +329,7 @@ Permissao permissaoDaRota(String metodo, String caminho) {
   if (caminho == 'api/agenda') return Permissao.agendaVer;
   if (comeca('api/cartazes')) return Permissao.cartazes;
   if (comeca('api/galeria')) return Permissao.galeria;
+  if (comeca('api/momentos')) return Permissao.momentos;
   if (comeca('api/membros')) return Permissao.membros;
   if (comeca('api/casais')) return leitura ? Permissao.casais : Permissao.casaisGerenciar;
   // Encontros e inscrições são uma área própria: não exigem vínculo de casal.
