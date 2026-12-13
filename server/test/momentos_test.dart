@@ -211,6 +211,36 @@ void main() {
       expect((await chamar('GET', '/momentos/..%2Fmomentos.json', login: false)).$1, 404);
     });
 
+    test('link compartilhado traz a prévia (Open Graph) do momento', () async {
+      File(p.join(tmp.path, 'web', 'inicio.html'))
+          .writeAsStringSync('<!doctype html><html><head><title>Igreja</title></head><body></body></html>');
+      final (_, m, _) = await chamar('POST', '/api/momentos', json: {'titulo': 'Café & "comunhão"', 'data': '2026-12-13'});
+      await chamar('POST', '/api/momentos/${m['id']}/midias', bytes: jpeg(1600, 1200));
+      await chamar('POST', '/api/momentos/${m['id']}/midias', bytes: jpeg(800, 600));
+
+      final (st, html, h) = await chamar('GET', '/?momento=${m['id']}', login: false);
+      expect(st, 200);
+      expect(h['content-type'], startsWith('text/html'));
+      final texto = utf8.decode(html as List<int>);
+      expect(texto, contains('<meta property="og:title" content="Café &amp; &quot;comunhão&quot;">'));
+      expect(texto, contains('2 fotos · 13/12/2026'));
+      expect(texto, contains('og:image" content="http://192.168.0.10:8080/momentos/${m['id']}/previa.jpg"'));
+      expect(texto, contains('<title>Café &amp; &quot;comunhão&quot; · '));
+
+      final (stImg, previa, hImg) = await chamar('GET', '/momentos/${m['id']}/previa.jpg', login: false);
+      expect(stImg, 200);
+      expect(hImg['content-type'], 'image/jpeg');
+      final imagem = img.decodeJpg(Uint8List.fromList(previa as List<int>))!;
+      expect((imagem.width, imagem.height), (larguraPrevia, alturaPrevia));
+
+      // Sem momento (ou momento oculto): prévia da igreja, sem o título do momento.
+      await chamar('PUT', '/api/momentos/${m['id']}', json: {'ativo': false});
+      final (_, semMomento, _) = await chamar('GET', '/?momento=${m['id']}', login: false);
+      expect(utf8.decode(semMomento as List<int>), isNot(contains('Café')));
+      expect(utf8.decode(semMomento), contains('og:title'));
+      expect((await chamar('GET', '/momentos/${m['id']}/previa.jpg', login: false)).$1, 404);
+    });
+
     test('limite de mídias por momento', () async {
       final (_, m, _) = await chamar('POST', '/api/momentos', json: {'titulo': 'Retiro', 'data': '2026-12-13'});
       await store.salvar('momentos', {

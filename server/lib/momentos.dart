@@ -3,6 +3,7 @@ import 'dart:isolate';
 import 'dart:math';
 import 'dart:typed_data';
 
+import 'package:image/image.dart' as img;
 import 'package:path/path.dart' as p;
 import 'package:shelf/shelf.dart';
 
@@ -166,4 +167,82 @@ Future<Response> respostaComRange(Request req, File f, String tipo) async {
   return Response(206,
       body: req.method == 'HEAD' ? null : f.openRead(inicio, fim + 1),
       headers: {...headers, 'content-range': 'bytes $inicio-$fim/$tamanho', 'content-length': '${fim - inicio + 1}'});
+}
+
+// ---------- Prévia do link (WhatsApp, Facebook, Telegram...) ----------
+
+/// Largura e altura da imagem da prévia: o formato que o WhatsApp mostra grande.
+const larguraPrevia = 1200, alturaPrevia = 630;
+
+String _escaparHtml(String s) => s
+    .replaceAll('&', '&amp;')
+    .replaceAll('<', '&lt;')
+    .replaceAll('>', '&gt;')
+    .replaceAll('"', '&quot;')
+    .replaceAll("'", '&#39;');
+
+/// Etiquetas Open Graph para a prévia do link. Os robôs dos aplicativos não rodam JavaScript:
+/// só leem o HTML que o servidor manda.
+String etiquetasPrevia({
+  required String titulo,
+  required String descricao,
+  required String url,
+  required String site,
+  String? imagem,
+  int? largura,
+  int? altura,
+}) {
+  final t = _escaparHtml(titulo), d = _escaparHtml(descricao);
+  return [
+    '<meta property="og:type" content="website">',
+    '<meta property="og:locale" content="pt_BR">',
+    '<meta property="og:site_name" content="${_escaparHtml(site)}">',
+    '<meta property="og:title" content="$t">',
+    '<meta property="og:description" content="$d">',
+    '<meta property="og:url" content="${_escaparHtml(url)}">',
+    if (imagem != null) ...[
+      '<meta property="og:image" content="${_escaparHtml(imagem)}">',
+      if (imagem.startsWith('https://')) '<meta property="og:image:secure_url" content="${_escaparHtml(imagem)}">',
+      '<meta property="og:image:type" content="${imagem.endsWith('.png') ? 'image/png' : 'image/jpeg'}">',
+      if (largura != null) '<meta property="og:image:width" content="$largura">',
+      if (altura != null) '<meta property="og:image:height" content="$altura">',
+      '<meta property="og:image:alt" content="$t">',
+    ],
+    '<meta name="twitter:card" content="${imagem != null && (largura ?? 0) >= 600 ? 'summary_large_image' : 'summary'}">',
+  ].join('\n');
+}
+
+/// Põe [etiquetas] no fim do <head> e troca o <title> (se [titulo] vier).
+String comPrevia(String html, String etiquetas, {String? titulo}) {
+  var r = html;
+  if (titulo != null) r = r.replaceFirst(RegExp(r'<title>[^<]*</title>'), '<title>${_escaparHtml(titulo)}</title>');
+  final i = r.indexOf('</head>');
+  return i < 0 ? r : '${r.substring(0, i)}$etiquetas\n${r.substring(i)}';
+}
+
+/// Recorta a foto para 1200×630 (centro), em JPEG leve: o WhatsApp ignora imagens pesadas.
+Uint8List imagemPrevia(Uint8List jpeg) {
+  final foto = img.decodeJpg(jpeg);
+  if (foto == null) throw const FormatException('Imagem inválida.');
+  final escala = max(larguraPrevia / foto.width, alturaPrevia / foto.height);
+  final redimensionada = img.copyResize(foto,
+      width: (foto.width * escala).ceil(), height: (foto.height * escala).ceil(), interpolation: img.Interpolation.average);
+  final recorte = img.copyCrop(redimensionada,
+      x: (redimensionada.width - larguraPrevia) ~/ 2,
+      y: (redimensionada.height - alturaPrevia) ~/ 2,
+      width: larguraPrevia,
+      height: alturaPrevia);
+  return img.encodeJpg(recorte, quality: 78);
+}
+
+/// Texto da prévia: "8 fotos · 13/12/2026" ou "1 vídeo · 13/12/2026".
+String descricaoMomento(Map<String, dynamic> m) {
+  final midias = (m['midias'] as List? ?? const []).cast<Map>();
+  final fotos = midias.where((x) => x['tipo'] == 'foto').length, videos = midias.length - fotos;
+  final partes = [
+    if (fotos > 0) '$fotos ${fotos == 1 ? 'foto' : 'fotos'}',
+    if (videos > 0) '$videos ${videos == 1 ? 'vídeo' : 'vídeos'}',
+  ];
+  final data = (m['data'] as String).split('-').reversed.join('/');
+  return [...partes, data].join(' · ');
 }

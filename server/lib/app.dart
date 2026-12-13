@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:isolate';
 import 'dart:typed_data';
 
 import 'package:diako_core/diako_core.dart';
@@ -284,7 +285,7 @@ class Servidor {
   Handler get handler {
     final r = Router()
       // Página inicial pública (desligada no /admin: vai direto ao painel, como antes).
-      ..get('/', (Request _) => cfg?.siteAtivo == true ? _pagina('inicio.html') : Response.found('/painel'))
+      ..get('/', _paginaInicial)
       ..get('/api/public/inicio', _inicio)
       ..get('/api/public/eventos/<arquivo>', _icsEvento)
       ..get('/agenda.ics', _icsAgenda)
@@ -379,6 +380,7 @@ class Servidor {
       })
       ..get('/cartazes/<nome>', (Request _, String nome) => _arquivo(cartazes.arquivo(nome)))
       ..get('/galeria/<arquivo>', _fotoGaleria)
+      ..get('/momentos/<id>/previa.jpg', _imagemPreviaMomento)
       ..get('/momentos/<arquivo>', _arquivoMomento)
       ..get('/fundo-tv/<arquivo>', _imagemFundoTv)
       ..post('/api/login', _login)
@@ -6318,6 +6320,87 @@ class Servidor {
     if (f == null || !await f.exists()) return Response.notFound('Não encontrado');
     final tipo = arquivo.endsWith('.mp4') ? 'video/mp4' : arquivo.endsWith('.webm') ? 'video/webm' : 'image/jpeg';
     return respostaComRange(req, f, tipo);
+  }
+
+  /// Endereço público para links completos (prévia do WhatsApp exige endereço absoluto).
+  String _enderecoPublico(Request req) {
+    final base = _urlBase;
+    if (base.startsWith('http')) return base.replaceFirst(RegExp(r'/+$'), '');
+    final u = req.requestedUri;
+    return '${u.scheme}://${u.authority}';
+  }
+
+  /// Momento da faixa (público) pelo id, ou null.
+  Map<String, dynamic>? _momentoPublico(String? id) => id == null || id.isEmpty
+      ? null
+      : momentosDaFaixa(store.listar('momentos'), _agora()).where((m) => m['id'] == id).firstOrNull;
+
+  /// GET / — página inicial. Com ?momento=<id>, já vem com a prévia do link (WhatsApp etc.)
+  /// daquele momento; sem, a prévia mostra o nome da igreja.
+  Future<Response> _paginaInicial(Request req) async {
+    if (cfg?.siteAtivo != true) return Response.found('/painel');
+    final f = File(p.join(pastaWeb, 'inicio.html'));
+    if (!await f.exists()) return Response.notFound('Não encontrado');
+    final html = await f.readAsString();
+    final origem = _enderecoPublico(req);
+    final m = _momentoPublico(req.url.queryParameters['momento']);
+    final String pagina;
+    if (m != null) {
+      final temImagem = _midiasDe(m).any((x) => x['tipo'] == 'foto' || x['capa'] != null);
+      pagina = comPrevia(
+          html,
+          etiquetasPrevia(
+            titulo: m['titulo'] as String,
+            descricao: '${descricaoMomento(m)} · $nomeIgreja',
+            url: '$origem/?momento=${Uri.encodeQueryComponent(m['id'] as String)}',
+            site: nomeIgreja,
+            imagem: temImagem ? '$origem/momentos/${m['id']}/previa.jpg' : '$origem/icone-512.png',
+            largura: temImagem ? larguraPrevia : 512,
+            altura: temImagem ? alturaPrevia : 512,
+          ),
+          titulo: '${m['titulo']} · $nomeIgreja');
+    } else {
+      pagina = comPrevia(
+          html,
+          etiquetasPrevia(
+            titulo: nomeIgreja,
+            descricao: 'Avisos, agenda, horários dos cultos e pedidos de oração.',
+            url: '$origem/',
+            site: nomeIgreja,
+            imagem: '$origem/icone-512.png',
+            largura: 512,
+            altura: 512,
+          ));
+    }
+    return Response.ok(pagina, headers: {'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-cache'});
+  }
+
+  /// Prévias já geradas, pela foto de origem (a foto muda de nome quando é trocada).
+  final Map<String, Uint8List> _previas = {};
+
+  /// GET /momentos/<id>/previa.jpg — 1200×630 da primeira foto (ou capa do vídeo) do momento.
+  Future<Response> _imagemPreviaMomento(Request req, String id) async {
+    final m = _momentoPublico(id);
+    final origem = m == null
+        ? null
+        : _midiasDe(m)
+            .map((x) => x['tipo'] == 'foto' ? x['arquivo'] as String? : x['capa'] as String?)
+            .whereType<String>()
+            .firstOrNull;
+    final f = origem == null ? null : momentos.arquivo(origem);
+    if (f == null || !await f.exists()) return Response.notFound('Não encontrado');
+    var bytes = _previas[origem!];
+    if (bytes == null) {
+      final jpeg = await f.readAsBytes();
+      try {
+        bytes = await Isolate.run(() => imagemPrevia(jpeg));
+      } on FormatException {
+        return Response.notFound('Não encontrado');
+      }
+      if (_previas.length >= 30) _previas.remove(_previas.keys.first);
+      _previas[origem] = bytes!;
+    }
+    return Response.ok(bytes, headers: {'content-type': 'image/jpeg', 'cache-control': 'public, max-age=3600'});
   }
 
   /// Momentos da faixa da página inicial, só com o que é público.
