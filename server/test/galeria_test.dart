@@ -48,6 +48,25 @@ void main() {
     expect(img.decodeJpg(r.foto)!.getPixel(0, 0).r, greaterThan(240));
   });
 
+  test('foto de celular com outra imagem depois da principal (Samsung)', () {
+    final principal = jpeg(800, 600);
+    final extra = jpeg(200, 100);
+    final junto = Uint8List.fromList([...principal, ...extra]);
+    expect(imagemPrincipalJpeg(junto), principal);
+    expect(processarFoto(junto).largura, 800);
+
+    // Um EOI dentro de um segmento APP (miniatura do EXIF) não corta a foto.
+    final app1 = [0xFF, 0xE1, 0x00, 0x08, 0xFF, 0xD8, 0x00, 0x00, 0xFF, 0xD9];
+    final comApp = Uint8List.fromList([...principal.take(2), ...app1, ...principal.skip(2), ...extra]);
+    expect(imagemPrincipalJpeg(comApp).length, principal.length + app1.length);
+    expect(processarFoto(comApp).largura, 800);
+
+    // PNG e lixo passam intactos (e o lixo vira mensagem, não erro 500).
+    final png = Uint8List.fromList(img.encodePng(img.Image(width: 4, height: 4)));
+    expect(identical(imagemPrincipalJpeg(png), png), isTrue);
+    expect(() => processarFoto(Uint8List.fromList([0xFF, 0xD8, 0xFF, 0xC0, 0x00, 0x02, 0xFF, 0xD9])), throwsFormatException);
+  });
+
   test('nomes de arquivo aceitos', () {
     expect(Galeria.nomeValido('0123456789abcdef0123.jpg'), isTrue);
     expect(Galeria.nomeValido('0123456789abcdef0123-m.jpg'), isTrue);

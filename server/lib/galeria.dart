@@ -52,6 +52,51 @@ class Galeria {
   }
 }
 
+/// Só a imagem principal de um JPEG: corta no fim dela (marcador EOI depois dos dados).
+/// Celulares (Samsung, por exemplo) gravam outras imagens depois da principal no mesmo
+/// arquivo, e o decodificador recusa ("Duplicate JPG frame data found"). Lê a estrutura de
+/// segmentos, sem confundir com o EOI da miniatura que fica dentro do EXIF. Arquivo que não
+/// segue a estrutura volta inteiro.
+Uint8List imagemPrincipalJpeg(Uint8List b) {
+  final n = b.length;
+  if (n < 4 || b[0] != 0xFF || b[1] != 0xD8) return b;
+  var i = 2;
+  while (i + 1 < n) {
+    if (b[i] != 0xFF) return b;
+    while (i + 1 < n && b[i + 1] == 0xFF) {
+      i++; // bytes de preenchimento antes do marcador
+    }
+    if (i + 1 >= n) return b;
+    final m = b[i + 1];
+    i += 2;
+    if (m == 0xD9) return i == n ? b : Uint8List.sublistView(b, 0, i);
+    if (m == 0x01 || (m >= 0xD0 && m <= 0xD7)) continue; // marcadores sem tamanho
+    if (i + 1 >= n) return b;
+    final tamanho = (b[i] << 8) | b[i + 1];
+    if (tamanho < 2) return b;
+    i += tamanho;
+    if (m == 0xDA) {
+      // Dados da imagem até o próximo marcador de verdade (FF00 é byte escapado; FFD0–D7, reinício).
+      while (i + 1 < n) {
+        if (b[i] == 0xFF) {
+          final x = b[i + 1];
+          if (x == 0x00 || (x >= 0xD0 && x <= 0xD7)) {
+            i += 2;
+            continue;
+          }
+          if (x == 0xFF) {
+            i++;
+            continue;
+          }
+          break;
+        }
+        i++;
+      }
+    }
+  }
+  return b;
+}
+
 /// Deixa a foto de pé (orientação do celular), reduz para no máximo [larguraMaxima] px e
 /// regrava em JPEG sem os metadados EXIF (que podem trazer a localização GPS de onde foi tirada).
 ({Uint8List foto, Uint8List miniatura, int largura, int altura}) processarFoto(
@@ -59,13 +104,24 @@ class Galeria {
   int larguraMaxima = Galeria.larguraMaxima,
   int larguraMiniatura = Galeria.larguraMiniatura,
 }) {
+  bytes = imagemPrincipalJpeg(bytes);
   final decoder = img.findDecoderForData(bytes);
-  final info = decoder?.startDecode(bytes);
+  img.DecodeInfo? info;
+  try {
+    info = decoder?.startDecode(bytes);
+  } on img.ImageException {
+    info = null;
+  }
   if (decoder == null || info == null) throw const FormatException('Não foi possível ler a imagem.');
   if (info.width * info.height > Galeria.pixelsMaximos) {
     throw const FormatException('Foto com resolução alta demais. Reduza o tamanho e envie de novo.');
   }
-  var foto = decoder.decode(bytes);
+  img.Image? foto;
+  try {
+    foto = decoder.decode(bytes);
+  } on img.ImageException {
+    foto = null;
+  }
   if (foto == null) throw const FormatException('Não foi possível ler a imagem.');
   foto = img.bakeOrientation(foto);
   if (foto.hasAlpha) {
