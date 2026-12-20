@@ -362,6 +362,7 @@ class TrechoAnalisado {
     required this.texto,
     required this.referencias,
     this.destaques = const [],
+    this.imagens = const [],
   });
 
   final int numero;
@@ -372,12 +373,16 @@ class TrechoAnalisado {
   /// Frases marcadas com **…** para projetar no telão (o [texto] já vem sem as marcas).
   final List<String> destaques;
 
+  /// Imagens marcadas com [Imagem: legenda] neste trecho (ou em parágrafo só de imagens logo antes ou depois).
+  final List<ImagemNoTrecho> imagens;
+
   Map<String, dynamic> toJson() => {
         'numero': numero,
         'topico': topico,
         'texto': texto,
         'referencias': [for (final r in referencias) r.toJson()],
         if (destaques.isNotEmpty) 'destaques': destaques,
+        if (imagens.isNotEmpty) 'imagens': [for (final i in imagens) i.toJson()],
       };
 
   factory TrechoAnalisado.fromJson(Map<String, dynamic> j) => TrechoAnalisado(
@@ -388,6 +393,9 @@ class TrechoAnalisado {
           for (final r in j['referencias'] as List? ?? const []) ReferenciaNoTrecho.fromJson(Map<String, dynamic>.from(r as Map)),
         ],
         destaques: [for (final d in j['destaques'] as List? ?? const []) '$d'],
+        imagens: [
+          for (final i in j['imagens'] as List? ?? const []) ImagemNoTrecho.fromJson(Map<String, dynamic>.from(i as Map)),
+        ],
       );
 }
 
@@ -427,33 +435,170 @@ final _destaque = RegExp(r'\*\*(.+?)\*\*');
 /// Slide de uma frase de destaque no telão.
 String slideDestaque(String frase) => '“${frase.trim()}”';
 
-/// Trechos do [texto] com as referências e as [decisoes] do pastor aplicadas.
-List<TrechoAnalisado> analisarPalavra(String texto, Map<String, DecisaoReferencia> decisoes) => [
-      for (final bruto in dividirEmTrechos(texto))
-        if (extrairDestaques(bruto.texto) case (texto: final limpo, destaques: final destaques))
-        TrechoAnalisado(
-          numero: bruto.numero,
-          topico: bruto.topico,
-          texto: limpo,
-          destaques: destaques,
-          referencias: [
-            for (final a in acharReferencias(limpo))
-              () {
-                final d = decisoes[chaveReferencia(a.original)];
-                final ajustada = d == null || d.ajuste.isEmpty ? null : lerReferencia(d.ajuste);
-                final ref = ajustada ?? a.ref;
-                final status = d?.status ?? (ref.completa ? StatusReferencia.pendente : StatusReferencia.incompleta);
-                return ReferenciaNoTrecho(
-                  original: a.original,
-                  inicio: a.inicio,
-                  fim: a.fim,
-                  status: status == StatusReferencia.confirmada && !ref.completa ? StatusReferencia.incompleta : status,
-                  ref: ref.completa ? ref : null,
-                );
-              }(),
-          ],
-        ),
-    ];
+/// Trechos do [texto] com as referências e as [decisoes] do pastor aplicadas. As marcas
+/// [Imagem: legenda] saem do texto e viram [TrechoAnalisado.imagens], ligadas às [imagens] da
+/// Palavra pela legenda. Parágrafo só de imagens não vira trecho: as imagens vão para o trecho
+/// anterior do mesmo tópico (ou, no começo de um tópico, para o seguinte).
+List<TrechoAnalisado> analisarPalavra(String texto, Map<String, DecisaoReferencia> decisoes,
+    {List<ImagemPalavra> imagens = const []}) {
+  final porLegenda = {for (final i in imagens) chaveLegenda(i.legenda): i};
+  ImagemNoTrecho resolver(String legenda) => ImagemNoTrecho(legenda: legenda, id: porLegenda[chaveLegenda(legenda)]?.id);
+
+  final trechos = <TrechoAnalisado>[];
+  var pendentes = <ImagemNoTrecho>[];
+  for (final bruto in dividirEmTrechos(texto)) {
+    final (texto: semImagens, legendas: legendas) = extrairImagens(bruto.texto);
+    final daqui = [for (final l in legendas) resolver(l)];
+    if (semImagens.isEmpty) {
+      final anterior = trechos.lastOrNull;
+      if (anterior != null && anterior.topico == bruto.topico) {
+        trechos[trechos.length - 1] = anterior._comImagens([...anterior.imagens, ...daqui]);
+      } else {
+        pendentes = [...pendentes, ...daqui];
+      }
+      continue;
+    }
+    final (texto: limpo, destaques: destaques) = extrairDestaques(semImagens);
+    trechos.add(TrechoAnalisado(
+      numero: trechos.length + 1,
+      topico: bruto.topico,
+      texto: limpo,
+      destaques: destaques,
+      imagens: [...pendentes, ...daqui],
+      referencias: [
+        for (final a in acharReferencias(limpo))
+          () {
+            final d = decisoes[chaveReferencia(a.original)];
+            final ajustada = d == null || d.ajuste.isEmpty ? null : lerReferencia(d.ajuste);
+            final ref = ajustada ?? a.ref;
+            final status = d?.status ?? (ref.completa ? StatusReferencia.pendente : StatusReferencia.incompleta);
+            return ReferenciaNoTrecho(
+              original: a.original,
+              inicio: a.inicio,
+              fim: a.fim,
+              status: status == StatusReferencia.confirmada && !ref.completa ? StatusReferencia.incompleta : status,
+              ref: ref.completa ? ref : null,
+            );
+          }(),
+      ],
+    ));
+    pendentes = [];
+  }
+  // Imagens no fim, num tópico sem texto: ficam no último trecho.
+  if (pendentes.isNotEmpty && trechos.isNotEmpty) {
+    trechos[trechos.length - 1] = trechos.last._comImagens([...trechos.last.imagens, ...pendentes]);
+  }
+  return trechos;
+}
+
+final _marcaImagem = RegExp(r'\[\s*imagem\s*:\s*([^\]\n]*?)\s*\]', caseSensitive: false);
+
+/// Tira as marcas [Imagem: legenda] do texto e devolve as legendas, na ordem. Marca sem legenda some.
+({String texto, List<String> legendas}) extrairImagens(String texto) {
+  final legendas = [
+    for (final m in _marcaImagem.allMatches(texto))
+      if (m.group(1)!.trim().isNotEmpty) m.group(1)!.trim(),
+  ];
+  if (legendas.isEmpty && !_marcaImagem.hasMatch(texto)) return (texto: texto, legendas: const []);
+  final limpo = texto.replaceAll(_marcaImagem, ' ').replaceAll(RegExp(r'\s+'), ' ').replaceAllMapped(RegExp(r' ([.,;:!?])'), (m) => m.group(1)!).trim();
+  return (texto: limpo, legendas: legendas);
+}
+
+/// Marca que o editor escreve no texto para uma imagem.
+String marcaImagem(String legenda) => '[Imagem: ${legenda.trim()}]';
+
+/// Chave para comparar legendas: sem acento, minúsculas, espaços simples.
+String chaveLegenda(String legenda) => semAcento(legenda.trim().toLowerCase().replaceAll(RegExp(r'\s+'), ' '))!;
+
+/// Pasta das imagens das Palavras dentro da pasta de imagens do Holyrics (o ShowImage usa este caminho).
+const pastaHolyricsImagensPalavra = 'DiakoHub/palavras';
+
+/// Uma imagem enviada para a Palavra (gravada pelo servidor; o pastor só escolhe a legenda).
+class ImagemPalavra {
+  const ImagemPalavra({
+    required this.id,
+    required this.legenda,
+    required this.arquivo,
+    required this.miniatura,
+    this.legendaNoTelao = false,
+    this.largura = 0,
+    this.altura = 0,
+  });
+
+  final String id;
+  final String legenda;
+
+  /// Projetar com a legenda por cima (escolhido em cada imagem no painel).
+  final bool legendaNoTelao;
+
+  /// Nomes gerados pelo servidor: "<hex>.jpg" e "<hex>-m.jpg".
+  final String arquivo;
+  final String miniatura;
+  final int largura;
+  final int altura;
+
+  static const maximoPorPalavra = 20;
+  static const tamanhoMaximoLegenda = 80;
+
+  /// Caminho para o ShowImage do Holyrics.
+  String get caminhoHolyrics => '$pastaHolyricsImagensPalavra/$arquivo';
+
+  ImagemPalavra copiar({String? legenda, bool? legendaNoTelao}) => ImagemPalavra(
+        id: id,
+        legenda: legenda ?? this.legenda,
+        legendaNoTelao: legendaNoTelao ?? this.legendaNoTelao,
+        arquivo: arquivo,
+        miniatura: miniatura,
+        largura: largura,
+        altura: altura,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'legenda': legenda,
+        if (legendaNoTelao) 'legendaNoTelao': true,
+        'arquivo': arquivo,
+        'miniatura': miniatura,
+        'largura': largura,
+        'altura': altura,
+      };
+
+  factory ImagemPalavra.fromJson(Map<String, dynamic> j) => ImagemPalavra(
+        id: j['id'] as String? ?? '',
+        legenda: j['legenda'] as String? ?? '',
+        legendaNoTelao: j['legendaNoTelao'] == true,
+        arquivo: j['arquivo'] as String? ?? '',
+        miniatura: j['miniatura'] as String? ?? '',
+        largura: (j['largura'] as num?)?.toInt() ?? 0,
+        altura: (j['altura'] as num?)?.toInt() ?? 0,
+      );
+}
+
+/// Uma marca [Imagem: legenda] num trecho; [id] null quando não há imagem com essa legenda.
+class ImagemNoTrecho {
+  const ImagemNoTrecho({required this.legenda, this.id});
+
+  final String legenda;
+  final String? id;
+
+  bool get encontrada => id != null;
+
+  Map<String, dynamic> toJson() => {'legenda': legenda, if (id != null) 'id': id};
+
+  factory ImagemNoTrecho.fromJson(Map<String, dynamic> j) =>
+      ImagemNoTrecho(legenda: j['legenda'] as String? ?? '', id: j['id'] as String?);
+}
+
+extension on TrechoAnalisado {
+  TrechoAnalisado _comImagens(List<ImagemNoTrecho> imagens) => TrechoAnalisado(
+        numero: numero,
+        topico: topico,
+        texto: texto,
+        referencias: referencias,
+        destaques: destaques,
+        imagens: imagens,
+      );
+}
 
 /// O sermão de um pregador, guardado no servidor.
 class Palavra {
@@ -473,8 +618,10 @@ class Palavra {
     this.atualizadoEm,
     List<VersaoPalavra>? versoes,
     this.ultimoEnsaio,
+    List<ImagemPalavra>? imagens,
   })  : decisoes = decisoes ?? {},
-        versoes = versoes ?? [];
+        versoes = versoes ?? [],
+        imagens = imagens ?? [];
 
   final String id;
   final String titulo;
@@ -506,13 +653,16 @@ class Palavra {
   /// Tempos do último ensaio guardado no painel (null = nunca ensaiada).
   final EnsaioPalavra? ultimoEnsaio;
 
+  /// Imagens enviadas para projetar (citadas no texto por [Imagem: legenda]).
+  final List<ImagemPalavra> imagens;
+
   static const maximoVersoes = 20;
   static const tamanhoMaximo = 200000;
 
   /// "rascunho", "pronta" ou "pregada" (pronta com a data já passada).
   String situacao(String hoje) => !pronta ? 'rascunho' : (data.isNotEmpty && data.compareTo(hoje) < 0 ? 'pregada' : 'pronta');
 
-  List<TrechoAnalisado> get trechos => analisarPalavra(texto, decisoes);
+  List<TrechoAnalisado> get trechos => analisarPalavra(texto, decisoes, imagens: imagens);
 
   /// Problemas que impedem marcar como pronta (vazio = pode).
   List<String> pendencias() {
@@ -524,6 +674,7 @@ class Palavra {
       if (data.isEmpty) 'Falta a data do culto.',
       if (refs.any((r) => r.status == StatusReferencia.pendente)) 'Há versículos para conferir.',
       if (refs.any((r) => r.status == StatusReferencia.incompleta)) 'Há referências incompletas para ajustar ou ignorar.',
+      if (t.any((x) => x.imagens.any((i) => !i.encontrada))) 'Há marcas de imagem sem imagem enviada com essa legenda.',
     ];
   }
 
@@ -543,6 +694,7 @@ class Palavra {
         if (atualizadoEm != null) 'atualizadoEm': atualizadoEm!.toIso8601String(),
         'versoes': [for (final v in versoes) v.toJson()],
         if (ultimoEnsaio != null) 'ultimoEnsaio': ultimoEnsaio!.toJson(),
+        if (imagens.isNotEmpty) 'imagens': [for (final i in imagens) i.toJson()],
       };
 
   factory Palavra.fromJson(Map<String, dynamic> j) {
@@ -568,6 +720,7 @@ class Palavra {
       atualizadoEm: DateTime.tryParse(j['atualizadoEm'] as String? ?? ''),
       versoes: [for (final v in j['versoes'] as List? ?? const []) VersaoPalavra.fromJson(Map<String, dynamic>.from(v as Map))],
       ultimoEnsaio: j['ultimoEnsaio'] is Map ? EnsaioPalavra.fromJson(Map<String, dynamic>.from(j['ultimoEnsaio'] as Map)) : null,
+      imagens: [for (final i in j['imagens'] as List? ?? const []) ImagemPalavra.fromJson(Map<String, dynamic>.from(i as Map))],
     );
   }
 }
@@ -628,6 +781,7 @@ class PalavraDoCulto {
     required this.minutos,
     required this.trechos,
     this.minutosTopicos = const {},
+    this.imagens = const [],
   });
 
   final String id;
@@ -639,6 +793,12 @@ class PalavraDoCulto {
   /// Minutos previstos por tópico (os escritos no tópico, como "(10 min)").
   final Map<String, int> minutosTopicos;
 
+  /// Imagens citadas nos trechos (as que o tablet pode projetar).
+  final List<ImagemPalavra> imagens;
+
+  /// A imagem de uma marca do trecho (null se não foi enviada).
+  ImagemPalavra? imagem(ImagemNoTrecho marca) => marca.id == null ? null : imagens.where((i) => i.id == marca.id).firstOrNull;
+
   /// Tópicos na ordem, com o índice do primeiro trecho de cada um.
   List<(String, int)> get topicos {
     final r = <(String, int)>[];
@@ -649,23 +809,29 @@ class PalavraDoCulto {
     return r;
   }
 
-  factory PalavraDoCulto.de(Palavra p) => PalavraDoCulto(
+  factory PalavraDoCulto.de(Palavra p) {
+    final trechos = p.trechos;
+    final citadas = {for (final t in trechos) for (final i in t.imagens) if (i.id != null) i.id};
+    return PalavraDoCulto(
         id: p.id,
         titulo: p.titulo,
         autorNome: p.autorNome,
         minutos: p.minutos,
         minutosTopicos: minutosDosTopicos(p.texto),
+        imagens: [for (final i in p.imagens) if (citadas.contains(i.id)) i],
         trechos: [
-          for (final t in p.trechos)
+          for (final t in trechos)
             TrechoAnalisado(
               numero: t.numero,
               topico: t.topico,
               texto: t.texto,
               destaques: t.destaques,
               referencias: [for (final r in t.referencias) if (r.projetavel) r],
+              imagens: [for (final i in t.imagens) if (i.encontrada) i],
             ),
         ],
       );
+  }
 
   Map<String, dynamic> toJson() => {
         'id': id,
@@ -674,6 +840,7 @@ class PalavraDoCulto {
         'minutos': minutos,
         if (minutosTopicos.isNotEmpty) 'minutosTopicos': minutosTopicos,
         'trechos': [for (final t in trechos) t.toJson()],
+        if (imagens.isNotEmpty) 'imagens': [for (final i in imagens) i.toJson()],
       };
 
   factory PalavraDoCulto.fromJson(Map<String, dynamic> j) => PalavraDoCulto(
@@ -686,6 +853,7 @@ class PalavraDoCulto {
             if (e.value is num) e.key: (e.value as num).toInt(),
         },
         trechos: [for (final t in j['trechos'] as List? ?? const []) TrechoAnalisado.fromJson(Map<String, dynamic>.from(t as Map))],
+        imagens: [for (final i in j['imagens'] as List? ?? const []) ImagemPalavra.fromJson(Map<String, dynamic>.from(i as Map))],
       );
 }
 

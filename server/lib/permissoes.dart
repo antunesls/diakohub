@@ -378,6 +378,8 @@ Permissao permissaoDaRota(String metodo, String caminho) {
   if (caminho == 'api/palavras/hoje' || caminho == 'api/palavras/prontas' || caminho == 'api/palavras/escolha-dia') {
     return Permissao.projetar;
   }
+  // Imagem ou miniatura de uma Palavra: o handler confere quem edita a Palavra ou, se pronta, quem projeta.
+  if (leitura && RegExp(r'^api/palavras/[^/]+/imagens/[^/]+$').hasMatch(caminho)) return Permissao.sessao;
   if (comeca('api/palavras')) return Permissao.palavras;
   if (caminho == 'api/temas' || comeca('api/holyrics') || comeca('api/projetar')) return Permissao.projetar;
   if (comeca('api/agente-local')) return Permissao.projetar; // parear o tablet com o agente da rede local

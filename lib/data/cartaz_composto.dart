@@ -2,6 +2,7 @@ import 'dart:math' as math;
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 
+import 'package:diako_core/diako_core.dart';
 import 'package:flutter/painting.dart';
 import 'package:http/http.dart' as http;
 
@@ -96,5 +97,58 @@ Future<Uint8List> montarCartazComTexto({
 
   final imagem = await recorder.endRecording().toImage(_largura.toInt(), _altura.toInt());
   final png = await imagem.toByteData(format: ui.ImageByteFormat.png);
+  return png!.buffer.asUint8List();
+}
+
+/// Baixa a imagem da Palavra, monta o slide com a legenda por cima e envia o PNG ao Holyrics.
+/// Retorna o caminho da imagem nova para o ShowImage.
+Future<String> imagemComLegendaNoServidor({
+  required ServerApi api,
+  required String palavraId,
+  required ImagemPalavra imagem,
+}) async {
+  final resposta = await http.get(
+    Uri.parse('${api.base}/api/palavras/${Uri.encodeComponent(palavraId)}/imagens/${Uri.encodeComponent(imagem.arquivo)}'),
+    headers: api.autorizacao,
+  );
+  if (resposta.statusCode != 200) throw ServidorException('Não foi possível ler a imagem "${imagem.legenda}".');
+  final png = await montarImagemComLegenda(imagem: resposta.bodyBytes, legenda: imagem.legenda);
+  return api.enviarCartaz('palavra-legenda.png', png);
+}
+
+/// Slide de uma imagem da Palavra com a legenda (1920x1080): a imagem inteira, sem cortar, sobre
+/// fundo preto, e a legenda numa faixa escura embaixo. Retorna um PNG.
+Future<Uint8List> montarImagemComLegenda({required Uint8List imagem, required String legenda}) async {
+  final foto = (await (await ui.instantiateImageCodec(imagem)).getNextFrame()).image;
+  final recorder = ui.PictureRecorder();
+  final canvas = ui.Canvas(recorder, const ui.Rect.fromLTWH(0, 0, _largura, _altura));
+  canvas.drawRect(const ui.Rect.fromLTWH(0, 0, _largura, _altura), ui.Paint()..color = const Color(0xFF000000));
+
+  // Cabe inteira na tela (mapas e gráficos não podem perder as bordas).
+  final origem = ui.Rect.fromLTWH(0, 0, foto.width.toDouble(), foto.height.toDouble());
+  final escala = math.min(_largura / origem.width, _altura / origem.height);
+  final destino = ui.Rect.fromCenter(
+    center: const ui.Offset(_largura / 2, _altura / 2),
+    width: origem.width * escala,
+    height: origem.height * escala,
+  );
+  canvas.drawImageRect(foto, origem, destino, ui.Paint()..filterQuality = ui.FilterQuality.high);
+
+  final texto = TextPainter(
+    text: TextSpan(
+      text: legenda.trim(),
+      style: const TextStyle(color: Color(0xFFFFFFFF), fontSize: 64, fontWeight: FontWeight.bold),
+    ),
+    textAlign: TextAlign.center,
+    textDirection: TextDirection.ltr,
+    maxLines: 2,
+    ellipsis: '…',
+  )..layout(maxWidth: 1720);
+  final faixa = texto.height + 64;
+  canvas.drawRect(ui.Rect.fromLTWH(0, _altura - faixa, _largura, faixa), ui.Paint()..color = const Color(0xA6000000));
+  texto.paint(canvas, ui.Offset((_largura - texto.width) / 2, _altura - faixa + 32));
+
+  final pronta = await recorder.endRecording().toImage(_largura.toInt(), _altura.toInt());
+  final png = await pronta.toByteData(format: ui.ImageByteFormat.png);
   return png!.buffer.asUint8List();
 }

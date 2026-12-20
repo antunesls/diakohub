@@ -36,6 +36,7 @@ import 'config.dart';
 import 'configuracoes.dart';
 import 'escala_pdf.dart';
 import 'historico.dart';
+import 'imagens_palavra.dart';
 import 'holyrics.dart';
 import 'email_mensagens.dart';
 import 'fotos_membros.dart';
@@ -123,7 +124,7 @@ class Servidor {
          _limitePedidos = limitePedidos ?? LimiteTaxa(maximo: 5, janela: const Duration(minutes: 10)) {
     // No modo agente, cada mudança nos cartazes é copiada para o PC da igreja.
     if (agente != null) {
-      store.mudancas.where((t) => t == 'cartazes').listen((_) => agente!.pedirSincronizacao());
+      store.mudancas.where((t) => t == 'cartazes' || t == 'imagensPalavra').listen((_) => agente!.pedirSincronizacao());
       agente!
         ..tablets = _tabletsParaAgente
         ..aoReceberHistorico = _historicoDoAgente
@@ -197,6 +198,9 @@ class Servidor {
 
   /// Fotos do carrossel da página inicial (data/galeria).
   final Galeria galeria;
+
+  /// Imagens das Palavras, na subpasta "palavras" dos cartazes (DiakoHub/palavras no Holyrics).
+  late final ImagensPalavra imagensPalavra = ImagensPalavra(cartazes.pasta);
 
   /// Fotos e vídeos dos eventos na faixa "Momentos" da página inicial (data/momentos).
   late final Momentos momentos = Momentos(store.pasta);
@@ -358,6 +362,8 @@ class Servidor {
       ..get('/agente/ws', _agenteWs)
       ..get('/agente/cartazes', _agenteListarCartazes)
       ..get('/agente/cartazes/<nome>', _agenteBaixarCartaz)
+      ..get('/agente/palavras-imagens', _agenteListarImagensPalavra)
+      ..get('/agente/palavras-imagens/<nome>', _agenteBaixarImagemPalavra)
       ..get('/agente/backups', _agenteListarBackups)
       ..get('/agente/backups/<nome>', _agenteBaixarBackup)
       ..get('/qr-oracao.png', (Request _) => _arquivo(File(p.join(cartazes.pasta, arquivoQr))))
@@ -764,6 +770,10 @@ class Servidor {
       ..post('/api/palavras/importar', _importarPalavra)
       ..post('/api/palavras/google', _importarGoogleDocs)
       ..post('/api/palavras', _criarPalavra)
+      ..post('/api/palavras/<id>/imagens', _enviarImagemPalavra)
+      ..put('/api/palavras/<id>/imagens/<img>', _editarImagemPalavra)
+      ..delete('/api/palavras/<id>/imagens/<img>', _excluirImagemPalavra)
+      ..get('/api/palavras/<id>/imagens/<arquivo>', _arquivoImagemPalavra)
       ..get('/api/palavras/<id>', _buscarPalavra)
       ..put('/api/palavras/<id>', _editarPalavra)
       ..delete('/api/palavras/<id>', _excluirPalavra)
@@ -4210,9 +4220,115 @@ class Servidor {
   }
 
   Future<Response> _excluirPalavra(Request req, String id) async {
-    if (_palavraVisivel(req, id) == null) return _erro(404, 'Palavra não encontrada.');
+    final palavra = _palavraVisivel(req, id);
+    if (palavra == null) return _erro(404, 'Palavra não encontrada.');
     await store.excluir('palavras', id);
+    if (palavra.imagens.isNotEmpty) {
+      await imagensPalavra.excluir(palavra.imagens.expand((i) => [i.arquivo, i.miniatura]));
+      store.avisar('imagensPalavra');
+    }
     return _json({'ok': true});
+  }
+
+  // ---------- Imagens das Palavras ----------
+
+  /// Legenda limpa e sem repetir outra da mesma Palavra. Lança [FormatException].
+  static String _legendaImagem(String legenda, Palavra palavra, {String? ignorar}) {
+    final l = legenda.trim().replaceAll(RegExp(r'\s+'), ' ');
+    if (l.isEmpty) throw const FormatException('Escreva a legenda da imagem.');
+    if (l.length > ImagemPalavra.tamanhoMaximoLegenda) {
+      throw const FormatException('Legenda muito longa (máximo ${ImagemPalavra.tamanhoMaximoLegenda} letras).');
+    }
+    if (l.contains('[') || l.contains(']')) throw const FormatException('A legenda não pode ter colchetes.');
+    if (palavra.imagens.any((i) => i.id != ignorar && chaveLegenda(i.legenda) == chaveLegenda(l))) {
+      throw FormatException('Já existe uma imagem com a legenda "$l" nesta Palavra.');
+    }
+    return l;
+  }
+
+  Future<Response> _salvarImagensPalavra(Palavra palavra, List<ImagemPalavra> imagens) async {
+    final nova = Palavra.fromJson({
+      ...palavra.toJson(),
+      'imagens': [for (final i in imagens) i.toJson()],
+      'atualizadoEm': _agora().toIso8601String(),
+    });
+    await store.salvar('palavras', nova.toJson());
+    store.avisar('imagensPalavra');
+    return _json(_palavraCompleta(nova));
+  }
+
+  /// POST /api/palavras/<id>/imagens?legenda=… (corpo: JPG ou PNG) — a legenda vazia vira "Imagem N".
+  Future<Response> _enviarImagemPalavra(Request req, String id) async {
+    final palavra = _palavraVisivel(req, id);
+    if (palavra == null) return _erro(404, 'Palavra não encontrada.');
+    if (palavra.imagens.length >= ImagemPalavra.maximoPorPalavra) {
+      return _erro(400, 'Esta Palavra já tem ${ImagemPalavra.maximoPorPalavra} imagens. Exclua uma para enviar outra.');
+    }
+    final tamanho = req.contentLength;
+    if (tamanho != null && tamanho > ImagensPalavra.tamanhoMaximo) return _erro(413, 'Imagem maior que 10 MB.');
+    try {
+      var pedida = (req.url.queryParameters['legenda'] ?? '').trim();
+      if (pedida.isEmpty) {
+        var n = palavra.imagens.length + 1;
+        while (palavra.imagens.any((i) => chaveLegenda(i.legenda) == chaveLegenda('Imagem $n'))) {
+          n++;
+        }
+        pedida = 'Imagem $n';
+      }
+      final legenda = _legendaImagem(pedida, palavra);
+      final bytes = await _lerBytes(req, ImagensPalavra.tamanhoMaximo);
+      if (bytes == null) return _erro(413, 'Imagem maior que 10 MB.');
+      final r = await imagensPalavra.salvar(bytes);
+      // Relê a Palavra: o envio pode ter demorado e o texto pode ter sido salvo no meio.
+      final atual = Palavra.fromJson(store.buscar('palavras', id) ?? palavra.toJson());
+      final imagem = ImagemPalavra(
+          id: novoId(), legenda: legenda, arquivo: r.arquivo, miniatura: r.miniatura, largura: r.largura, altura: r.altura);
+      return await _salvarImagensPalavra(atual, [...atual.imagens, imagem]);
+    } on FormatException catch (e) {
+      return _erro(400, e.message);
+    }
+  }
+
+  /// PUT /api/palavras/<id>/imagens/<img> {legenda?, legendaNoTelao?} — as marcas no texto são
+  /// trocadas pelo painel, no editor (o texto só muda quando o pregador salva).
+  Future<Response> _editarImagemPalavra(Request req, String id, String img) async {
+    final palavra = _palavraVisivel(req, id);
+    if (palavra == null) return _erro(404, 'Palavra não encontrada.');
+    final atual = palavra.imagens.where((i) => i.id == img).firstOrNull;
+    if (atual == null) return _erro(404, 'Imagem não encontrada.');
+    try {
+      final corpo = await _corpo(req);
+      final legenda = corpo['legenda'] is String ? _legendaImagem(corpo['legenda'] as String, palavra, ignorar: img) : null;
+      final noTelao = corpo['legendaNoTelao'] is bool ? corpo['legendaNoTelao'] as bool : null;
+      return await _salvarImagensPalavra(palavra, [
+        for (final i in palavra.imagens) i.id == img ? i.copiar(legenda: legenda, legendaNoTelao: noTelao) : i,
+      ]);
+    } on FormatException catch (e) {
+      return _erro(400, e.message);
+    }
+  }
+
+  Future<Response> _excluirImagemPalavra(Request req, String id, String img) async {
+    final palavra = _palavraVisivel(req, id);
+    if (palavra == null) return _erro(404, 'Palavra não encontrada.');
+    final atual = palavra.imagens.where((i) => i.id == img).firstOrNull;
+    if (atual == null) return _erro(404, 'Imagem não encontrada.');
+    final r = await _salvarImagensPalavra(palavra, [for (final i in palavra.imagens) if (i.id != img) i]);
+    await imagensPalavra.excluir([atual.arquivo, atual.miniatura]);
+    return r;
+  }
+
+  /// GET /api/palavras/<id>/imagens/<arquivo> — imagem ou miniatura para o painel (quem edita a
+  /// Palavra) e para o tablet (quem projeta, só de Palavra pronta).
+  Response _arquivoImagemPalavra(Request req, String id, String arquivo) {
+    final j = store.buscar('palavras', id);
+    if (j == null) return _erro(404, 'Palavra não encontrada.');
+    final palavra = Palavra.fromJson(j);
+    final conta = Auth.contaDa(req);
+    final pode = _palavraVisivel(req, id) != null || (palavra.pronta && (conta?.pode(Permissao.projetar) ?? false));
+    if (!pode) return _erro(404, 'Palavra não encontrada.');
+    if (!palavra.imagens.any((i) => i.arquivo == arquivo || i.miniatura == arquivo)) return _erro(404, 'Imagem não encontrada.');
+    return _arquivo(imagensPalavra.arquivo(arquivo));
   }
 
   /// POST /api/palavras/analisar {texto, decisoes} — prévia dos trechos e versículos no editor.
@@ -4221,7 +4337,13 @@ class Servidor {
       final corpo = await _corpo(req);
       final texto = corpo['texto'] as String? ?? '';
       if (texto.length > Palavra.tamanhoMaximo) return _erro(400, 'Texto muito longo.');
-      final palavra = Palavra.fromJson({'id': '', 'titulo': '', 'texto': texto, 'decisoes': corpo['decisoes'] ?? const {}});
+      final palavra = Palavra.fromJson({
+        'id': '',
+        'titulo': '',
+        'texto': texto,
+        'decisoes': corpo['decisoes'] ?? const {},
+        'imagens': corpo['imagens'] ?? const [],
+      });
       return _json({'trechos': [for (final t in palavra.trechos) t.toJson()], 'minutosTopicos': minutosDosTopicos(texto)});
     } on TypeError {
       return _erro(400, 'Dados inválidos.');
@@ -7331,6 +7453,19 @@ class Servidor {
       }
     }
     return _json(lista);
+  }
+
+  Future<Response> _agenteListarImagensPalavra(Request req) async {
+    if (!_chaveAgenteOk(req)) return _agenteNegado;
+    return _json([
+      for (final f in await imagensPalavra.listar())
+        {'nome': f.nome, 'tamanho': f.tamanho, 'modificado': f.modificado.toUtc().toIso8601String()},
+    ]);
+  }
+
+  Future<Response> _agenteBaixarImagemPalavra(Request req, String nome) async {
+    if (!_chaveAgenteOk(req)) return _agenteNegado;
+    return _arquivo(imagensPalavra.arquivo(Uri.decodeComponent(nome)));
   }
 
   Future<Response> _agenteBaixarCartaz(Request req, String nome) async {

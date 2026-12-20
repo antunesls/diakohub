@@ -56,4 +56,19 @@ void main() {
       expect(png.sublist(0, 4), [0x89, 0x50, 0x4E, 0x47]);
     });
   });
+
+  testWidgets('imagem da Palavra com legenda: 1920x1080, a imagem inteira sobre fundo preto', (tester) async {
+    await tester.runAsync(() async {
+      final png = await montarImagemComLegenda(imagem: await _cartazDeTeste(), legenda: 'Mapa de Israel');
+      expect(png.sublist(0, 4), [0x89, 0x50, 0x4E, 0x47]);
+      final imagem = (await (await ui.instantiateImageCodec(png)).getNextFrame()).image;
+      expect(imagem.width, 1920);
+      expect(imagem.height, 1080);
+      // A imagem (40x30) cabe pela altura: sobram faixas pretas dos lados.
+      final pixels = (await imagem.toByteData())!;
+      expect([pixels.getUint8(0), pixels.getUint8(1), pixels.getUint8(2)], [0, 0, 0]);
+      final meio = (540 * 1920 + 960) * 4;
+      expect([pixels.getUint8(meio), pixels.getUint8(meio + 1), pixels.getUint8(meio + 2)], [0x33, 0x66, 0xCC]);
+    });
+  });
 }

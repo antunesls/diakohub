@@ -16,6 +16,7 @@ import 'limpeza_escalas.dart' show prefixoConvidado;
 import 'artes_qr.dart';
 import 'fundos_tv.dart';
 import 'galeria.dart';
+import 'imagens_palavra.dart';
 import 'momentos.dart';
 import 'qr_oracao.dart';
 import 'materiais.dart';
@@ -142,6 +143,10 @@ class Backup {
           arquivo.add(ArchiveFile.bytes('cartazes/$nome', await e.readAsBytes()));
         }
       }
+    }
+    for (final f in await ImagensPalavra(pastaCartazes).listar()) {
+      final arq = ImagensPalavra(pastaCartazes).arquivo(f.nome)!;
+      arquivo.add(ArchiveFile.bytes('palavras-imagens/${f.nome}', await arq.readAsBytes()));
     }
     final dirGaleria = Directory(Galeria(pastaDados).pasta);
     if (await dirGaleria.exists()) {
@@ -384,6 +389,7 @@ class ResumoRestauracao {
   final colecoes = <String, int>{};
   int cartazes = 0;
   int fotosGaleria = 0;
+  int imagensPalavra = 0;
   int fotosMembros = 0;
   int termosLgpd = 0;
   bool historico = false;
@@ -395,6 +401,7 @@ class ResumoRestauracao {
         'colecoes': colecoes,
         'cartazes': cartazes,
         'fotosGaleria': fotosGaleria,
+        'imagensPalavra': imagensPalavra,
         'fotosMembros': fotosMembros,
         'termosLgpd': termosLgpd,
         'historico': historico,
@@ -555,6 +562,14 @@ class Restauracao {
       final nome = f.name.substring('cartazes/'.length);
         if (Cartazes.nomeValido(nome) && !ehArquivoDeQr(nome)) cartazes[nome] = f.content;
     }
+    final imagensPalavra = <String, List<int>>{};
+    var temPastaImagensPalavra = false;
+    for (final f in arquivo.files) {
+      if (!f.isFile || !f.name.startsWith('palavras-imagens/')) continue;
+      temPastaImagensPalavra = true;
+      final nome = f.name.substring('palavras-imagens/'.length);
+      if (ImagensPalavra.nomeValido(nome)) imagensPalavra[nome] = f.content;
+    }
     final fotos = <String, List<int>>{};
     var temPastaGaleria = false;
     for (final f in arquivo.files) {
@@ -683,6 +698,17 @@ class Restauracao {
       }
       resumo.cartazes = cartazes.length;
       store.avisar('cartazes');
+    }
+    // Imagens das Palavras (backups de antes delas mantêm as atuais).
+    if (temPastaImagensPalavra) {
+      final pasta = ImagensPalavra(pastaCartazes);
+      await pasta.excluir([for (final f in await pasta.listar()) f.nome]);
+      await Directory(pasta.pasta).create(recursive: true);
+      for (final f in imagensPalavra.entries) {
+        await File(p.join(pasta.pasta, f.key)).writeAsBytes(f.value, flush: true);
+      }
+      resumo.imagensPalavra = imagensPalavra.keys.where((k) => !k.endsWith('-m.jpg')).length;
+      store.avisar('imagensPalavra');
     }
     // Idem para as fotos da galeria do site (backups de antes dela mantêm as atuais).
     if (temPastaGaleria) {

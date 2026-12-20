@@ -145,6 +145,14 @@ class ModoCultoController extends ChangeNotifier {
   String? get destaque => _destaque;
   String? _destaque;
 
+  /// Imagem da Palavra no telão (id); null = nenhuma.
+  String? get imagem => _imagem;
+  String? _imagem;
+
+  /// Imagens com legenda já montadas nesta sessão ("<id>|<legenda>" -> caminho no Holyrics):
+  /// projetar de novo não envia outro arquivo.
+  final _imagensComLegenda = <String, String>{};
+
   /// Ritmo da pregação no tópico atual, só para o pastor: tempo no tópico, previsto e desvio em
   /// minutos (positivo = atrasado). Null sem leitura começada ou fora de um tópico.
   ({int indice, int total, Duration noTopico, int? minutos, int? desvio})? get ritmo {
@@ -215,6 +223,7 @@ class ModoCultoController extends ChangeNotifier {
     await scope.client.mostrarVersiculo(ref.ids);
     _versiculo = ref.abreviada;
     _destaque = null;
+    _imagem = null;
     notifyListeners();
     await status.atualizar();
   }
@@ -233,16 +242,48 @@ class ModoCultoController extends ChangeNotifier {
     await scope.client.projetarTexto(slideDestaque(frase), tema: scope.settings.tema);
     _destaque = frase;
     _versiculo = null;
+    _imagem = null;
     notifyListeners();
     await status.atualizar();
   }
 
-  /// Tira o versículo ou a frase: volta a tela preta da pregação.
+  /// Projeta no telão uma imagem da Palavra (a tela preta da pregação sai antes). Com "legenda no
+  /// telão", a imagem vai com a legenda por cima; ela é montada antes de mexer no telão, para uma
+  /// falha não deixar a tela vazia.
+  Future<void> projetarImagem(ImagemPalavra imagem) async {
+    final p = palavra;
+    if (p == null) return;
+    String caminho = imagem.caminhoHolyrics;
+    if (imagem.legendaNoTelao) {
+      final chave = '${imagem.id}|${imagem.legenda}';
+      caminho = _imagensComLegenda[chave] ??=
+          await imagemComLegendaNoServidor(api: scope.api, palavraId: p.id, imagem: imagem);
+    }
+    final status = scope.status;
+    if (status.telaPreta) {
+      await scope.client.telaPreta(false);
+      status.telaPreta = false;
+    }
+    if (status.telaVazia) {
+      await scope.client.telaVazia(false);
+      status.telaVazia = false;
+    }
+    await scope.client.mostrarImagem(caminho);
+    _imagem = imagem.id;
+    _versiculo = null;
+    _destaque = null;
+    notifyListeners();
+    await status.atualizar();
+  }
+
+  /// Tira o versículo, a frase ou a imagem: volta a tela preta da pregação (o F10 também esconde
+  /// imagens, ao contrário da tela vazia).
   Future<void> tirarVersiculo() async {
     await scope.client.telaPreta(true);
     scope.status.telaPreta = true;
     _versiculo = null;
     _destaque = null;
+    _imagem = null;
     notifyListeners();
     await scope.status.atualizar();
   }
@@ -344,6 +385,7 @@ class ModoCultoController extends ChangeNotifier {
     if (saindoDaPalavra) {
       _versiculo = null;
       _destaque = null;
+      _imagem = null;
       // A TV do palco volta a ficar livre: tira o trecho da leitura e também avisos como
       // "Faltam 5 minutos", que não valem mais depois da pregação. Falha aqui não segura o culto.
       if (scope.projecao.value) {
@@ -396,6 +438,7 @@ class ModoCultoController extends ChangeNotifier {
     _trecho = null;
     _versiculo = null;
     _destaque = null;
+    _imagem = null;
     _inicioTopicos.clear();
     await scope.settings.salvarModoCulto('');
   }
@@ -415,6 +458,9 @@ class ModoCultoController extends ChangeNotifier {
       if (ref != null) await projetarVersiculo(ref);
     } else if (_destaque != null) {
       await projetarDestaque(_destaque!);
+    } else if (_imagem != null) {
+      final imagem = palavra!.imagens.where((i) => i.id == _imagem).firstOrNull;
+      if (imagem != null) await projetarImagem(imagem);
     }
   }
 

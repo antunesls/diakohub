@@ -378,6 +378,10 @@ class Agente {
 
   late final _sync = SincronizadorCartazes(pasta: config.pastaCartazes, baixar: _baixarCartaz);
 
+  /// Imagens das Palavras: subpasta "palavras" dos cartazes (DiakoHub/palavras no Holyrics).
+  late final _syncPalavras = SincronizadorCartazes(
+      pasta: p.join(config.pastaCartazes, 'palavras'), baixar: (nome) => _baixar('palavras-imagens', nome));
+
   /// Conecta e reconecta para sempre (até [parar]).
   Future<void> rodar() async {
     _timerSync = Timer.periodic(const Duration(minutes: 10), (_) => sincronizar());
@@ -493,6 +497,7 @@ class Agente {
       cartazesApagados = resultado.apagados.length;
       registrar('cartazes', 'Sincronização concluída: $resultado');
       if (resultado.baixados.isNotEmpty || resultado.apagados.isNotEmpty) _log('Cartazes: $resultado.');
+      await _sincronizarImagensPalavra();
     } catch (_) {
       erroSincronizacao = 'Verifique conexão com o backend e acesso à pasta de cartazes.';
       registrar('cartazes', 'Falha ao sincronizar cartazes', nivel: 'erro');
@@ -500,9 +505,22 @@ class Agente {
     }
   }
 
-  Future<List<int>> _baixarCartaz(String nome) async {
+  /// Imagens das Palavras. Servidor de antes delas (404): nada a copiar.
+  Future<void> _sincronizarImagensPalavra() async {
+    final r = await _http.get(config.uriAgente('palavras-imagens'), headers: config.cabecalhos).timeout(const Duration(seconds: 20));
+    if (r.statusCode == 404) return;
+    if (r.statusCode != 200) throw HttpException('HTTP ${r.statusCode}');
+    final lista = [for (final e in jsonDecode(utf8.decode(r.bodyBytes)) as List) Map<String, dynamic>.from(e as Map)];
+    final resultado = await _syncPalavras.sincronizar(lista);
+    registrar('cartazes', 'Imagens das Palavras: $resultado');
+    if (resultado.baixados.isNotEmpty || resultado.apagados.isNotEmpty) _log('Imagens das Palavras: $resultado.');
+  }
+
+  Future<List<int>> _baixarCartaz(String nome) => _baixar('cartazes', nome);
+
+  Future<List<int>> _baixar(String rota, String nome) async {
     final r = await _http
-        .get(config.uriAgente('cartazes/${Uri.encodeComponent(nome)}'), headers: config.cabecalhos)
+        .get(config.uriAgente('$rota/${Uri.encodeComponent(nome)}'), headers: config.cabecalhos)
         .timeout(const Duration(minutes: 2));
     if (r.statusCode != 200) throw HttpException('HTTP ${r.statusCode} ao baixar $nome');
     return r.bodyBytes;
