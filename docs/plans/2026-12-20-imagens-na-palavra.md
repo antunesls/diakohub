@@ -42,7 +42,7 @@ Hoje o pastor projeta no telão, durante a Palavra, os **versículos** citados e
 - **Tratamento:** o mesmo da galeria (`processarFoto`). A imagem fica de pé, é reduzida a no máximo 1920 px e regravada em JPEG sem EXIF, que pode trazer a localização GPS. Junto, é gerada uma miniatura de 480 px para o painel e o tablet.
 - **Nomes gerados pelo servidor:** `<hex>.jpg` e `<hex>-m.jpg`, como na galeria. O nome não vem do usuário.
 - **Limites:** até 10 MB por arquivo e até 20 imagens por Palavra; aceita JPG e PNG.
-- **Dados na Palavra:** cada imagem é guardada como `imagens: [{id, legenda, arquivo, miniatura, largura, altura}]`, no próprio documento da coleção `palavras`.
+- **Dados na Palavra:** cada imagem é guardada como `imagens: [{id, legenda, legendaNoTelao, arquivo, miniatura, largura, altura}]`, no próprio documento da coleção `palavras`.
 - **Servidor na internet:** o agente do PC da igreja sincroniza `DiakoHub/palavras/` com o mesmo `SincronizadorCartazes`, por uma rota nova do agente. O pedido de sincronização vale também para mudanças nas imagens da Palavra.
 - **Servidor no próprio PC do Holyrics:** grava direto na subpasta.
 - **Servidor sem pasta do Holyrics configurada** (`cartazesNoHolyrics` falso): o painel avisa que as imagens não poderão ser projetadas, e o tablet mostra o botão desativado com o motivo.
@@ -59,16 +59,17 @@ Hoje o pastor projeta no telão, durante a Palavra, os **versículos** citados e
 
 - **Novo comando:** `ModoCulto.projetarImagem(imagem)`, com o mesmo padrão de `projetarVersiculo` e `projetarDestaque`:
   - antes de projetar, tira a tela preta e a tela vazia;
-  - chama `client.mostrarImagem('DiakoHub/palavras/<arquivo>')`.
+  - chama `client.mostrarImagem('DiakoHub/palavras/<arquivo>')`;
+  - com **Mostrar legenda no telão** marcado na imagem, monta antes a imagem com a legenda por cima usando `cartazComTextoNoServidor`, o mesmo dos cartazes dos recados, e projeta o resultado.
 - **Estado no ar:** `_imagem` passa a ser exclusivo com `_versiculo` e `_destaque`; projetar uma coisa limpa as outras.
 - **Tirar:** `tirarVersiculo` continua usando a tela preta (F10), que também esconde imagens. Não pode ser trocada pelo F9, que deixa imagens no telão (ver `telaVazia`).
 - **App reaberto no meio do culto:** a restauração do progresso (que hoje refaz versículo e destaque) também volta a imagem que estava no ar.
-- **Só a imagem, em tela cheia:** a legenda não vai para o telão. Se a igreja quiser legenda no telão, isso pode ser feito depois com `cartazComTextoNoServidor`.
+- **Legenda no telão, escolhida por imagem:** sem a opção marcada (o padrão), vai só a imagem, em tela cheia. Com ela marcada, vai a imagem com a legenda, como nos cartazes dos recados. Se a montagem falhar, o telão não muda.
 
 ## Nesta execução
 
 1. **`diako_core` (`palavra.dart`)**
-   - `ImagemPalavra` (id, legenda, arquivo, miniatura, largura, altura) e `Palavra.imagens`, em `toJson`/`fromJson`.
+   - `ImagemPalavra` (id, legenda, legendaNoTelao, arquivo, miniatura, largura, altura) e `Palavra.imagens`, em `toJson`/`fromJson`.
    - `extrairImagens(texto)`, no mesmo molde de `extrairDestaques`: tira as marcas e devolve as legendas.
    - `TrechoAnalisado.imagens`: lista de `{legenda, imagemId?}`; null quando a legenda não existe.
    - `analisarPalavra` recebe as imagens da Palavra. Parágrafos só com marcas não viram trecho e ligam a imagem ao trecho vizinho, conforme as decisões acima.
@@ -77,7 +78,7 @@ Hoje o pastor projeta no telão, durante a Palavra, os **versículos** citados e
    - **`imagens_palavra.dart`:** salva na subpasta (`<pastaCartazes>/palavras` ou `data/cartazes/palavras`) com `processarFoto`, lista e exclui. Reaproveita `Cartazes.tipoImagem` e `imagemPrincipalJpeg`.
    - **Rotas:**
      - `POST /api/palavras/<id>/imagens?legenda=…` (corpo: o arquivo): devolve a imagem criada;
-     - `PUT /api/palavras/<id>/imagens/<imgId>` `{legenda}`: renomeia e, opcionalmente, troca as marcas no texto;
+     - `PUT /api/palavras/<id>/imagens/<imgId>` `{legenda, legendaNoTelao}`: renomeia (e, opcionalmente, troca as marcas no texto) ou liga e desliga a legenda no telão;
      - `DELETE /api/palavras/<id>/imagens/<imgId>`;
      - `GET /api/palavras/<id>/imagens/<arquivo>`: miniatura e imagem para o painel e o tablet, com login;
      - `GET /agente/palavras-imagens` e `GET /agente/palavras-imagens/<arquivo>`: para o agente.
@@ -100,7 +101,7 @@ Hoje o pastor projeta no telão, durante a Palavra, os **versículos** citados e
 4. **Painel (`palavras.js`, `painel.html`)**
    - **Quadro Imagens no editor:**
      - grade de miniaturas, com envio por botão, arrastar ou colar;
-     - para cada imagem, legenda editável e os botões Inserir no texto e Excluir;
+     - para cada imagem, legenda editável, a caixa **Mostrar legenda no telão** e os botões Inserir no texto e Excluir;
      - marca de "Não usada" na imagem que não está no texto.
    - **Prévia:** miniatura no trecho; marca sem imagem destacada como "Imagem não encontrada"; contagem de imagens.
    - **Ensaiar** (`palavras-ensaio-tela.js`) mostra a miniatura no trecho; **PDF** (`palavras-pdf.js`) imprime a miniatura ou "[Imagem: legenda]".
@@ -117,16 +118,16 @@ Hoje o pastor projeta no telão, durante a Palavra, os **versículos** citados e
 
 - **Importar Word com imagens:** ler `word/media/*` e a posição de cada `<w:drawing>` no `.docx`, enviar as imagens e escrever as marcas sozinho. A legenda viria do texto alternativo da imagem ou seria "Imagem 1", "Imagem 2"…
 - **Google Docs com imagens:** mesma ideia, exportando em `.docx` em vez de texto.
-- **Legenda no telão:** opção por imagem de projetar com título, usando `cartazComTextoNoServidor`.
 - **Biblioteca de imagens:** reaproveitar uma imagem em outras Palavras, como a capa de uma série, sem enviar de novo.
 - **Imagem fora de trecho:** botão "Imagens desta Palavra" no tablet, para projetar qualquer imagem a qualquer momento.
 
-## Pontos para confirmar com a igreja
+## Decidido com a igreja (2026-12-20)
 
-1. **A marca `[Imagem: legenda]` está boa?** Outra opção é o estilo markdown, `![legenda]`.
-2. **A imagem vai só ao telão?** Hoje, sim. A TV do palco continua só com o texto.
-3. **Os limites servem?** Até 20 imagens por Palavra e 10 MB por arquivo; vídeos e GIFs ficam de fora.
-4. **No telão, imagem pura ou com legenda?** Hoje, imagem pura.
+1. **Marca no texto:** `[Imagem: legenda]`.
+2. **No telão:** escolhido por imagem. O padrão é só a imagem; a caixa **Mostrar legenda no telão** projeta com a legenda.
+3. **Limites:** até 20 imagens por Palavra e 10 MB por arquivo, em JPG ou PNG. Sem vídeo e sem GIF.
+4. **Word com imagens:** fica para depois. A primeira entrega cobre só o envio manual.
+5. **A imagem vai só ao telão;** a TV do palco continua só com o texto.
 
 ## Verificação
 
