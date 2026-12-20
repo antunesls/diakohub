@@ -778,6 +778,21 @@
   .palavra-trecho { display: grid; grid-template-columns: 26px 1fr; gap: 8px; padding: 6px 0; border-bottom: 1px dashed var(--linha); }
   .palavra-trecho:last-child { border-bottom: 0; }
   .palavra-trecho p { margin: 0; font-family: Georgia, "Times New Roman", serif; font-size: 15px; }
+  .palavra-imagens-zona { display: flex; flex-direction: column; align-items: center; gap: 2px; text-align: center; border: 2px dashed var(--borda); border-radius: 12px; padding: 14px; background: var(--campo); cursor: pointer; margin-bottom: 10px; }
+  .palavra-imagens-zona.arrastando, .palavra-imagens-zona:focus-within { border-color: var(--primaria); background: var(--primaria-suave); }
+  .palavra-imagem { display: grid; grid-template-columns: 112px minmax(0, 1fr); gap: 10px; padding: 10px 0; border-bottom: 1px solid var(--linha); }
+  .palavra-imagem:last-child { border-bottom: 0; }
+  .palavra-imagem img, .palavra-imagem-chip img { width: 112px; height: 70px; object-fit: cover; border-radius: 8px; background: var(--neutro); display: block; }
+  .palavra-imagem label { font-size: 12px; font-weight: 600; color: var(--suave); }
+  .palavra-imagem input[type=text] { width: 100%; box-sizing: border-box; margin-top: 2px; }
+  .palavra-imagem .marcar { font-weight: 400; color: var(--texto); font-size: 13px; display: flex; align-items: center; gap: 6px; margin: 6px 0; }
+  .palavra-imagem-acoes { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+  .palavra-imagem-uso { font-size: 11px; font-weight: 600; border-radius: 99px; padding: 3px 8px; background: #dcf0dd; color: #22592b; }
+  .palavra-imagem-uso.nao-usada { background: var(--neutro); color: var(--suave); }
+  .palavra-imagem-chip { display: inline-flex; align-items: center; gap: 8px; margin: 6px 6px 0 0; padding: 4px 10px 4px 4px; border-radius: 10px; background: #eef3fa; border: 1px solid #c9d8ea; font: 600 13px var(--fonte); color: #1d3a5c; }
+  .palavra-imagem-chip img { width: 56px; height: 35px; border-radius: 6px; }
+  .palavra-imagem-chip.faltando { background: #fbe7cf; border: 2px dashed #d98a2b; color: #7a4310; padding: 6px 10px; }
+  .aviso-imagens { font-size: 13px; background: #fbe7cf; color: #7a4310; border-radius: 10px; padding: 8px 10px; }
   .palavra-destaque { margin: 4px 0 0; font: italic 600 14px var(--fonte); color: #5b3fa0; }
   dialog.resumo-palavra { width: min(620px, 94vw); border: 0; border-radius: var(--raio); padding: 22px; }
   dialog.resumo-palavra textarea { font-family: var(--fonte); }
@@ -1032,7 +1047,8 @@
               <button type="button" class="botao secundario pequeno" id="palavra-google">Google Docs</button>
               <button type="button" class="botao secundario pequeno" id="palavra-topico">+ Tópico</button>
               <button type="button" class="botao secundario pequeno" id="palavra-destacar" title="Selecione uma frase e toque aqui: ela vira um slide para o telão">Destacar frase</button>
-              <span class="dica">Linha em branco separa os trechos. Linha com # é um tópico; o tempo vai no fim, como <code># A mesa (10 min)</code>. Frase entre <code>**</code> vira slide para o telão.</span>
+              <label class="botao secundario pequeno palavra-importar" title="Envia uma imagem e põe a marca dela onde está o cursor">Inserir imagem<input type="file" id="palavra-imagem-arquivo" accept="image/jpeg,image/png" class="escondido"></label>
+              <span class="dica">Linha em branco separa os trechos. Linha com # é um tópico; o tempo vai no fim, como <code># A mesa (10 min)</code>. Frase entre <code>**</code> vira slide para o telão. <code>[Imagem: legenda]</code> vira um botão que projeta a imagem.</span>
             </div>
             <p id="palavra-importar-erro" class="erro" role="alert" hidden></p>
             <div class="palavra-google" id="palavra-google-linha" hidden>
@@ -1052,6 +1068,15 @@
             <div id="palavra-trechos" class="palavra-trechos"></div>
             <h2>Versículos</h2>
             <div id="palavra-versiculos"></div>
+            <h2>Imagens <small id="palavra-imagens-contagem" class="dica"></small></h2>
+            <p id="palavra-imagens-aviso" class="aviso-imagens" role="status" hidden>As imagens ficam guardadas, mas só vão ao telão com a pasta de imagens do Holyrics configurada ou o agente do PC da igreja conectado.</p>
+            <label class="palavra-imagens-zona" id="palavra-imagens-zona">
+              <strong>Arraste imagens aqui</strong>
+              <span class="dica">ou cole com Ctrl+V, ou toque para escolher · JPG ou PNG, até 10 MB, no máximo 20</span>
+              <input type="file" id="palavra-imagens-arquivos" accept="image/jpeg,image/png" multiple class="escondido">
+            </label>
+            <p id="palavra-imagens-erro" class="erro" role="alert" hidden></p>
+            <div id="palavra-imagens"></div>
             <h2>Versões anteriores</h2>
             <div id="palavra-versoes"></div>
           </aside>
@@ -2441,7 +2466,7 @@
 <script src="/devocionais.js?v=5"></script>
 <script src="/aniversarios-inicio.js?v=1"></script>
 <script src="/momentos.js?v=1"></script>
-<script src="/painel.js?v=50"></script>
+<script src="/painel.js?v=51"></script>
 <script src="/certificado.js?v=1"></script>
 <script src="/acessos-escala.js?v=7"></script>
 <script src="/ministerios.js?v=3"></script>
@@ -2452,8 +2477,9 @@
 <script src="/roteiros.js?v=1"></script>
 <script src="/palavras-pdf.js?v=1"></script>
 <script src="/palavras-ensaio.js?v=1"></script>
-<script src="/palavras.js?v=7"></script>
-<script src="/palavras-ensaio-tela.js?v=1"></script>
+<script src="/palavras-imagens.js?v=1"></script>
+<script src="/palavras.js?v=8"></script>
+<script src="/palavras-ensaio-tela.js?v=2"></script>
 <script src="/escala-impressao.js?v=3"></script>
 <script src="/escala-imagem.js?v=5"></script>
 <script src="/horarios-escalas.js?v=2"></script>

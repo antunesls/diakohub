@@ -228,4 +228,65 @@ void main() {
     expect(volta.versoes.single.texto, 'antes');
     expect(() => Palavra.fromJson({...p.toJson(), 'data': '02/11'}), throwsFormatException);
   });
+
+  group('imagens na Palavra', () {
+    const mapa = ImagemPalavra(id: 'i1', legenda: 'Mapa de Israel', arquivo: 'a.jpg', miniatura: 'a-m.jpg');
+    const caminho = ImagemPalavra(id: 'i2', legenda: 'Caminho no deserto', arquivo: 'b.jpg', miniatura: 'b-m.jpg', legendaNoTelao: true);
+
+    test('tira as marcas do texto e guarda as legendas', () {
+      final r = extrairImagens('Veja o mapa [Imagem: Mapa de Israel] . E siga [imagem:caminho].');
+      expect(r.texto, 'Veja o mapa. E siga.');
+      expect(r.legendas, ['Mapa de Israel', 'caminho']);
+      expect(extrairImagens('Sem marca  aqui').texto, 'Sem marca  aqui');
+      expect(extrairImagens('Vazia [Imagem: ] fim').legendas, isEmpty);
+      expect(marcaImagem(' Mapa '), '[Imagem: Mapa]');
+      expect(chaveLegenda('  MAPA   de Israél '), chaveLegenda('mapa de israel'));
+    });
+
+    test('marca no meio do parágrafo fica no trecho, com a imagem achada pela legenda', () {
+      final t = analisarPalavra('Em Jo 3.16 [Imagem: mapa de israel] vemos.', {}, imagens: [mapa]);
+      expect(t.single.texto, 'Em Jo 3.16 vemos.');
+      expect(t.single.referencias.single.original, 'Jo 3.16');
+      expect(t.single.texto.substring(t.single.referencias.single.inicio, t.single.referencias.single.fim), 'Jo 3.16');
+      expect(t.single.imagens.single.id, 'i1');
+    });
+
+    test('parágrafo só de imagem não vira trecho: vai para o anterior do tópico ou para o seguinte', () {
+      const texto = '# Um\n[Imagem: Mapa de Israel]\n\nPrimeiro.\n\n[Imagem: Caminho no deserto]\n\n# Dois\nSegundo.';
+      final t = analisarPalavra(texto, {}, imagens: [mapa, caminho]);
+      expect(t.map((x) => x.numero), [1, 2]);
+      expect(t[0].texto, 'Primeiro.');
+      expect(t[0].imagens.map((i) => i.id), ['i1', 'i2']);
+      expect(t[1].imagens, isEmpty);
+    });
+
+    test('imagem no fim, num tópico sem texto, fica no último trecho', () {
+      final t = analisarPalavra('Texto.\n\n# Fim\n[Imagem: Mapa de Israel]', {}, imagens: [mapa]);
+      expect(t.single.imagens.single.id, 'i1');
+    });
+
+    test('legenda sem imagem: marca não encontrada e pendência para ficar pronta', () {
+      final p = Palavra(id: 'p', titulo: 'T', autorId: 'u', data: '2026-12-20', texto: 'Olhe [Imagem: Pastor] aqui.', imagens: [mapa]);
+      expect(p.trechos.single.imagens.single.encontrada, isFalse);
+      expect(p.pendencias(), contains('Há marcas de imagem sem imagem enviada com essa legenda.'));
+    });
+
+    test('destaque e imagem no mesmo trecho', () {
+      final t = analisarPalavra('**Deus é refúgio.** [Imagem: Mapa de Israel]', {}, imagens: [mapa]);
+      expect(t.single.destaques, ['Deus é refúgio.']);
+      expect(t.single.imagens.single.id, 'i1');
+    });
+
+    test('Palavra e Palavra do culto guardam as imagens; o tablet só recebe as citadas e achadas', () {
+      final p = Palavra(id: 'p', titulo: 'T', autorId: 'u', texto: 'A [Imagem: Caminho no deserto] [Imagem: Outra]', imagens: [mapa, caminho]);
+      final volta = Palavra.fromJson(p.toJson());
+      expect(volta.imagens.map((i) => i.legenda), ['Mapa de Israel', 'Caminho no deserto']);
+      expect(volta.imagens[1].legendaNoTelao, isTrue);
+      expect(Palavra.fromJson({...p.toJson()}..remove('imagens')).imagens, isEmpty);
+      final culto = PalavraDoCulto.fromJson(PalavraDoCulto.de(p).toJson());
+      expect(culto.imagens.map((i) => i.id), ['i2']);
+      expect(culto.trechos.single.imagens.map((i) => i.legenda), ['Caminho no deserto']);
+      expect(culto.imagem(culto.trechos.single.imagens.single)!.caminhoHolyrics, 'DiakoHub/palavras/b.jpg');
+    });
+  });
 }

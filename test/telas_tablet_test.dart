@@ -423,6 +423,39 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
+  testWidgets('Palavra com imagens: botão no trecho projeta a imagem; Tirar volta à tela preta', (tester) async {
+    final palavra = Palavra(
+      id: 'p1',
+      titulo: 'Deus caminha conosco',
+      autorId: 'u',
+      pronta: true,
+      data: diaIso(DateTime.now()),
+      texto: '# Refúgio\nQuando o medo aparece, olhe o mapa.\n\n[Imagem: Mapa de Israel]\n\nOutro trecho [Imagem: Sem arquivo].',
+      imagens: const [
+        ImagemPalavra(id: 'i1', legenda: 'Mapa de Israel', arquivo: 'aaaaaaaaaaaaaaaaaaaa.jpg', miniatura: 'aaaaaaaaaaaaaaaaaaaa-m.jpg'),
+      ],
+    );
+    final servidor = await abrir(tester, const ModoCultoPage(), palavra: palavra);
+    await tocar(tester, find.text('Começar o culto agora'));
+    await tocar(tester, find.text(TipoMomento.palavra.titulo).first);
+    await tocar(tester, find.text('Começar a leitura'));
+    expect(find.text('Sem arquivo'), findsNothing, reason: 'marca sem imagem não vira botão no tablet');
+
+    final antes = servidor.holyrics.length;
+    await tocar(tester, find.text('Mapa de Israel'));
+    expect(servidor.holyrics.sublist(antes), ['SetF10', 'ShowImage', 'GetCurrentPresentation']);
+    expect(servidor.corpos[antes]['enable'], false);
+    expect(servidor.corpos[antes + 1]['file'], 'DiakoHub/palavras/aaaaaaaaaaaaaaaaaaaa.jpg');
+    expect(find.textContaining('NO TELÃO'), findsOneWidget);
+    expect(find.text('Mapa de Israel'), findsNWidgets(2), reason: 'o botão e a prévia do telão');
+
+    await tocar(tester, find.text('Tirar do telão'));
+    expect(servidor.corpos.lastWhere((c) => c.containsKey('enable'))['enable'], true);
+    expect(find.text('Tela preta'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox());
+  });
+
   testWidgets('modelo do painel: ordem própria e momento livre com slide', (tester) async {
     final servidor = await abrir(tester, const ModoCultoPage(), antes: (s) => s.culto['roteiro'] = [
           {'chave': 'louvor', 'tipo': 'louvor', 'minutos': 25},

@@ -57,7 +57,8 @@ function irParaTrechoEnsaio(indice) {
   $('ensaio-texto').textContent = t.texto;
   $('ensaio-extras').replaceChildren(
     ...t.referencias.filter((r) => r.ref && r.status !== 'ignorada').map((r) => el('span', { class: 'ensaio-ref' }, r.nome)),
-    ...(t.destaques || []).map((d) => el('span', { class: 'ensaio-frase' }, '“' + d + '”')));
+    ...(t.destaques || []).map((d) => el('span', { class: 'ensaio-frase' }, '“' + d + '”')),
+    ...(t.imagens || []).filter((i) => i.id).map((i) => el('span', { class: 'ensaio-frase' }, 'Imagem: ' + i.legenda)));
   $('ensaio-anterior').disabled = indice === 0;
   $('ensaio-proximo').textContent = indice + 1 < trechosPalavra.length ? 'Próximo trecho →' : 'Concluir ensaio';
   if (!ensaio.relogio) ensaio.relogio = setInterval(atualizarRelogiosEnsaio, 500);

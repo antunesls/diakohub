@@ -137,3 +137,24 @@ Hoje o pastor projeta no telão, durante a Palavra, os **versículos** citados e
   - enviar uma imagem no painel e conferir que ela chegou em `DiakoHub/palavras/` no PC do Holyrics;
   - no Modo Culto, projetar a imagem, depois um versículo e depois Tirar, conferindo que a imagem some do telão;
   - fechar e reabrir o app com a imagem no ar.
+
+## Resultado (2026-12-20)
+
+Feito conforme o plano, com estes ajustes:
+
+- **Legenda das imagens enviadas:** vem do nome do arquivo ("mapa-de-israel.jpg" vira "mapa de israel"). Imagem colada, ou com nome genérico como "IMG_2034", recebe "Imagem N".
+- **Renomear uma imagem:** as marcas do texto são trocadas no próprio editor. O texto só vai para o servidor quando o pregador salva, como o resto da edição.
+- **Editor aberto:** enviar uma imagem também salva a Palavra no servidor. Por isso, a atualização ao vivo do painel não fecha mais um editor aberto (antes, voltava para a lista e o texto não salvo se perdia).
+- **Legenda no telão:** a imagem com a legenda é montada no tablet e enviada como cartaz (`palavra-legenda.png`), igual aos recados com cartaz. Cada imagem é montada uma vez por sessão.
+- **Miniaturas no tablet:** são baixadas do servidor com o login. Sem conexão, aparece um ícone no lugar. A projeção continua funcionando, porque o arquivo já está no PC do Holyrics.
+- **PDF da Palavra:** não houve mudança, porque o PDF serve só para importar texto.
+
+**Verificação:**
+
+- `dart test` em `packages/diako_core` (125 testes) e em `server` (todos passando);
+- `node --test server/test/*.js` (303 testes);
+- `flutter test` (90 testes);
+- o editor do painel foi conferido no Chromium: envio pelo botão e pela área de imagens, marca inserida no cursor, aviso de imagem não encontrada, legenda no telão e renomeação.
+
+**Falta testar na igreja:** o agente copiando `DiakoHub/palavras` e o Holyrics abrindo a imagem pela subpasta com `ShowImage`.
+

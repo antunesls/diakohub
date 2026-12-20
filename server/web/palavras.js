@@ -12,6 +12,10 @@ let palavraAlterada = false;
 /** Minutos previstos por tópico (escritos no tópico, como "(10 min)"). */
 let minutosTopicosPalavra = {};
 let analiseAgendada = null;
+/** Imagens da Palavra em edição. Vão ao servidor na hora (não esperam o Salvar). */
+let imagensPalavra = [];
+/** Miniaturas já baixadas (a rota pede login): "<palavra>/<arquivo>" -> endereço local. */
+const urlsMiniaturas = new Map();
 
 const SITUACOES_PALAVRA = { rascunho: 'Rascunho', pronta: 'Pronta para o culto', pregada: 'Pregada' };
 
@@ -128,6 +132,9 @@ async function abrirPalavra(id) {
     return;
   }
   decisoesPalavra = { ...palavraAtual.decisoes };
+  imagensPalavra = palavraAtual.imagens || [];
+  $('palavra-imagens-erro').hidden = true;
+  avisarImagensSemHolyrics();
   $('palavra-campo-titulo').value = palavraAtual.titulo;
   $('palavra-campo-data').value = palavraAtual.data;
   $('palavra-campo-serie').value = palavraAtual.serie;
@@ -156,7 +163,8 @@ function agendarAnalisePalavra(espera = 600) {
   clearTimeout(analiseAgendada);
   analiseAgendada = setTimeout(async () => {
     try {
-      const r = await api('POST', '/api/palavras/analisar', { texto: $('palavra-texto').value, decisoes: decisoesPalavra });
+      const r = await api('POST', '/api/palavras/analisar',
+        { texto: $('palavra-texto').value, decisoes: decisoesPalavra, imagens: imagensPalavra });
       desenharAnalisePalavra(r.trechos, r.minutosTopicos);
     } catch (err) {
       mensagem($('palavra-contagem'), err.message, false);
@@ -176,6 +184,7 @@ function desenharAnalisePalavra(trechos, minutosTopicos = {}) {
     `${trechos.length} trecho(s)`,
     `${refs.filter((r) => r.status !== 'ignorada' && r.ref).length} versículo(s)`,
     trechos.some((t) => (t.destaques || []).length) ? `${trechos.reduce((s, t) => s + (t.destaques || []).length, 0)} destaque(s)` : null,
+    trechos.some((t) => (t.imagens || []).length) ? `${trechos.reduce((s, t) => s + (t.imagens || []).length, 0)} imagem(ns)` : null,
     somaTopicos ? `tópicos somam ${somaTopicos} de ${previsto} min` : null,
   ].filter(Boolean).join(' · ');
 
@@ -198,7 +207,8 @@ function desenharAnalisePalavra(trechos, minutosTopicos = {}) {
     partes.push(t.texto.slice(pos));
     blocos.push(el('div', { class: 'palavra-trecho' }, el('span', { class: 'palavra-num' }, String(t.numero)),
       el('div', {}, el('p', {}, partes),
-        (t.destaques || []).map((d) => el('p', { class: 'palavra-destaque' }, '“' + d + '”')))));
+        (t.destaques || []).map((d) => el('p', { class: 'palavra-destaque' }, '“' + d + '”')),
+        (t.imagens || []).map(chipImagemNoTrecho))));
   }
   $('palavra-trechos').replaceChildren(...(blocos.length ? blocos
     : [el('p', { class: 'dica' }, 'Escreva ou cole o texto: cada parágrafo vira um trecho.')]));
@@ -208,6 +218,206 @@ function desenharAnalisePalavra(trechos, minutosTopicos = {}) {
   for (const r of refs) if (!vistas.has(r.original)) vistas.set(r.original, r);
   $('palavra-versiculos').replaceChildren(...(vistas.size ? [...vistas.values()].map(linhaVersiculo)
     : [el('p', { class: 'dica' }, 'Nenhum versículo achado. Escreva as referências no texto, como "Jo 3.16" ou "1 Coríntios 13:4-7".')]));
+  desenharImagensPalavra();
+}
+
+// ---------- Imagens ----------
+
+/** Põe no <img> a imagem da Palavra (baixada com o login, guardada para não baixar de novo). */
+function miniaturaPalavra(arquivo, alt) {
+  const img = el('img', { alt, loading: 'lazy' });
+  const id = palavraAtual && palavraAtual.id;
+  if (!id || !arquivo) return img;
+  const chave = id + '/' + arquivo;
+  if (urlsMiniaturas.has(chave)) {
+    img.src = urlsMiniaturas.get(chave);
+    return img;
+  }
+  fetch(`/api/palavras/${encodeURIComponent(id)}/imagens/${encodeURIComponent(arquivo)}`, { headers: { Authorization: 'Bearer ' + token } })
+    .then((r) => (r.ok ? r.blob() : null))
+    .then((b) => {
+      if (!b) return;
+      urlsMiniaturas.set(chave, URL.createObjectURL(b));
+      img.src = urlsMiniaturas.get(chave);
+    })
+    .catch(() => {});
+  return img;
+}
+
+/** A marca [Imagem: …] na prévia: miniatura e legenda, ou o aviso de que falta a imagem. */
+function chipImagemNoTrecho(marca) {
+  const imagem = marca.id && imagensPalavra.find((i) => i.id === marca.id);
+  if (!imagem) {
+    return el('div', { class: 'palavra-imagem-chip faltando' },
+      `Imagem não encontrada: "${marca.legenda}". Envie uma imagem com essa legenda ou corrija a marca.`);
+  }
+  return el('div', { class: 'palavra-imagem-chip' },
+    miniaturaPalavra(imagem.miniatura, ''), imagem.legenda, imagem.legendaNoTelao ? el('span', { class: 'dica' }, ' · com legenda') : null);
+}
+
+async function avisarImagensSemHolyrics() {
+  try {
+    const est = await api('GET', '/api/estado');
+    $('palavra-imagens-aviso').hidden = est.cartazesNoHolyrics !== false;
+  } catch {
+    $('palavra-imagens-aviso').hidden = true;
+  }
+}
+
+function erroImagens(texto) {
+  $('palavra-imagens-erro').textContent = texto;
+  $('palavra-imagens-erro').hidden = !texto;
+}
+
+function atualizarImagensPalavra(lista) {
+  imagensPalavra = lista || [];
+  palavraAtual.imagens = imagensPalavra;
+  desenharImagensPalavra();
+  agendarAnalisePalavra(0);
+}
+
+function desenharImagensPalavra() {
+  const uso = usoDasImagens(trechosPalavra);
+  $('palavra-imagens-contagem').textContent = imagensPalavra.length ? `${imagensPalavra.length} de 20` : '';
+  $('palavra-imagens').replaceChildren(...(imagensPalavra.length ? imagensPalavra.map((i) => linhaImagemPalavra(i, uso.get(i.id) || []))
+    : [el('p', { class: 'dica' }, 'Mapas, fotos e ilustrações para o telão. Cada imagem entra no texto pela marca [Imagem: legenda] e vira um botão no tablet.')]));
+}
+
+function linhaImagemPalavra(imagem, trechos) {
+  const caminho = `/api/palavras/${encodeURIComponent(palavraAtual.id)}/imagens/${encodeURIComponent(imagem.id)}`;
+  const legenda = el('input', { type: 'text', value: imagem.legenda, maxlength: '80', autocomplete: 'off' });
+  legenda.addEventListener('change', async () => {
+    const nova = legenda.value.trim();
+    if (!nova || nova === imagem.legenda) {
+      legenda.value = imagem.legenda;
+      return;
+    }
+    erroImagens('');
+    try {
+      const r = await api('PUT', caminho, { legenda: nova });
+      // As marcas da legenda antiga passam a usar a nova (o texto fica para salvar).
+      const t = $('palavra-texto');
+      const trocado = trocarLegendaNoTexto(t.value, imagem.legenda, nova);
+      if (trocado !== t.value) {
+        t.value = trocado;
+        marcarPalavraAlterada();
+      }
+      atualizarImagensPalavra(r.imagens);
+    } catch (err) {
+      legenda.value = imagem.legenda;
+      erroImagens(err.message);
+    }
+  });
+  const comLegenda = el('input', { type: 'checkbox', checked: !!imagem.legendaNoTelao });
+  comLegenda.addEventListener('change', async () => {
+    erroImagens('');
+    try {
+      atualizarImagensPalavra((await api('PUT', caminho, { legendaNoTelao: comLegenda.checked })).imagens);
+    } catch (err) {
+      comLegenda.checked = !comLegenda.checked;
+      erroImagens(err.message);
+    }
+  });
+  const usada = trechos.length;
+  return el('div', { class: 'palavra-imagem' },
+    miniaturaPalavra(imagem.miniatura, imagem.legenda),
+    el('div', {},
+      el('label', {}, 'Legenda', legenda),
+      el('label', { class: 'marcar' }, comLegenda, 'Mostrar legenda no telão'),
+      el('div', { class: 'palavra-imagem-acoes' },
+        el('span', { class: 'palavra-imagem-uso' + (usada ? '' : ' nao-usada') },
+          usada ? (usada === 1 ? `No trecho ${trechos[0]}` : `Nos trechos ${trechos.join(', ')}`) : 'Não usada'),
+        botao('Inserir no texto', () => inserirMarcaNoTexto(imagem.legenda)),
+        botao('Excluir', async () => {
+          const aviso = usada ? ' A marca no texto vai ficar sem imagem.' : '';
+          if (!confirm(`Excluir a imagem "${imagem.legenda}"?${aviso}`)) return;
+          erroImagens('');
+          try {
+            atualizarImagensPalavra((await api('DELETE', caminho)).imagens);
+          } catch (err) {
+            erroImagens(err.message);
+          }
+        }, 'perigo pequeno'))));
+}
+
+/** Escreve [Imagem: legenda] onde está o cursor do texto. */
+function inserirMarcaNoTexto(legenda) {
+  const t = $('palavra-texto');
+  const r = inserirMarcaImagem(t.value, t.selectionStart ?? t.value.length, legenda);
+  t.value = r.texto;
+  t.focus();
+  t.setSelectionRange(r.cursor, r.cursor);
+  marcarPalavraAlterada();
+  agendarAnalisePalavra(0);
+}
+
+/** Envia as imagens (a Palavra nova é salva antes como rascunho). Com [inserir], põe a marca no texto. */
+async function enviarImagensPalavra(arquivos, { inserir = false } = {}) {
+  erroImagens('');
+  const lista = [...arquivos];
+  if (!lista.length) return;
+  if (!palavraAtual.id) {
+    await salvarPalavra(false);
+    if (!palavraAtual.id) return;
+  }
+  for (const arquivo of lista) {
+    if (!/^image\/(jpeg|png)$/.test(arquivo.type)) {
+      erroImagens(`"${arquivo.name}" não é JPG nem PNG.`);
+      continue;
+    }
+    const bytes = await arquivo.arrayBuffer();
+    const enviar = (legenda) => api('POST', `/api/palavras/${encodeURIComponent(palavraAtual.id)}/imagens?legenda=${encodeURIComponent(legenda)}`,
+      bytes, { bruto: true, tipo: arquivo.type });
+    try {
+      const sugerida = legendaDoArquivo(arquivo.name);
+      let r;
+      try {
+        r = await enviar(sugerida);
+      } catch (err) {
+        // Legenda do nome do arquivo repetida ou inválida: o servidor numera ("Imagem 3").
+        if (!sugerida || !/legenda/i.test(err.message)) throw err;
+        r = await enviar('');
+      }
+      atualizarImagensPalavra(r.imagens);
+      if (inserir) inserirMarcaNoTexto(r.imagens[r.imagens.length - 1].legenda);
+    } catch (err) {
+      erroImagens(err.message);
+      return;
+    }
+  }
+}
+
+$('palavra-imagens-arquivos').addEventListener('change', (e) => {
+  const arquivos = [...e.target.files];
+  e.target.value = '';
+  enviarImagensPalavra(arquivos);
+});
+$('palavra-imagem-arquivo').addEventListener('change', (e) => {
+  const arquivos = [...e.target.files];
+  e.target.value = '';
+  enviarImagensPalavra(arquivos, { inserir: true });
+});
+{
+  const zona = $('palavra-imagens-zona');
+  zona.addEventListener('dragover', (e) => {
+    e.preventDefault();
+    zona.classList.add('arrastando');
+  });
+  zona.addEventListener('dragleave', () => zona.classList.remove('arrastando'));
+  zona.addEventListener('drop', (e) => {
+    e.preventDefault();
+    zona.classList.remove('arrastando');
+    enviarImagensPalavra(e.dataTransfer.files);
+  });
+  // Imagem colada: no texto, entra com a marca onde está o cursor; na área de imagens, só é enviada.
+  const colar = (inserir) => (e) => {
+    const arquivos = [...(e.clipboardData?.files || [])].filter((f) => f.type.startsWith('image/'));
+    if (!arquivos.length) return;
+    e.preventDefault();
+    enviarImagensPalavra(arquivos, { inserir });
+  };
+  $('palavra-texto').addEventListener('paste', colar(true));
+  zona.addEventListener('paste', colar(false));
 }
 
 function decidir(original, status, ajuste) {
@@ -284,6 +494,7 @@ function pendenciasPalavra() {
     $('palavra-campo-data').value ? null : 'Falta a data do culto.',
     refs.some((r) => r.status === 'pendente') ? 'Há versículos para conferir.' : null,
     refs.some((r) => r.status === 'incompleta') ? 'Há referências incompletas para ajustar ou ignorar.' : null,
+    trechosPalavra.some((t) => (t.imagens || []).some((i) => !i.id)) ? 'Há marcas de imagem sem imagem enviada com essa legenda.' : null,
   ].filter(Boolean);
 }
 
@@ -305,6 +516,7 @@ async function salvarPalavra(pronta) {
       ? await api('PUT', '/api/palavras/' + palavraAtual.id, corpo)
       : await api('POST', '/api/palavras', corpo);
     decisoesPalavra = { ...palavraAtual.decisoes };
+    imagensPalavra = palavraAtual.imagens || [];
     $('palavra-titulo-tela').textContent = palavraAtual.titulo || 'Palavra';
     $('palavra-excluir').hidden = false;
     marcarPalavraAlterada(false);

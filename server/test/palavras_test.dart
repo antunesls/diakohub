@@ -18,6 +18,7 @@ import 'package:diako_server/store.dart';
 import 'package:diako_server/usuarios.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
+import 'package:image/image.dart' as img;
 import 'package:path/path.dart' as p;
 import 'package:shelf/shelf.dart';
 import 'package:test/test.dart';
@@ -116,6 +117,10 @@ void main() {
     expect(permissaoDaRota('GET', 'api/palavras/hoje'), Permissao.projetar);
     expect(permissaoDaRota('GET', 'api/palavras'), Permissao.palavras);
     expect(permissaoDaRota('PUT', 'api/palavras/x'), Permissao.palavras);
+    // Imagem da Palavra: o handler confere (quem edita ou, se pronta, quem projeta).
+    expect(permissaoDaRota('GET', 'api/palavras/x/imagens/a.jpg'), Permissao.sessao);
+    expect(permissaoDaRota('POST', 'api/palavras/x/imagens'), Permissao.palavras);
+    expect(permissaoDaRota('DELETE', 'api/palavras/x/imagens/i'), Permissao.palavras);
     expect(Perfil.pastor.pode(Permissao.palavrasTodas), isTrue);
     expect(Perfil.pregador.pode(Permissao.palavras), isTrue);
     expect(Perfil.pregador.pode(Permissao.palavrasTodas), isFalse);
@@ -179,6 +184,83 @@ void main() {
     tearDown(() async {
       await store.fechar();
       await tmp.delete(recursive: true);
+    });
+
+    test('imagens: envio, legenda única, limite, miniatura para o tablet, exclusão com os arquivos', () async {
+      final pregador = await criar('pregador-img', Perfil.pregador);
+      final outro = await criar('outro-img', Perfil.pregador);
+      final telao = await criar('telao-img', Perfil.telao);
+      final png = img.encodePng(img.Image(width: 40, height: 30));
+      Future<(int, dynamic)> enviar(String id, List<int> bytes, {String legenda = '', String? token}) async {
+        final r = await handler(Request('POST', Uri.parse('http://x/api/palavras/$id/imagens?legenda=${Uri.encodeQueryComponent(legenda)}'),
+            headers: {'authorization': 'Bearer ${token ?? pregador}'}, body: bytes));
+        final texto = await r.readAsString();
+        return (r.statusCode, texto.startsWith('{') ? jsonDecode(texto) : texto);
+      }
+
+      final (_, nova) = await chamar('POST', '/api/palavras', token: pregador,
+          json: {'titulo': 'Caminho', 'data': hoje, 'texto': 'Olhe o mapa.\n\n[Imagem: Mapa de Israel]\n\nSegue [Imagem: Outra].'});
+      final id = nova['id'] as String;
+      expect(nova['pendencias'], contains('Há marcas de imagem sem imagem enviada com essa legenda.'));
+
+      final (st, comMapa) = await enviar(id, png, legenda: 'Mapa de Israel');
+      expect(st, 200, reason: '$comMapa');
+      final mapa = (comMapa['imagens'] as List).single as Map;
+      expect(mapa['arquivo'], matches(RegExp(r'^[0-9a-f]{20}\.jpg$')));
+      expect(((comMapa['trechos'] as List).first['imagens'] as List).single['id'], mapa['id']);
+      final pasta = p.join(tmp.path, 'data', 'cartazes', 'palavras');
+      expect(File(p.join(pasta, mapa['arquivo'] as String)).existsSync(), isTrue);
+      expect(File(p.join(pasta, mapa['miniatura'] as String)).existsSync(), isTrue);
+
+      expect((await enviar(id, png, legenda: 'mapa de ISRAEL')).$1, 400);
+      expect((await enviar(id, [1, 2, 3], legenda: 'Ruim')).$1, 400);
+      expect((await enviar(id, png, legenda: 'Com [colchete]')).$1, 400);
+      expect((await enviar(id, png, legenda: 'X', token: outro)).$1, 404);
+      final (_, semLegenda) = await enviar(id, png);
+      expect(((semLegenda['imagens'] as List).last as Map)['legenda'], 'Imagem 2');
+
+      // Legenda nova e "legenda no telão" (as marcas do texto o painel troca no editor).
+      final (st2, editada) = await chamar('PUT', '/api/palavras/$id/imagens/${(semLegenda['imagens'] as List).last['id']}',
+          token: pregador, json: {'legenda': 'Outra', 'legendaNoTelao': true});
+      expect(st2, 200, reason: '$editada');
+      expect(((editada['imagens'] as List).last as Map)['legendaNoTelao'], isTrue);
+      expect(editada['pendencias'], isEmpty);
+      expect((await chamar('PUT', '/api/palavras/$id/imagens/${mapa['id']}', token: pregador, json: {'legenda': 'outra'})).$1, 400);
+
+      // Miniatura: quem edita vê; o tablet só depois de pronta.
+      Future<int> ver(String caminho, String token) async =>
+          (await handler(Request('GET', Uri.parse('http://x$caminho'), headers: {'authorization': 'Bearer $token'}))).statusCode;
+      final miniatura = '/api/palavras/$id/imagens/${mapa['miniatura']}';
+      expect(await ver(miniatura, pregador), 200);
+      expect(await ver(miniatura, telao), 404);
+      expect(await ver('/api/palavras/$id/imagens/..%2F..%2Fx.jpg', pregador), isNot(200));
+      expect((await chamar('PUT', '/api/palavras/$id', token: pregador, json: {'pronta': true})).$1, 200);
+      expect(await ver(miniatura, telao), 200);
+
+      final (_, doDia) = await chamar('GET', '/api/palavras/hoje', token: telao);
+      final culto = PalavraDoCulto.fromJson(Map<String, dynamic>.from(doDia['palavra'] as Map));
+      expect(culto.trechos.length, 2);
+      expect(culto.trechos.first.imagens.single.legenda, 'Mapa de Israel');
+      expect(culto.imagem(culto.trechos.last.imagens.single)!.legendaNoTelao, isTrue);
+      expect(culto.imagem(culto.trechos.first.imagens.single)!.caminhoHolyrics, 'DiakoHub/palavras/${mapa['arquivo']}');
+
+      // Excluir a imagem apaga os arquivos; a marca volta a ficar sem imagem.
+      final (_, semMapa) = await chamar('DELETE', '/api/palavras/$id/imagens/${mapa['id']}', token: pregador);
+      expect((semMapa['imagens'] as List).length, 1);
+      expect(File(p.join(pasta, mapa['arquivo'] as String)).existsSync(), isFalse);
+      expect(((semMapa['trechos'] as List).first['imagens'] as List).single.containsKey('id'), isFalse);
+
+      // Limite por Palavra.
+      for (var i = 0; i < ImagemPalavra.maximoPorPalavra - 1; i++) {
+        expect((await enviar(id, png, legenda: 'Foto $i')).$1, 200);
+      }
+      final (st3, erro) = await enviar(id, png, legenda: 'Demais');
+      expect(st3, 400);
+      expect(erro['erro'], contains('20 imagens'));
+
+      // Excluir a Palavra apaga todas as imagens.
+      expect((await chamar('DELETE', '/api/palavras/$id', token: pregador)).$1, 200);
+      expect(Directory(pasta).listSync(), isEmpty);
     });
 
     test('cada pregador só vê as suas; o pastor revisa todas; outros perfis não entram', () async {

@@ -980,7 +980,7 @@ class _ModoCultoPageState extends State<ModoCultoPage> {
                           const Text('NA TV DO PALCO',
                               style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: Colors.greenAccent, letterSpacing: .8)),
                         Text.rich(TextSpan(children: partes), style: const TextStyle(fontSize: 18, height: 1.5)),
-                        if (t.destaques.isNotEmpty) ...[
+                        if (t.destaques.isNotEmpty || t.imagens.isNotEmpty) ...[
                           const SizedBox(height: 8),
                           Wrap(
                             spacing: 8,
@@ -992,6 +992,14 @@ class _ModoCultoPageState extends State<ModoCultoPage> {
                                   noTelao: _c.destaque == d,
                                   onTap: () => _acao(() => _c.projetarDestaque(d), sucesso: 'Frase no telão'),
                                 ),
+                              for (final marca in t.imagens)
+                                if (_c.palavra!.imagem(marca) case final imagem?)
+                                  _BotaoImagem(
+                                    imagem: imagem,
+                                    miniatura: _miniaturaImagem(imagem, largura: 64, altura: 40),
+                                    noTelao: _c.imagem == imagem.id,
+                                    onTap: () => _acao(() => _c.projetarImagem(imagem), sucesso: 'Imagem no telão: ${imagem.legenda}'),
+                                  ),
                             ],
                           ),
                         ],
@@ -1007,6 +1015,24 @@ class _ModoCultoPageState extends State<ModoCultoPage> {
     );
   }
 
+  /// Miniatura de uma imagem da Palavra (baixada do servidor com o login; sem conexão, um ícone).
+  Widget _miniaturaImagem(ImagemPalavra imagem, {required double largura, required double altura}) {
+    final api = _c.scope.api;
+    final reserva = SizedBox(width: largura, height: altura, child: const Icon(Icons.image_outlined, color: Colors.white54));
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(6),
+      child: Image.network(
+        '${api.base}/api/palavras/${Uri.encodeComponent(_c.palavra!.id)}/imagens/${Uri.encodeComponent(imagem.miniatura)}',
+        headers: api.autorizacao,
+        width: largura,
+        height: altura,
+        fit: BoxFit.cover,
+        gaplessPlayback: true,
+        errorBuilder: (_, __, ___) => reserva,
+      ),
+    );
+  }
+
   Widget _comandoLeitura(BuildContext context) {
     final esquema = Theme.of(context).colorScheme;
     final palavra = _c.palavra!;
@@ -1015,6 +1041,7 @@ class _ModoCultoPageState extends State<ModoCultoPage> {
     final fim = seguinte >= palavra.trechos.length;
     final versiculo = _c.versiculo == null ? null : lerReferencia(_c.versiculo!);
     final destaque = _c.destaque;
+    final imagemNoTelao = _c.imagem == null ? null : palavra.imagens.where((i) => i.id == _c.imagem).firstOrNull;
     final prox = _c.proxima;
     final subtitulo = fim
         ? 'Fim do texto'
@@ -1042,6 +1069,27 @@ class _ModoCultoPageState extends State<ModoCultoPage> {
             ),
             const SizedBox(height: 12),
             const _Rotulo('Telão · a igreja vê', cor: Colors.redAccent),
+            if (imagemNoTelao != null)
+              Container(
+                height: 60,
+                decoration: BoxDecoration(color: Colors.black, borderRadius: BorderRadius.circular(10), border: Border.all(color: Colors.white12)),
+                padding: const EdgeInsets.all(6),
+                child: Row(
+                  children: [
+                    _miniaturaImagem(imagemNoTelao, largura: 76, altura: 48),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Text(
+                        imagemNoTelao.legendaNoTelao ? '${imagemNoTelao.legenda} · com legenda' : imagemNoTelao.legenda,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(color: Color(0xFFFFD27A), fontWeight: FontWeight.bold, fontSize: 15),
+                      ),
+                    ),
+                  ],
+                ),
+              )
+            else
             Container(
               height: 60,
               alignment: Alignment.center,
@@ -1328,6 +1376,53 @@ class _RitmoDaPregacao extends StatelessWidget {
           ),
         ],
       ],
+    );
+  }
+}
+
+/// Imagem marcada no trecho: um toque projeta no telão.
+class _BotaoImagem extends StatelessWidget {
+  const _BotaoImagem({required this.imagem, required this.miniatura, required this.noTelao, required this.onTap});
+
+  final ImagemPalavra imagem;
+  final Widget miniatura;
+  final bool noTelao;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final frente = noTelao ? Colors.white : const Color(0xFFCFE2F7);
+    return Semantics(
+      button: true,
+      label: 'Projetar a imagem ${imagem.legenda}',
+      child: Material(
+        color: noTelao ? Colors.red.shade600 : const Color(0xFF1D2A3A),
+        borderRadius: BorderRadius.circular(10),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(10),
+          onTap: onTap,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: 48),
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(4, 4, 12, 4),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  miniatura,
+                  const SizedBox(width: 8),
+                  Icon(Icons.image, size: 18, color: frente),
+                  const SizedBox(width: 6),
+                  Flexible(
+                    child: Text(imagem.legenda,
+                        maxLines: 2, overflow: TextOverflow.ellipsis, style: TextStyle(color: frente, fontSize: 14, fontWeight: FontWeight.w600)),
+                  ),
+                  if (noTelao) Text('  NO TELÃO', style: TextStyle(color: frente, fontWeight: FontWeight.bold, fontSize: 10)),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
     );
   }
 }

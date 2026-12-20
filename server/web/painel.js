@@ -2784,6 +2784,8 @@ function conectarTempoReal() {
       if (abaAtual === 'encontros' && typeof atualizarEncontrosAoVivo === 'function') atualizarEncontrosAoVivo();
       // Com uma ata aberta no passo a passo, só a lista se atualiza: a página e o que está sendo escrito ficam.
       else if (abaAtual === 'atas' && typeof atualizarAtas === 'function') atualizarAtas();
+      // Com uma Palavra aberta no editor (o envio de uma imagem também salva), o texto em edição fica.
+      else if (abaAtual === 'palavras' && !$('palavra-editor').hidden) { /* nada */ }
       else carregar[abaAtual]();
     }
     if (abaAtual === 'inicio') carregarInicio();
