@@ -79,6 +79,7 @@
   </section>
 </main>
 <script src="/ensaio-player.js?v=3"></script>
+<script src="/agenda-culto.js?v=1"></script>
 <script>
   const $ = (id) => document.getElementById(id);
   // O token vem no # (não vai para o servidor nem para o histórico de quem compartilha a URL).
@@ -138,6 +139,14 @@
         m.youtube ? criar('a', { href: m.youtube, target: '_blank', rel: 'noopener noreferrer', textContent: 'Ouvir ↗' }) : null))));
   }
 
+  /** "+ Agenda": no Android abre o Google Agenda (o app não abre .ics); nos outros, baixa o convite. */
+  function botaoAgenda(c, classe) {
+    const titulo = (x) => x.funcoes.map(nomeFuncao).join(' e ') + ' — ' + x.nome;
+    if (AgendaCulto.ehAndroid()) return criar('a', { className: classe, href: AgendaCulto.linkGoogle(c, titulo(c), igreja), target: '_blank', rel: 'noopener noreferrer', textContent: '+ Agenda' });
+    return criar('button', { type: 'button', className: classe, textContent: '+ Agenda',
+      onclick: () => AgendaCulto.baixarIcs([c], `culto-${c.data}.ics`, titulo, igreja) });
+  }
+
   function cartao(c, destaque) {
     return criar('article', { className: 'culto-cartao' + (destaque ? ' destaque' : '') },
       criar('span', { className: 'quando', textContent: (destaque ? 'Próximo · ' : '') + quando(c) }),
@@ -150,7 +159,8 @@
         criar('strong', { textContent: c.observacoes.length > 1 ? '📝 ' + o.titulo : '📝 Observação' }), o.texto)),
       c.equipes.map((e) => equipe(e, c.equipes.length > 1)),
       musicas(c),
-      EnsaioPlayer.botaoEnsaio(`${dataLonga(c)} · ${c.horaTexto}`, c.musicas, destaque ? 'botao claro ensaiar' : 'botao ensaiar'));
+      EnsaioPlayer.botaoEnsaio(`${dataLonga(c)} · ${c.horaTexto}`, c.musicas, destaque ? 'botao claro ensaiar' : 'botao ensaiar'),
+      botaoAgenda(c, 'botao pequeno ' + (destaque ? 'claro' : 'secundario')));
   }
 
   function invalido(texto) {
@@ -159,6 +169,7 @@
     $('invalido-texto').textContent = texto;
   }
 
+  let igreja = '';
   async function carregar() {
     if (token.length < 20) return invalido('Link incompleto. Abra de novo o link que você recebeu.');
     let dados;
@@ -171,7 +182,8 @@
     }
     $('carregando').hidden = true;
     $('conteudo').hidden = false;
-    $('igreja').textContent = dados.igreja || '';
+    igreja = dados.igreja || '';
+    $('igreja').textContent = igreja;
     $('ola').textContent = 'Olá, ' + dados.nome;
     const n = dados.cultos.length;
     $('resumo').textContent = n === 0 ? 'Você não está mais na escala. Se for engano, fale com quem te convidou.'
