@@ -8,6 +8,7 @@ import 'package:flutter/material.dart';
 import '../app_scope.dart';
 import '../data/modo_culto.dart';
 import '../holyrics/status_controller.dart';
+import 'conversa_pastor.dart';
 import 'dia_formato.dart';
 import 'home_page.dart';
 import 'palco_panel.dart';
@@ -249,7 +250,11 @@ class _ModoCultoPageState extends State<ModoCultoPage> {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 _topo(context),
-                Expanded(child: _c.iniciado && _c.posicao != null ? _durante(context) : _antes(context)),
+                Expanded(
+                  child: ComConversaDoPastor(
+                    child: _c.iniciado && _c.posicao != null ? _durante(context) : _antes(context),
+                  ),
+                ),
               ],
             ),
           ),
@@ -319,6 +324,8 @@ class _ModoCultoPageState extends State<ModoCultoPage> {
                 ),
                 const SizedBox(width: 12),
               ],
+              BotaoConversaDoPastor(soIcone: _c.iniciado),
+              const SizedBox(width: 12),
               const StatusHolyricsChip(),
               IconButton(
                 tooltip: 'Escolher culto',
@@ -1054,102 +1061,106 @@ class _ModoCultoPageState extends State<ModoCultoPage> {
       color: esquema.surfaceContainer,
       child: Padding(
         padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            const _Rotulo('TV do palco · você lê', cor: Colors.greenAccent),
-            Container(
-              height: 150,
-              padding: const EdgeInsets.all(12),
-              decoration: BoxDecoration(color: Colors.black, borderRadius: BorderRadius.circular(10), border: Border.all(color: Colors.white12)),
-              child: atual == null
-                  ? const Center(child: Text('Toque em Começar a leitura', style: TextStyle(color: Colors.white38)))
-                  : Text(palavra.trechos[atual].texto,
-                      maxLines: 7, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white, fontSize: 13, height: 1.4)),
-            ),
-            const SizedBox(height: 12),
-            const _Rotulo('Telão · a igreja vê', cor: Colors.redAccent),
-            if (imagemNoTelao != null)
+        child: LayoutBuilder(builder: (context, espaco) {
+          // Com a faixa da equipe aberta sobra menos altura: quem cede é a prévia, nunca os botões.
+          final previa = (espaco.maxHeight - 400).clamp(0.0, 150.0);
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              if (previa >= 40) const _Rotulo('TV do palco · você lê', cor: Colors.greenAccent),
+              if (previa >= 40) Container(
+                height: previa,
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(color: Colors.black, borderRadius: BorderRadius.circular(10), border: Border.all(color: Colors.white12)),
+                child: atual == null
+                    ? const Center(child: Text('Toque em Começar a leitura', style: TextStyle(color: Colors.white38)))
+                    : Text(palavra.trechos[atual].texto,
+                        maxLines: 7, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white, fontSize: 13, height: 1.4)),
+              ),
+              const SizedBox(height: 12),
+              const _Rotulo('Telão · a igreja vê', cor: Colors.redAccent),
+              if (imagemNoTelao != null)
+                Container(
+                  height: 60,
+                  decoration: BoxDecoration(color: Colors.black, borderRadius: BorderRadius.circular(10), border: Border.all(color: Colors.white12)),
+                  padding: const EdgeInsets.all(6),
+                  child: Row(
+                    children: [
+                      _miniaturaImagem(imagemNoTelao, largura: 76, altura: 48),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Text(
+                          imagemNoTelao.legendaNoTelao ? '${imagemNoTelao.legenda} · com legenda' : imagemNoTelao.legenda,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(color: Color(0xFFFFD27A), fontWeight: FontWeight.bold, fontSize: 15),
+                        ),
+                      ),
+                    ],
+                  ),
+                )
+              else
               Container(
                 height: 60,
+                alignment: Alignment.center,
                 decoration: BoxDecoration(color: Colors.black, borderRadius: BorderRadius.circular(10), border: Border.all(color: Colors.white12)),
-                padding: const EdgeInsets.all(6),
-                child: Row(
-                  children: [
-                    _miniaturaImagem(imagemNoTelao, largura: 76, altura: 48),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: Text(
-                        imagemNoTelao.legendaNoTelao ? '${imagemNoTelao.legenda} · com legenda' : imagemNoTelao.legenda,
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(color: Color(0xFFFFD27A), fontWeight: FontWeight.bold, fontSize: 15),
-                      ),
-                    ),
-                  ],
-                ),
-              )
-            else
-            Container(
-              height: 60,
-              alignment: Alignment.center,
-              decoration: BoxDecoration(color: Colors.black, borderRadius: BorderRadius.circular(10), border: Border.all(color: Colors.white12)),
-              padding: const EdgeInsets.symmetric(horizontal: 10),
-              child: Text(
-                destaque != null ? slideDestaque(destaque) : versiculo?.nome ?? 'Tela preta',
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-                textAlign: TextAlign.center,
-                style: versiculo == null && destaque == null
-                    ? const TextStyle(color: Colors.white24)
-                    : const TextStyle(color: Color(0xFFFFD27A), fontWeight: FontWeight.bold, fontSize: 15),
-              ),
-            ),
-            const SizedBox(height: 12),
-            SizedBox(
-              height: 112,
-              child: FilledButton(
-                onPressed: fim ? null : () => _acao(_c.proximoTrecho),
-                style: FilledButton.styleFrom(shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(22))),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    const Icon(Icons.skip_next, size: 44),
-                    Text(atual == null ? 'Começar a leitura' : 'Próximo trecho',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(fontSize: 19, fontWeight: FontWeight.bold)),
-                    Text(subtitulo, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 13)),
-                  ],
+                padding: const EdgeInsets.symmetric(horizontal: 10),
+                child: Text(
+                  destaque != null ? slideDestaque(destaque) : versiculo?.nome ?? 'Tela preta',
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  textAlign: TextAlign.center,
+                  style: versiculo == null && destaque == null
+                      ? const TextStyle(color: Colors.white24)
+                      : const TextStyle(color: Color(0xFFFFD27A), fontWeight: FontWeight.bold, fontSize: 15),
                 ),
               ),
-            ),
-            const SizedBox(height: 10),
-            Row(
-              children: [
-                Expanded(child: _BotaoQuadrado(icone: Icons.skip_previous, label: 'Trecho anterior', onPressed: () => _acao(_c.trechoAnterior))),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: _BotaoQuadrado(
-                    icone: Icons.square,
-                    label: 'Tirar do telão',
-                    onPressed: () => _acao(_c.tirarVersiculo),
+              const SizedBox(height: 12),
+              SizedBox(
+                height: 112,
+                child: FilledButton(
+                  onPressed: fim ? null : () => _acao(_c.proximoTrecho),
+                  style: FilledButton.styleFrom(shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(22))),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const Icon(Icons.skip_next, size: 44),
+                      Text(atual == null ? 'Começar a leitura' : 'Próximo trecho',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(fontSize: 19, fontWeight: FontWeight.bold)),
+                      Text(subtitulo, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 13)),
+                    ],
                   ),
                 ),
-              ],
-            ),
-            const Spacer(),
-            SizedBox(
-              height: 52,
-              child: OutlinedButton.icon(
-                onPressed: prox == null ? null : _avancar,
-                icon: const Icon(Icons.skip_next),
-                label: Text(prox == null ? 'Fim do roteiro' : 'Próximo momento: ${_c.momentoDe(prox).titulo}',
-                    maxLines: 1, overflow: TextOverflow.ellipsis),
               ),
-            ),
-          ],
-        ),
+              const SizedBox(height: 10),
+              Row(
+                children: [
+                  Expanded(child: _BotaoQuadrado(icone: Icons.skip_previous, label: 'Trecho anterior', onPressed: () => _acao(_c.trechoAnterior))),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: _BotaoQuadrado(
+                      icone: Icons.square,
+                      label: 'Tirar do telão',
+                      onPressed: () => _acao(_c.tirarVersiculo),
+                    ),
+                  ),
+                ],
+              ),
+              const Spacer(),
+              SizedBox(
+                height: 52,
+                child: OutlinedButton.icon(
+                  onPressed: prox == null ? null : _avancar,
+                  icon: const Icon(Icons.skip_next),
+                  label: Text(prox == null ? 'Fim do roteiro' : 'Próximo momento: ${_c.momentoDe(prox).titulo}',
+                      maxLines: 1, overflow: TextOverflow.ellipsis),
+                ),
+              ),
+            ],
+        );
+        }),
       ),
     );
   }

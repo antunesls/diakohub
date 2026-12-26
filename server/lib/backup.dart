@@ -475,6 +475,12 @@ class Restauracao {
               if (!Mensagem.tipos.contains(mensagem.tipo) || !Mensagem.statusValidos.contains(mensagem.status)) {
                 throw const FormatException('Mensagem inválida.');
               }
+            case 'conversaPastor':
+              MensagemPastor.fromJson(doc);
+            case 'configConversaPastor':
+              if (doc['id'] is! String || doc['frases'] is! List || (doc['frases'] as List).any((f) => f is! String)) {
+                throw const FormatException('Frases da conversa com o pastor inválidas.');
+              }
             case 'galeria':
               if (doc['id'] is! String ||
                   !Galeria.nomeValido(doc['arquivo'] as String? ?? '') ||

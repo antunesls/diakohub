@@ -12,6 +12,7 @@ import 'oracao_panel.dart';
 import 'palavra_dia_panel.dart';
 import 'palco_panel.dart';
 import 'preview_panel.dart';
+import 'conversa_pastor.dart';
 import 'recado_form.dart';
 import 'recado_list.dart';
 import 'settings_page.dart';
@@ -295,64 +296,75 @@ class _HomePageState extends State<HomePage> {
                   ),
                 ),
               ),
+              // O trilho já usa toda a altura: a faixa da equipe fica só sobre o conteúdo e o palco.
               Expanded(
-                child: SafeArea(
-                  left: false,
-                  right: false,
-                  child: Stack(
+                child: ComConversaDoPastor(
+                  topoSeguro: true,
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          if (!online)
-                            _AvisoOffline(
-                                erro: scope.repo.erro ?? scope.motivos.erro ?? scope.mensagens.erro,
-                                onConfigurar: _abrirConfiguracoes),
-                          if (avisoCulto != null) _AvisoModoCulto(texto: avisoCulto, onTap: _abrirModoCulto),
-                          if (_secao == _Secao.recados && scope.agenda.proximo != null)
-                            _ProximoEvento(
-                                evento: scope.agenda.proximo!, onTap: () => setState(() => _secao = _Secao.agenda)),
-                          Expanded(
-                            child: switch (_secao) {
-                              _Secao.oracao => const OracaoPanel(),
-                              _Secao.visitantes => const VisitantesPanel(),
-                              _Secao.agenda => AgendaPanel(onVirarRecado: _recadoDoEvento),
-                              _Secao.escala => const EscalaPanel(),
-                              _Secao.palavra => const PalavraDiaPanel(),
-                              _Secao.mensagens => const MensagemPanel(),
-                              _Secao.recados => RecadoList(
-                                  selecionados: _selecionados,
-                                  focadoId: _focadoId,
-                                  onFocar: (r) => setState(() => _focadoId = r.id),
-                                  onAlternarSelecao: (r) => setState(() {
-                                    if (!_selecionados.remove(r.id)) _selecionados.add(r.id);
-                                  }),
-                                  onLimparSelecao: () => setState(_selecionados.clear),
-                                  onEditar: _editar,
+                      Expanded(
+                        child: SafeArea(
+                          left: false,
+                          right: false,
+                          child: Stack(
+                            children: [
+                              Column(
+                                crossAxisAlignment: CrossAxisAlignment.stretch,
+                                children: [
+                                  if (!online)
+                                    _AvisoOffline(
+                                        erro: scope.repo.erro ?? scope.motivos.erro ?? scope.mensagens.erro,
+                                        onConfigurar: _abrirConfiguracoes),
+                                  if (avisoCulto != null) _AvisoModoCulto(texto: avisoCulto, onTap: _abrirModoCulto),
+                                  if (_secao == _Secao.recados && scope.agenda.proximo != null)
+                                    _ProximoEvento(
+                                        evento: scope.agenda.proximo!, onTap: () => setState(() => _secao = _Secao.agenda)),
+                                  Expanded(
+                                    child: switch (_secao) {
+                                      _Secao.oracao => const OracaoPanel(),
+                                      _Secao.visitantes => const VisitantesPanel(),
+                                      _Secao.agenda => AgendaPanel(onVirarRecado: _recadoDoEvento),
+                                      _Secao.escala => const EscalaPanel(),
+                                      _Secao.palavra => const PalavraDiaPanel(),
+                                      _Secao.mensagens => const MensagemPanel(),
+                                      _Secao.recados => RecadoList(
+                                          selecionados: _selecionados,
+                                          focadoId: _focadoId,
+                                          onFocar: (r) => setState(() => _focadoId = r.id),
+                                          onAlternarSelecao: (r) => setState(() {
+                                            if (!_selecionados.remove(r.id)) _selecionados.add(r.id);
+                                          }),
+                                          onLimparSelecao: () => setState(_selecionados.clear),
+                                          onEditar: _editar,
+                                        ),
+                                    },
+                                  ),
+                                ],
+                              ),
+                              if (podeCriar)
+                                Positioned(
+                                  left: 16,
+                                  bottom: 16,
+                                  child: FloatingActionButton.extended(
+                                    onPressed: () => _secao == _Secao.oracao ? editarMotivo(context, null) : _editar(null),
+                                    icon: const Icon(Icons.add),
+                                    label: Text(_secao == _Secao.oracao ? 'Novo motivo' : 'Novo recado'),
+                                  ),
                                 ),
-                            },
-                          ),
-                        ],
-                      ),
-                      if (podeCriar)
-                        Positioned(
-                          left: 16,
-                          bottom: 16,
-                          child: FloatingActionButton.extended(
-                            onPressed: () => _secao == _Secao.oracao ? editarMotivo(context, null) : _editar(null),
-                            icon: const Icon(Icons.add),
-                            label: Text(_secao == _Secao.oracao ? 'Novo motivo' : 'Novo recado'),
+                            ],
                           ),
                         ),
+                      ),
+                      // Coluna do palco: sempre visível; mais estreita em telas menores que o A9+.
+                      SizedBox(
+                        width: MediaQuery.sizeOf(context).width >= 1100 ? 380 : 320,
+                        child: PalcoPanel(
+                          previa: _secao == _Secao.recados ? PreviewPanel(recado: focado, selecionados: selecionados) : null,
+                        ),
+                      ),
                     ],
                   ),
-                ),
-              ),
-              // Coluna do palco: sempre visível; mais estreita em telas menores que o A9+.
-              SizedBox(
-                width: MediaQuery.sizeOf(context).width >= 1100 ? 380 : 320,
-                child: PalcoPanel(
-                  previa: _secao == _Secao.recados ? PreviewPanel(recado: focado, selecionados: selecionados) : null,
                 ),
               ),
             ],

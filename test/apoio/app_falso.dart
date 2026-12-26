@@ -5,6 +5,7 @@ import 'package:diako_core/diako_core.dart';
 import 'package:diako_news/app_scope.dart';
 import 'package:diako_news/data/agenda_repo.dart';
 import 'package:diako_news/data/conta_repo.dart';
+import 'package:diako_news/data/conversa_repo.dart';
 import 'package:diako_news/data/escala_repo.dart';
 import 'package:diako_news/data/mensagem_repo.dart';
 import 'package:diako_news/data/motivo_repo.dart';
@@ -166,6 +167,14 @@ class ServidorFalso {
     local: 'Sítio Boa Esperança',
   );
 
+  /// Conversa com a equipe (GET/POST /api/conversa-pastor); [conversaForaDoAr] recusa os envios.
+  final conversa = <Map<String, dynamic>>[];
+  bool conversaForaDoAr = false;
+
+  void equipeEscreve(String id, String texto, {bool urgente = false}) => conversa.add({
+        'id': id, 'texto': texto, 'criadoEm': agora.toIso8601String(), 'autorNome': 'Marcos', 'urgente': urgente,
+      });
+
   /// PNG que GET /api/qr-projetado devolve (null = 404, como sem o QR no servidor).
   List<int>? qrPng;
 
@@ -179,6 +188,25 @@ class ServidorFalso {
           '/api/motivos' => [for (final m in motivos) m.toJson()],
           '/api/visitas' => [for (final v in visitas) v.toJson()],
           '/api/mensagens' => const [],
+          '/api/conversa-pastor' when req.method == 'GET' => {'tabletConectado': true, 'mensagens': conversa},
+          '/api/conversa-pastor' when !conversaForaDoAr => () {
+              final c = Map<String, dynamic>.from(jsonDecode(req.body) as Map);
+              final m = {'id': 'r${conversa.length}', 'criadoEm': agora.toIso8601String(), ...c};
+              conversa.add(m);
+              return m;
+            }(),
+          '/api/conversa-pastor/recebidas' => () {
+              final ids = (jsonDecode(req.body) as Map)['ids'] as List;
+              for (final m in conversa) {
+                if (ids.contains(m['id'])) m['entregueEm'] = agora.toIso8601String();
+              }
+              return {'ok': true};
+            }(),
+          _ when caminho.startsWith('/api/conversa-pastor/') && !conversaForaDoAr => () {
+              final m = conversa.firstWhere((m) => m['id'] == caminho.split('/')[3]);
+              m['vistaEm'] = agora.toIso8601String();
+              return m;
+            }(),
           '/api/agenda' => {'configurada': true, 'eventos': [evento.toJson()]},
           '/api/escalas/hoje' => {
               'hoje': true,
@@ -270,7 +298,8 @@ Future<AppScope> montarApp(ServidorFalso servidor, Directory pasta, Widget home)
   final visitas = VisitaRepo(api: api, cache: () => arquivo('visitas.json'));
   final conta = ContaRepo(api: api, cache: () => arquivo('conta.json'));
   final palavra = PalavraRepo(api: api, cache: () => arquivo('palavra.json'));
-  await Future.wait([repo.sincronizar(), motivos.sincronizar(), agenda.sincronizar(), escalas.sincronizar(), mensagens.sincronizar(), visitas.sincronizar(), palavra.sincronizar()]);
+  final conversa = ConversaRepo(api: api);
+  await Future.wait([repo.sincronizar(), motivos.sincronizar(), agenda.sincronizar(), escalas.sincronizar(), mensagens.sincronizar(), visitas.sincronizar(), palavra.sincronizar(), conversa.sincronizar()]);
   final client = HolyricsClient(api, local: AgenteLocal(() => (base: '', token: '')), projecao: projecao);
   final status = StatusController(client);
   await status.atualizar();
@@ -283,6 +312,7 @@ Future<AppScope> montarApp(ServidorFalso servidor, Directory pasta, Widget home)
     mensagens: mensagens,
     visitas: visitas,
     conta: conta,
+    conversa: conversa,
     settings: settings,
     api: api,
     client: client,

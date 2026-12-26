@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
+import 'package:web_socket_channel/io.dart';
 import 'package:web_socket_channel/web_socket_channel.dart';
 
 import 'server_api.dart';
@@ -39,7 +40,9 @@ class TempoReal extends ChangeNotifier {
   Future<void> _conectar() async {
     if (_parado) return;
     try {
-      final canal = WebSocketChannel.connect(_api.wsUri());
+      // O ping percebe a queda do Wi-Fi sem aviso; sem ele o tablet ficaria "conectado" sem receber nada.
+      final canal = IOWebSocketChannel.connect(_api.wsUri(),
+          pingInterval: const Duration(seconds: 15), connectTimeout: const Duration(seconds: 10));
       await canal.ready;
       _canal = canal;
       _definir(true);

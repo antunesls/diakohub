@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../app_scope.dart';
 import '../holyrics/status_controller.dart';
 import 'control_bar.dart';
+import 'conversa_pastor.dart';
 import 'frases_palco.dart';
 
 /// Coluna fixa do lado direito, visível em todas as seções: conexão com o
@@ -30,8 +31,14 @@ class PalcoPanel extends StatelessWidget {
             children: [
               Row(
                 children: [
-                  Expanded(child: Text('PALCO', style: rotulo)),
-                  const StatusHolyricsChip(),
+                  Text('PALCO', style: rotulo),
+                  const SizedBox(width: 8),
+                  const Spacer(),
+                  if (scope.conta.pode('falarComPastor')) ...const [
+                    BotaoConversaDoPastor(soIcone: true),
+                    SizedBox(width: 8),
+                  ],
+                  const Flexible(flex: 100, child: StatusHolyricsChip()),
                 ],
               ),
               if (previa != null) ...[const SizedBox(height: 12), previa!],

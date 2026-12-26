@@ -112,6 +112,19 @@ class ServerApi {
   /// Cabeçalho de login para imagens protegidas (ex.: foto do membro em Image.network).
   Map<String, String> get autorizacao => {'Authorization': 'Bearer ${_config().sessao}'};
 
+  /// Conversa do dia com a equipe: {tabletConectado, mensagens: [...]}.
+  Future<Map<String, dynamic>> conversaPastor() async =>
+      Map<String, dynamic>.from(await _req('GET', '/api/conversa-pastor') as Map);
+
+  Future<Map<String, dynamic>> conversaEnviar(String texto) async => Map<String, dynamic>.from(
+      await _req('POST', '/api/conversa-pastor', json: {'texto': texto, 'doTablet': true}) as Map);
+
+  /// Confirma que as mensagens chegaram a este tablet.
+  Future<void> conversaRecebidas(List<String> ids) =>
+      _req('POST', '/api/conversa-pastor/recebidas', json: {'ids': ids});
+
+  Future<void> conversaVista(String id) => _req('POST', '/api/conversa-pastor/${Uri.encodeComponent(id)}/vista');
+
   Future<Map<String, dynamic>> aprovarMotivo(String id) async =>
       Map<String, dynamic>.from(await _req('POST', '/api/motivos/${Uri.encodeComponent(id)}/aprovar') as Map);
 
@@ -273,7 +286,7 @@ class ServerApi {
   Uri wsUri() {
     final c = _config();
     final u = Uri.parse(c.base);
-    return u.replace(scheme: u.scheme == 'https' ? 'wss' : 'ws', path: '/ws', queryParameters: {'token': c.sessao});
+    return u.replace(scheme: u.scheme == 'https' ? 'wss' : 'ws', path: '/ws', queryParameters: {'token': c.sessao, 'cliente': 'tablet'});
   }
 
   Future<dynamic> _req(String metodo, String caminho, {Object? json, List<int>? bytes, Duration tempo = timeout}) {

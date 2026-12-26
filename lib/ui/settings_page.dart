@@ -109,6 +109,7 @@ class _SettingsPageState extends State<SettingsPage> {
     await _desfazerPareamento(); // o pareamento é da conta que está saindo
     await scope.settings.atualizar(sessao: '');
     await scope.conta.limpar();
+    scope.conversa.limpar();
     scope.tempoReal.reiniciar();
     await scope.sincronizarTudo();
     if (mounted) setState(() {});
@@ -285,11 +286,22 @@ class _SettingsPageState extends State<SettingsPage> {
   }
 
   Widget _secaoFrasesPalco(BuildContext context) {
+    final settings = AppScope.of(context).settings;
+    return _secaoFrases(context,
+        ler: () => settings.frasesPalco, gravar: settings.atualizarFrasesPalco, padrao: AppSettings.frasesPalcoPadrao);
+  }
+
+  /// Lista de frases prontas: tocar edita; adicionar, remover e voltar às originais.
+  Widget _secaoFrases(BuildContext context,
+      {required List<String> Function() ler,
+      required Future<void> Function(List<String>) gravar,
+      required List<String> padrao,
+      int maximo = 200}) {
     final scope = AppScope.of(context);
     return ListenableBuilder(
       listenable: scope.settings,
       builder: (context, _) {
-        final frases = scope.settings.frasesPalco;
+        final frases = ler();
         return Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -307,15 +319,14 @@ class _SettingsPageState extends State<SettingsPage> {
                 trailing: IconButton(
                   tooltip: 'Remover frase',
                   icon: const Icon(Icons.delete_outline),
-                  onPressed: () => scope.settings
-                      .atualizarFrasesPalco([...frases.where((f) => f != frase)]),
+                  onPressed: () => gravar([...frases.where((f) => f != frase)]),
                 ),
                 onTap: () async {
-                  final nova = await _textoFrase(context, inicial: frase);
+                  final nova = await _textoFrase(context, inicial: frase, maximo: maximo);
                   if (nova == null) return;
                   final lista = [...frases];
                   lista[lista.indexOf(frase)] = nova;
-                  await scope.settings.atualizarFrasesPalco(lista);
+                  await gravar(lista);
                 },
               ),
             const SizedBox(height: 8),
@@ -327,16 +338,16 @@ class _SettingsPageState extends State<SettingsPage> {
                   icon: const Icon(Icons.add),
                   label: const Text('Adicionar frase'),
                   onPressed: () async {
-                    final nova = await _textoFrase(context);
+                    final nova = await _textoFrase(context, maximo: maximo);
                     if (nova == null) return;
-                    await scope.settings.atualizarFrasesPalco([...frases, nova]);
+                    await gravar([...frases, nova]);
                   },
                 ),
-                if (!listEquals(frases, AppSettings.frasesPalcoPadrao))
+                if (!listEquals(frases, padrao))
                   TextButton.icon(
                     icon: const Icon(Icons.restart_alt),
                     label: const Text('Restaurar frases padrão'),
-                    onPressed: scope.settings.restaurarFrasesPalco,
+                    onPressed: () => gravar(padrao),
                   ),
               ],
             ),
@@ -346,17 +357,17 @@ class _SettingsPageState extends State<SettingsPage> {
     );
   }
 
-  /// Texto de uma frase do palco; null quando cancelado. Vazio não é aceito.
-  Future<String?> _textoFrase(BuildContext context, {String inicial = ''}) async {
+  /// Texto de uma frase pronta; null quando cancelado. Vazio não é aceito.
+  Future<String?> _textoFrase(BuildContext context, {String inicial = '', int maximo = 200}) async {
     final texto = TextEditingController(text: inicial);
     final resultado = await showDialog<String>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: Text(inicial.isEmpty ? 'Nova frase do palco' : 'Editar frase do palco'),
+        title: Text(inicial.isEmpty ? 'Nova frase' : 'Editar frase'),
         content: TextField(
           controller: texto,
           autofocus: true,
-          maxLength: 200,
+          maxLength: maximo,
           decoration: const InputDecoration(labelText: 'Frase', border: OutlineInputBorder()),
           onSubmitted: (v) => Navigator.pop(ctx, v.trim()),
         ),
@@ -556,6 +567,21 @@ class _SettingsPageState extends State<SettingsPage> {
             ),
             const SizedBox(height: 8),
             _secaoFrasesPalco(context),
+            if (scope.conta.pode('falarComPastor')) ...[
+              const Divider(height: 48),
+              Text('Respostas do pastor à equipe', style: Theme.of(context).textTheme.titleLarge),
+              const SizedBox(height: 4),
+              Text(
+                'Respostas de um toque às mensagens que a equipe manda pelo site durante o culto.',
+                style: TextStyle(color: esquema.outline),
+              ),
+              const SizedBox(height: 8),
+              _secaoFrases(context,
+                  ler: () => scope.settings.respostasPastor,
+                  gravar: scope.settings.atualizarRespostasPastor,
+                  padrao: AppSettings.respostasPastorPadrao,
+                  maximo: 120),
+            ],
             const Divider(height: 48),
             Text('Segurança', style: Theme.of(context).textTheme.titleLarge),
             const SizedBox(height: 16),

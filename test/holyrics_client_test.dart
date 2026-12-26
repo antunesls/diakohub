@@ -40,7 +40,7 @@ void main() {
 
     test('WebSocket usa wss com https', () {
       final api = ServerApi(() => const ServidorConfig(base: 'https://diako.minhaigreja.com.br', sessao: 's'));
-      expect(api.wsUri().toString(), 'wss://diako.minhaigreja.com.br/ws?token=s');
+      expect(api.wsUri().toString(), 'wss://diako.minhaigreja.com.br/ws?token=s&cliente=tablet');
     });
   });
 
@@ -169,7 +169,7 @@ void main() {
     });
 
     test('endereço do WebSocket', () {
-      expect(api({}).wsUri().toString(), 'ws://192.168.0.10:8080/ws?token=sess');
+      expect(api({}).wsUri().toString(), 'ws://192.168.0.10:8080/ws?token=sess&cliente=tablet');
     });
   });
 }

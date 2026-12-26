@@ -46,7 +46,7 @@ Plataforma da Igreja Diakonia Tulipas. Junta num só lugar o **site da igreja**,
 | `/acessos` | Usuários e perfis (com login) |
 | `/recepcao` | Obreiro da recepção (com login) |
 | `/mural` | TVs da igreja (exige `?chave=`; TV de boas-vindas: `&tela=boas-vindas`) |
-| `/ajuda/usuarios`, `/ajuda/visitantes`, `/ajuda/atas`, `/ajuda/agenda-google`, `/ajuda/rede-local` | Guias passo a passo no próprio site |
+| `/ajuda/usuarios`, `/ajuda/visitantes`, `/ajuda/atas`, `/ajuda/falar-com-o-pastor`, `/ajuda/agenda-google`, `/ajuda/rede-local` | Guias passo a passo no próprio site |
 
 ## Site público
 

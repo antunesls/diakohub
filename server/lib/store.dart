@@ -84,7 +84,7 @@ class Store {
     'ministerios', 'devocionais', 'assinaturasDevocionais', 'enviosDevocionais', 'trilhasDevocionais', 'configDevocionais',
     'casaisContatos', 'casaisEnvios', 'encontros', 'inscricoes', 'tarefasEncontros', 'materiais', 'tiposMaterial', 'convidados', 'semanasEscala',
     'bazarEdicoes', 'bazarItens', 'bazarDoacoes', 'bazarCaixas', 'bazarVendas', 'bazarFundo', 'migracoesBiografias',
-    'patrimonioBens', 'patrimonioConferencias', 'momentos'];
+    'patrimonioBens', 'patrimonioConferencias', 'momentos', 'conversaPastor', 'configConversaPastor'];
 
   Stream<String> get mudancas => _mudancas.stream;
   Map<String, int> get versoes => Map.unmodifiable(_versoes);

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import 'data/agenda_repo.dart';
 import 'data/conta_repo.dart';
+import 'data/conversa_repo.dart';
 import 'data/escala_repo.dart';
 import 'data/palavra_repo.dart';
 import 'data/mensagem_repo.dart';
@@ -27,6 +28,7 @@ class AppScope extends InheritedWidget {
     required this.mensagens,
     required this.visitas,
     required this.conta,
+    required this.conversa,
     required this.settings,
     required this.api,
     required this.client,
@@ -51,6 +53,9 @@ class AppScope extends InheritedWidget {
 
   /// Perfil de quem está logado (o que mostrar e permitir).
   final ContaRepo conta;
+
+  /// Conversa da equipe (site) com o pastor neste tablet.
+  final ConversaRepo conversa;
   final AppSettings settings;
   final ServerApi api;
   final HolyricsClient client;
@@ -78,6 +83,7 @@ class AppScope extends InheritedWidget {
       if (conta.pode('escalasVer')) escalas.sincronizar(),
       if (conta.pode('mensagens')) mensagens.sincronizar(),
       if (conta.pode('visitantes')) visitas.sincronizar(),
+      if (conta.pode('falarComPastor')) conversa.sincronizar(),
       status.atualizar(),
     ]);
   }

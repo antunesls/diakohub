@@ -54,6 +54,21 @@ class AppSettings extends ChangeNotifier {
 
   Future<void> restaurarFrasesPalco() => atualizarFrasesPalco(frasesPalcoPadrao);
 
+  /// Respostas de um toque do pastor à equipe (conversa com o site), editáveis no tablet.
+  static const respostasPastorPadrao = <String>[
+    'Ok',
+    'Mais 5 minutos',
+    'Pode encerrar o louvor',
+    'Preciso de ajuda no palco',
+  ];
+
+  List<String> get respostasPastor => _prefs.getStringList('respostasPastor') ?? respostasPastorPadrao;
+
+  Future<void> atualizarRespostasPastor(List<String> respostas) async {
+    await _prefs.setStringList('respostasPastor', respostas);
+    notifyListeners();
+  }
+
   /// Token do pareamento com o agente (vale sem internet) e o id para desfazê-lo.
   String get agenteLocalToken => _prefs.getString('agenteLocalToken') ?? '';
   String get agenteLocalId => _prefs.getString('agenteLocalId') ?? '';

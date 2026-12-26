@@ -11,6 +11,7 @@ import 'app_scope.dart';
 import 'data/agenda_repo.dart';
 import 'data/escala_repo.dart';
 import 'data/conta_repo.dart';
+import 'data/conversa_repo.dart';
 import 'data/mensagem_repo.dart';
 import 'data/motivo_repo.dart';
 import 'data/palavra_repo.dart';
@@ -22,6 +23,7 @@ import 'holyrics/holyrics_client.dart';
 import 'holyrics/status_controller.dart';
 import 'sync/server_api.dart';
 import 'sync/tempo_real.dart';
+import 'ui/conversa_pastor.dart';
 import 'ui/home_page.dart';
 
 Future<void> main() async {
@@ -46,6 +48,7 @@ Future<void> main() async {
   final visitas = VisitaRepo(api: api, cache: () => arquivo('cache_visitas.json'));
   final palavra = PalavraRepo(api: api, cache: () => arquivo('cache_palavra.json'));
   final conta = ContaRepo(api: api, cache: () => arquivo('cache_conta.json'));
+  final conversa = ConversaRepo(api: api);
   // O perfil primeiro (cache), para só buscar o que ele pode ver.
   await conta.carregar();
   unawaited(conta.sincronizar());
@@ -57,6 +60,7 @@ Future<void> main() async {
   if (conta.pode('mensagens')) unawaited(mensagens.carregar());
   if (conta.pode('visitantes')) unawaited(visitas.carregar());
   if (conta.pode('projetar')) unawaited(palavra.carregar());
+  if (conta.pode('falarComPastor')) unawaited(conversa.sincronizar());
 
   final agenteLocal = AgenteLocal(() => (base: settings.agenteLocal, token: settings.agenteLocalToken));
   final client = HolyricsClient(api, local: agenteLocal, projecao: projecao);
@@ -72,6 +76,7 @@ Future<void> main() async {
       if (tipo == 'mensagens' && conta.pode('mensagens')) mensagens.sincronizar();
       if (tipo == 'visitas' && conta.pode('visitantes')) visitas.sincronizar();
       if (tipo == 'palavras' && conta.pode('projetar')) palavra.sincronizar();
+      if (tipo == 'conversaPastor' && conta.pode('falarComPastor')) conversa.sincronizar();
       if (tipo == 'configuracoes') conta.sincronizar();
     },
     aoReconectar: () async {
@@ -83,6 +88,7 @@ Future<void> main() async {
       if (conta.pode('mensagens')) mensagens.sincronizar();
       if (conta.pode('visitantes')) visitas.sincronizar();
       if (conta.pode('projetar')) palavra.sincronizar();
+      if (conta.pode('falarComPastor')) conversa.sincronizar();
     },
   );
   if (settings.configurado) tempoReal.iniciar();
@@ -96,6 +102,7 @@ Future<void> main() async {
     mensagens: mensagens,
     visitas: visitas,
     conta: conta,
+    conversa: conversa,
     settings: settings,
     api: api,
     client: client,
@@ -132,7 +139,7 @@ class DiakoNewsApp extends StatelessWidget {
       // desconta a barra aqui, uma vez, para todas as telas, diálogos e folhas de baixo.
       builder: (context, child) => ColoredBox(
         color: Theme.of(context).colorScheme.surface,
-        child: SafeArea(top: false, child: child!),
+        child: SafeArea(top: false, child: AvisoUrgenteDoPastor(child: child!)),
       ),
       home: home,
     );

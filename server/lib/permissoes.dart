@@ -59,6 +59,8 @@ enum Permissao {
   cartazes('Cartazes', AreaPermissao.comunicacao, ''),
   galeria('Galeria do site', AreaPermissao.comunicacao, 'Fotos do carrossel da página inicial.'),
   momentos('Momentos do site', AreaPermissao.comunicacao, 'Fotos e vídeos dos eventos na faixa de bolinhas do topo da página inicial.'),
+  falarComPastor('Falar com o pastor durante o culto', AreaPermissao.comunicacao,
+      'Conversa entre o painel e o tablet do pastor. A conta usada no tablet também precisa desta permissão.'),
   gestaoCasa('Gestão da Casa: pendências, compras e manutenção', AreaPermissao.gestao, ''),
   patrimonio('Abrir o Patrimônio', AreaPermissao.gestao, 'Os bens dependem dos acessos por ministério, concedidos no próprio módulo. Esta permissão sozinha não libera bens.'),
   patrimonioGeral('Gestão geral do Patrimônio', AreaPermissao.gestao, 'Gerencia bens de todos os ministérios e da Igreja / Uso geral; concede acessos locais de Gestão e Consulta.'),
@@ -138,7 +140,7 @@ const _verPastoralELouvor = {Permissao.escalasVer, Permissao.verPastoral, Permis
 /// Os perfis de fábrica. Viram dados editáveis em data/perfis.json; "Restaurar padrão" volta a estes.
 enum PerfilPadrao {
   administrador('Administrador', 'Tudo, inclusive configurações, backup e usuários.', {
-    Permissao.patrimonioGeral,
+    Permissao.patrimonioGeral, Permissao.falarComPastor,
     ..._base, Permissao.motivosParticulares, Permissao.motivosEditar, Permissao.mensagens, Permissao.agendaEditar,
     Permissao.galeria, Permissao.momentos, Permissao.membros, Permissao.gestaoCasa, Permissao.resumo, Permissao.projetar, Permissao.admin, Permissao.usuarios,
     Permissao.visitantes, Permissao.visitantesHistorico, Permissao.visitantesCadastrar, Permissao.escalasVer, ..._todasEscalas,
@@ -148,6 +150,7 @@ enum PerfilPadrao {
     Permissao.devocionais, Permissao.bazar, Permissao.bazarGerenciar, Permissao.bazarCaixa, Permissao.bazarRelatorios,
   }),
   pastor('Pastor', 'Todo o conteúdo, inclusive pedidos particulares. Sem configurações técnicas.', {
+    Permissao.falarComPastor,
     ..._base, Permissao.motivosParticulares, Permissao.motivosEditar, Permissao.mensagens, Permissao.agendaEditar,
     Permissao.galeria, Permissao.momentos, Permissao.membros, Permissao.gestaoCasa, Permissao.resumo, Permissao.projetar,
     Permissao.visitantes, Permissao.visitantesHistorico, Permissao.visitantesCadastrar, Permissao.escalasVer, ..._todasEscalas,
@@ -330,6 +333,7 @@ Permissao permissaoDaRota(String metodo, String caminho) {
   if (comeca('api/cartazes')) return Permissao.cartazes;
   if (comeca('api/galeria')) return Permissao.galeria;
   if (comeca('api/momentos')) return Permissao.momentos;
+  if (comeca('api/conversa-pastor')) return Permissao.falarComPastor;
   if (comeca('api/membros')) return Permissao.membros;
   if (comeca('api/casais')) return leitura ? Permissao.casais : Permissao.casaisGerenciar;
   // Encontros e inscrições são uma área própria: não exigem vínculo de casal.

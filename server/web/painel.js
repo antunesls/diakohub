@@ -2767,7 +2767,11 @@ let ws;
 function conectarTempoReal() {
   if (!token) return;
   ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws?token=${encodeURIComponent(token)}`);
-  ws.onopen = () => ($('conexao').textContent = '● ao vivo');
+  ws.onopen = () => {
+    $('conexao').textContent = '● ao vivo';
+    // Na primeira conexão e depois de uma queda: busca o que chegou do tablet nesse meio-tempo.
+    if (pode('falarComPastor')) carregarConversaPastor().catch(() => {});
+  };
   ws.onmessage = (e) => {
     const { tipo } = JSON.parse(e.data);
     document.dispatchEvent(new CustomEvent('dados-painel', { detail: { tipo } }));
@@ -2822,5 +2826,7 @@ async function iniciar() {
   conectarTempoReal();
 }
 
-if (token) iniciar();
+// Espera os scripts que vêm depois deste e registram as próprias abas em carregar: sem isso, abrir
+// direto em Escalas, Bazar ou Falar com o pastor às vezes mostrava a aba vazia.
+if (token) document.addEventListener('DOMContentLoaded', iniciar);
 else sair();

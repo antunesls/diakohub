@@ -34,6 +34,7 @@ import 'cartazes.dart';
 import 'certificado_pdf.dart';
 import 'config.dart';
 import 'configuracoes.dart';
+import 'conversa_pastor.dart';
 import 'escala_pdf.dart';
 import 'historico.dart';
 import 'imagens_palavra.dart';
@@ -205,6 +206,9 @@ class Servidor {
   /// Fotos e vídeos dos eventos na faixa "Momentos" da página inicial (data/momentos).
   late final Momentos momentos = Momentos(store.pasta);
 
+  /// Conversa da equipe com o tablet do pastor durante o culto.
+  late final ConversaPastor conversaPastor = ConversaPastor(store, _agora);
+
   /// Imagens de fundo das TVs do mural e de boas-vindas (data/fundos-tv).
   late final FundosTv fundosTv = FundosTv(store.pasta);
   late final ArtesQr artesQr = ArtesQr(store.pasta);
@@ -348,6 +352,7 @@ class Servidor {
       ..get('/ajuda/usuarios', (Request _) => _pagina('ajuda-usuarios.html'))
       ..get('/ajuda/rede-local', (Request _) => _pagina('ajuda-rede-local.html'))
       ..get('/ajuda/visitantes', (Request _) => _pagina('ajuda-visitantes.html'))
+      ..get('/ajuda/falar-com-o-pastor', (Request _) => _pagina('ajuda-pastor.html'))
       ..get('/ajuda/atas', (Request _) => _pagina('ajuda-atas.html'))
       // Perfis e permissões (só a descrição da matriz, para a página de ajuda).
       // Público (página de ajuda): só nome, descrição e permissões, sem quantas contas usam cada perfil.
@@ -421,6 +426,11 @@ class Servidor {
       ..get('/api/mensagens', _listarMensagens)
       ..put('/api/mensagens/<id>', _atualizarMensagem)
       ..post('/api/mensagens/<id>/avisar', _reenviarAviso)
+      ..get('/api/conversa-pastor', (Request _) => _json(conversaPastor.estado()))
+      ..post('/api/conversa-pastor', _enviarAoPastor)
+      ..post('/api/conversa-pastor/recebidas', _recebidasPeloPastor)
+      ..put('/api/conversa-pastor/frases', _frasesDoPastor)
+      ..post('/api/conversa-pastor/<id>/vista', (Request _, String id) => _comPastor(() => conversaPastor.marcarVista(id)))
       // Recados
       ..get('/api/casais', _consultarCasais)
       ..post('/api/casais/parabens/previa', (Request req) => _operacaoCasais(() async =>
@@ -891,7 +901,7 @@ class Servidor {
       ..post('/api/admin/agenda/conta-servico', _adminContaServico)
       ..post('/api/admin/agenda/conta-servico/testar', _adminTestarContaServico)
       ..delete('/api/admin/agenda/conta-servico', _adminRemoverContaServico)
-      ..get('/ws', webSocketHandler(_conectarWs));
+      ..get('/ws', _ws);
 
     final estaticos = createStaticHandler(pastaWeb);
     final cascata = Cascade().add(devocionais.router.call).add(r.call).add(estaticos).handler;
@@ -2020,6 +2030,48 @@ class Servidor {
     final novo = {...atual, ...corpo};
     await store.salvar('mensagens', novo);
     return _json(novo);
+  }
+
+  // ---------- Falar com o pastor ----------
+
+  /// Responde o resultado de [acao], ou o erro com a mensagem que ela deu.
+  Future<Response> _comPastor(Future<Object> Function() acao, {int status = 200}) async {
+    try {
+      return _json(await acao(), status: status);
+    } on NaoEncontrado catch (e) {
+      return _erro(404, e.message);
+    } on FormatException catch (e) {
+      return _erro(400, e.message);
+    }
+  }
+
+  Future<Response> _enviarAoPastor(Request req) async {
+    final corpo = await _corpo(req);
+    final conta = Auth.contaDa(req);
+    final texto = corpo['texto'];
+    if (texto is! String) return _erro(400, 'Escreva a mensagem.');
+    return _comPastor(
+        () => conversaPastor.enviar(
+              texto: texto,
+              doTablet: corpo['doTablet'] == true,
+              urgente: corpo['urgente'] == true,
+              autorId: conta?.id ?? '',
+              autorNome: conta?.nome ?? '',
+            ),
+        status: 201);
+  }
+
+  Future<Response> _recebidasPeloPastor(Request req) async {
+    final ids = (await _corpo(req))['ids'];
+    if (ids is! List || ids.any((x) => x is! String)) return _erro(400, 'Informe as mensagens.');
+    await conversaPastor.marcarRecebidas(ids.cast<String>());
+    return _json({'ok': true});
+  }
+
+  Future<Response> _frasesDoPastor(Request req) async {
+    final frases = (await _corpo(req))['frases'];
+    if (frases is! List) return _erro(400, 'Informe as frases.');
+    return _comPastor(() async => {'frases': await conversaPastor.salvarFrases(frases)});
   }
 
   // ---------- Bazar ----------
@@ -7416,11 +7468,29 @@ class Servidor {
     }
   }
 
-  void _conectarWs(WebSocketChannel canal, String? _) {
+  /// O tablet se identifica com ?cliente=tablet: a equipe vê se ele está conectado. O ping derruba
+  /// a conexão de um tablet que saiu da rede sem avisar.
+  FutureOr<Response> _ws(Request req) {
+    final tablet = req.url.queryParameters['cliente'] == 'tablet' &&
+        (Auth.contaDa(req)?.perfil.pode(Permissao.falarComPastor) ?? false);
+    return webSocketHandler((WebSocketChannel canal, String? _) => _conectarWs(canal, tablet: tablet),
+        pingInterval: const Duration(seconds: 25))(req);
+  }
+
+  void _conectarWs(WebSocketChannel canal, {bool tablet = false}) {
     final sub = store.mudancas.listen((tipo) {
       canal.sink.add(jsonEncode({'tipo': tipo, 'versoes': store.versoes}));
     });
-    canal.stream.listen((_) {}, onDone: sub.cancel, onError: (_) => sub.cancel());
+    if (tablet) conversaPastor.tabletEntrou();
+    var aberto = true;
+    void fechar() {
+      if (!aberto) return;
+      aberto = false;
+      sub.cancel();
+      if (tablet) conversaPastor.tabletSaiu();
+    }
+
+    canal.stream.listen((_) {}, onDone: fechar, onError: (_) => fechar());
   }
 
   // ---------- Agente do PC da igreja ----------

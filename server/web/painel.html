@@ -47,6 +47,32 @@
   }
   @media (prefers-reduced-motion: reduce) { #menu-lateral { transition: none; } }
   .barra { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 16px; }
+  /* Falar com o pastor: a conversa ocupa a altura da janela, com o envio sempre à vista. */
+  .cp { display: flex; flex-direction: column; max-width: 820px; height: calc(100vh - 130px); height: calc(100dvh - 130px); min-height: 440px; }
+  .cp h1 { margin: 0; font-size: 26px; }
+  .cp-situacao { margin: 2px 0 10px; font-size: 14px; }
+  .cp-lista { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 9px; padding: 12px; background: var(--neutro); border-radius: 16px; }
+  .cp-lista > :first-child { margin-top: auto; }
+  .cp-vazia { text-align: center; }
+  .cp-msg { align-self: flex-start; max-width: 82%; padding: 8px 13px; border-radius: 14px; background: var(--superficie); border: 1px solid var(--linha); overflow-wrap: anywhere; }
+  .cp-msg small { display: block; font-size: 13px; color: var(--suave); }
+  .cp-msg small.sucesso { color: var(--ok); }
+  .cp-msg.equipe { align-self: flex-end; background: var(--primaria-suave); }
+  .cp-msg.urgente { border: 2px solid var(--perigo); }
+  .cp-msg.urgente strong { color: var(--perigo); }
+  .cp-frases { display: flex; gap: 8px; overflow-x: auto; padding: 10px 2px; }
+  .cp-frases .botao { flex: none; font-weight: 500; min-height: 44px; }
+  .cp-envio { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  .cp-envio input[type=text] { flex: 1 1 180px; width: auto; min-width: 0; }
+  .cp-urgente { display: flex; align-items: center; gap: 8px; min-height: 44px; margin: 0; cursor: pointer; }
+  .cp-urgente input { width: 22px; height: 22px; accent-color: var(--perigo); }
+  @media (min-width: 801px) { .cp-frases { flex-wrap: wrap; } }
+  @media (max-width: 800px) {
+    .cp { height: calc(100vh - 205px); height: calc(100dvh - 205px); min-height: 420px; }
+    .cp-frases { scrollbar-width: none; }
+    .cp-envio input[type=text] { order: -1; flex-basis: 100%; }
+    .cp-envio .cp-urgente { flex: 1; }
+  }
   .barra .espaco { flex: 1; }
   .lista { display: flex; flex-direction: column; gap: 8px; }
   .aud-filtros { display: flex; flex-direction: column; gap: 12px; margin: 14px 0 10px; }
@@ -1320,6 +1346,25 @@
       <div class="grade-galeria" id="lista-galeria"></div>
     </section>
 
+    <section data-painel="conversaPastor" hidden>
+      <div class="cp">
+        <div class="barra" style="margin:0">
+          <h1>Falar com o pastor</h1><span class="espaco"></span>
+          <button type="button" class="botao secundario pequeno" id="cp-editar">Editar frases</button>
+          <a class="botao secundario pequeno" href="/ajuda/falar-com-o-pastor" target="_blank" rel="noopener">Como funciona</a>
+        </div>
+        <p id="cp-situacao" class="cp-situacao" role="status"></p>
+        <div id="cp-lista" class="cp-lista" role="log" aria-label="Conversa com o pastor" tabindex="0"></div>
+        <div id="cp-frases" class="cp-frases" role="group" aria-label="Frases prontas: um toque envia"></div>
+        <form id="cp-form" class="cp-envio">
+          <label class="cp-urgente"><input type="checkbox" id="cp-urgente"> Urgente</label>
+          <input type="text" id="cp-texto" maxlength="120" autocomplete="off" aria-label="Mensagem para o pastor" placeholder="Escrever ao pastor">
+          <button class="botao">Enviar</button>
+        </form>
+        <p id="cp-resultado" role="status" style="margin:6px 0 0"></p>
+      </div>
+    </section>
+
     <section data-painel="momentos" hidden>
       <div id="mo-tela-lista">
         <div class="barra">
@@ -2469,6 +2514,19 @@
   </form>
 </dialog>
 
+<dialog id="dlg-frases-pastor">
+  <form id="cp-frases-form">
+    <h2 style="font-size:20px">Frases prontas para o pastor</h2>
+    <p class="dica">Uma frase por linha, até 20. Valem para toda a equipe. Deixe em branco para voltar às frases originais.</p>
+    <div class="campo"><label for="cp-frases-texto">Frases</label><textarea id="cp-frases-texto" rows="8"></textarea></div>
+    <p id="cp-frases-erro" role="alert"></p>
+    <div class="dialogo-acoes">
+      <button type="button" class="botao secundario" id="cp-frases-cancelar">Cancelar</button>
+      <button class="botao">Salvar</button>
+    </div>
+  </form>
+</dialog>
+
 <dialog id="dlg-importar">
   <form method="dialog" id="form-importar">
     <h2 style="font-size:20px">Importar pessoas</h2>
@@ -2497,7 +2555,7 @@
 <script src="/comum.js?v=7"></script>
 <script src="/primeiro-acesso.js?v=1"></script>
 <script src="/form-visitante.js?v=2"></script>
-<script src="/menu-lateral.js?v=20"></script>
+<script src="/menu-lateral.js?v=21"></script>
 <script src="/gestao-casa.js?v=4"></script>
 <script src="/atas.js?v=3"></script>
 <script src="/encontros.js?v=7"></script>
@@ -2508,7 +2566,8 @@
 <script src="/devocionais.js?v=5"></script>
 <script src="/aniversarios-inicio.js?v=1"></script>
 <script src="/momentos.js?v=1"></script>
-<script src="/painel.js?v=51"></script>
+<script src="/painel.js?v=52"></script>
+<script src="/conversa-pastor.js?v=1"></script>
 <script src="/certificado.js?v=1"></script>
 <script src="/acessos-escala.js?v=7"></script>
 <script src="/ministerios.js?v=3"></script>

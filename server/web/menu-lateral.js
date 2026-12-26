@@ -22,6 +22,7 @@ const MENU_GRUPOS = [
   ] },
   { nome: 'Comunicação', itens: [
     { id: 'agenda', titulo: 'Agenda', permissao: 'agendaVer' },
+    { id: 'conversaPastor', titulo: 'Falar com o pastor', permissao: 'falarComPastor', badge: 'badge-pastor' },
     { id: 'recados', titulo: 'Recados', permissao: 'recados' },
     { id: 'cartazes', titulo: 'Cartazes', permissao: 'cartazes' },
     { id: 'galeria', titulo: 'Galeria', permissao: 'galeria' },

@@ -46,13 +46,13 @@ void main() {
     for (final r in rolagens.evaluate().toList()) {
       final alvo = find.byWidget(r.widget);
       if (tester.getRect(alvo).height < 50) continue;
-      // A lista é montada aos poucos: pula para o fim até o tamanho parar de crescer.
+      // A lista é montada aos poucos: pula para o fim até o tamanho estimado parar de mudar.
       final posicao = tester.state<ScrollableState>(alvo).position;
       var tentativas = 0;
       do {
         posicao.jumpTo(posicao.maxScrollExtent);
         await tester.pump();
-      } while (posicao.pixels < posicao.maxScrollExtent && ++tentativas < 10);
+      } while ((posicao.pixels - posicao.maxScrollExtent).abs() > 0.5 && ++tentativas < 10);
       expect(tester.getRect(alvo).bottom, lessThanOrEqualTo(limite + 0.5), reason: 'rolagem atrás da barra');
     }
   }
