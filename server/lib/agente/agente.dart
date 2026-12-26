@@ -210,6 +210,7 @@ class Agente {
   Timer? _timerHolyrics;
   bool _parado = false;
   Future<void>? _sincronizacao;
+  bool _sincronizarDeNovo = false;
   bool get _sincronizando => _sincronizacao != null;
   Duration _espera = const Duration(seconds: 2);
   bool backendConectado = false;
@@ -481,8 +482,23 @@ class Agente {
   }
 
   /// Copia os cartazes do servidor para a pasta de imagens do Holyrics. Chamadas durante uma
-  /// sincronização recebem a mesma (e [parar] espera por ela).
-  Future<void> sincronizar() => _sincronizacao ??= _sincronizar().whenComplete(() => _sincronizacao = null);
+  /// sincronização recebem a mesma, que repete a cópia no fim: a lista pode ter mudado depois de
+  /// lida. [parar] espera por ela.
+  Future<void> sincronizar() {
+    final emAndamento = _sincronizacao;
+    if (emAndamento != null) {
+      _sincronizarDeNovo = true;
+      return emAndamento;
+    }
+    return _sincronizacao = _sincronizarAteFicarEmDia().whenComplete(() => _sincronizacao = null);
+  }
+
+  Future<void> _sincronizarAteFicarEmDia() async {
+    do {
+      _sincronizarDeNovo = false;
+      await _sincronizar();
+    } while (_sincronizarDeNovo && !_parado);
+  }
 
   Future<void> _sincronizar() async {
     try {

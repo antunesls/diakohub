@@ -263,6 +263,35 @@ void main() {
       expect(File(pastaIgreja(arquivoQr)).existsSync(), isTrue);
     });
 
+    test('pedido que chega durante uma sincronização faz outra ao terminar', () async {
+      var listagens = 0;
+      late final Agente a;
+      Future<void>? pedidoNoMeio;
+      final falso = await io.serve((Request req) {
+        if (req.url.path.endsWith('palavras-imagens')) {
+          // A lista de cartazes já foi lida: um cartaz enviado agora só aparece na próxima.
+          pedidoNoMeio ??= a.sincronizar();
+        } else {
+          listagens++;
+        }
+        return Response.ok('[]');
+      }, InternetAddress.loopbackIPv4, 0);
+      addTearDown(() => falso.close(force: true));
+      a = Agente(
+        AgenteConfig(
+          servidor: 'http://127.0.0.1:${falso.port}',
+          chaveAgente: chaveAgente,
+          holyricsToken: 'tk',
+          pastaImagensHolyrics: p.join(tmp.path, 'igreja2', 'imagens'),
+        ),
+        log: logs.add,
+      );
+      await a.sincronizar();
+      await pedidoNoMeio;
+      expect(listagens, 2);
+      await a.parar();
+    });
+
     test('backup vai cifrado para o PC da igreja só depois de definida a senha', () async {
       const senhaBk = 'senha do backup da igreja';
       final noServidor = p.join(tmp.path, 'servidor', 'data', 'backups');
