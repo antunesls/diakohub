@@ -207,7 +207,7 @@ const folhaPalavra = (() => {
         n = document.createElement('p');
         if (b.texto) this.enfeitar(n, b.texto);
         else {
-          n.className = 'vazio';
+          n.className = 'palavra-linha-vazia';
           n.append(document.createElement('br'));
         }
       }

@@ -781,7 +781,8 @@
   .palavra-texto h2 { font-size: 24px; line-height: 1.25; margin-top: 28px; }
   .palavra-texto > h2:first-child { margin-top: 0; }
   .palavra-texto h2[data-min]::after { content: attr(data-min) " min"; margin-left: 10px; font: 500 14px var(--fonte); color: var(--suave); }
-  .palavra-texto p.vazio:only-child::before { content: "Escreva ou cole aqui. Cada parágrafo vira um trecho na TV do palco."; position: absolute; color: var(--suave); pointer-events: none; }
+  .palavra-linha-vazia { position: relative; }
+  .palavra-texto .palavra-linha-vazia:only-child::before { content: "Escreva ou cole aqui. Cada parágrafo vira um trecho na TV do palco."; position: absolute; inset: 0 0 auto; color: var(--suave); pointer-events: none; }
   .palavra-texto b { font-weight: inherit; font-style: italic; background: #efeaf9; color: #4b3388; border-radius: 5px; padding: 2px 4px; -webkit-box-decoration-break: clone; box-decoration-break: clone; }
   .palavra-texto mark { cursor: pointer; }
   .palavra-texto figure { border: 1px solid var(--linha); border-radius: 14px; overflow: hidden; background: var(--campo); font: 14px/1.4 var(--fonte); white-space: normal; }
@@ -2519,7 +2520,7 @@
 <script src="/palavras-pdf.js?v=1"></script>
 <script src="/palavras-ensaio.js?v=1"></script>
 <script src="/palavras-imagens.js?v=2"></script>
-<script src="/palavras-editor.js?v=1"></script>
+<script src="/palavras-editor.js?v=2"></script>
 <script src="/palavras.js?v=9"></script>
 <script src="/palavras-ensaio-tela.js?v=2"></script>
 <script src="/escala-impressao.js?v=3"></script>
