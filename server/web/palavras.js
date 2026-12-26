@@ -9,9 +9,15 @@ let decisoesPalavra = {};
 /** Última análise do texto (trechos com as referências). */
 let trechosPalavra = [];
 let palavraAlterada = false;
+/** Estados anteriores e seguintes do texto e das decisões (Desfazer e Refazer). */
+let desfazerPalavra = [];
+let refazerPalavra = [];
+let ultimaMudancaPalavra = { chave: '', em: 0 };
 /** Minutos previstos por tópico (escritos no tópico, como "(10 min)"). */
 let minutosTopicosPalavra = {};
 let analiseAgendada = null;
+/** Numera os pedidos de análise: resposta de um texto que já mudou é descartada. */
+let pedidoAnalise = 0;
 /** Imagens da Palavra em edição. Vão ao servidor na hora (não esperam o Salvar). */
 let imagensPalavra = [];
 /** Miniaturas já baixadas (a rota pede login): "<palavra>/<arquivo>" -> endereço local. */
@@ -79,7 +85,7 @@ $('palavra-resumo').addEventListener('click', async () => {
       titulo: $('palavra-campo-titulo').value.trim(),
       data: $('palavra-campo-data').value,
       serie: $('palavra-campo-serie').value.trim(),
-      texto: $('palavra-texto').value,
+      texto: textoPalavra(),
       decisoes: decisoesPalavra,
       ...(palavraAtual && palavraAtual.autorNome ? { autorNome: palavraAtual.autorNome } : {}),
     });
@@ -139,8 +145,7 @@ async function abrirPalavra(id) {
   $('palavra-campo-data').value = palavraAtual.data;
   $('palavra-campo-serie').value = palavraAtual.serie;
   $('palavra-campo-minutos').value = palavraAtual.minutos;
-  $('palavra-texto').value = palavraAtual.texto;
-  $('palavra-titulo-tela').textContent = id ? palavraAtual.titulo || 'Palavra' : 'Nova Palavra';
+  abrirTextoPalavra(palavraAtual.texto);
   $('palavra-excluir').hidden = !id;
   $('palavra-ensaio-info').textContent = textoUltimoEnsaio(palavraAtual.ultimoEnsaio);
   marcarPalavraAlterada(false);
@@ -149,6 +154,7 @@ async function abrirPalavra(id) {
   $('palavras-lista-tela').hidden = true;
   $('palavra-editor').hidden = false;
   $('palavra-campo-titulo').focus();
+  window.scrollTo(0, 0);
 }
 
 function marcarPalavraAlterada(alterada = true) {
@@ -158,68 +164,273 @@ function marcarPalavraAlterada(alterada = true) {
   $('palavra-pronta').textContent = palavraAtual && palavraAtual.pronta ? 'Voltar para rascunho' : 'Marcar como pronta';
 }
 
+function cancelarAnalisePalavra() {
+  clearTimeout(analiseAgendada);
+  pedidoAnalise++;
+}
+
 /** Pede ao servidor os trechos e versículos do texto atual (o mesmo cálculo que o tablet usa). */
 function agendarAnalisePalavra(espera = 600) {
   clearTimeout(analiseAgendada);
+  const pedido = ++pedidoAnalise;
   analiseAgendada = setTimeout(async () => {
     try {
       const r = await api('POST', '/api/palavras/analisar',
-        { texto: $('palavra-texto').value, decisoes: decisoesPalavra, imagens: imagensPalavra });
-      desenharAnalisePalavra(r.trechos, r.minutosTopicos);
+        { texto: textoPalavra(), decisoes: decisoesPalavra, imagens: imagensPalavra });
+      if (pedido === pedidoAnalise) desenharAnalisePalavra(r.trechos, r.minutosTopicos);
     } catch (err) {
       mensagem($('palavra-contagem'), err.message, false);
     }
   }, espera);
 }
 
-const ROTULO_STATUS = { pendente: 'Conferir', confirmada: 'Confirmado', ignorada: 'Ignorado', incompleta: 'Incompleto' };
-
 function desenharAnalisePalavra(trechos, minutosTopicos = {}) {
   trechosPalavra = trechos;
   minutosTopicosPalavra = minutosTopicos || {};
-  const refs = trechos.flatMap((t) => t.referencias);
-  const somaTopicos = Object.values(minutosTopicosPalavra).reduce((s, m) => s + m, 0);
-  const previsto = Number($('palavra-campo-minutos').value) || 40;
+  const refs = referenciasPalavra();
+  const destaques = trechos.reduce((s, t) => s + (t.destaques || []).length, 0);
+  const imagens = trechos.reduce((s, t) => s + (t.imagens || []).length, 0);
+  $('palavra-contagem').className = 'dica';
   $('palavra-contagem').textContent = [
     `${trechos.length} trecho(s)`,
     `${refs.filter((r) => r.status !== 'ignorada' && r.ref).length} versículo(s)`,
-    trechos.some((t) => (t.destaques || []).length) ? `${trechos.reduce((s, t) => s + (t.destaques || []).length, 0)} destaque(s)` : null,
-    trechos.some((t) => (t.imagens || []).length) ? `${trechos.reduce((s, t) => s + (t.imagens || []).length, 0)} imagem(ns)` : null,
-    somaTopicos ? `tópicos somam ${somaTopicos} de ${previsto} min` : null,
+    destaques ? `${destaques} frase(s)` : null,
+    imagens ? `${imagens} imagem(ns)` : null,
   ].filter(Boolean).join(' · ');
-
-  // Trechos numerados como vão para a TV do palco, com os versículos destacados.
-  let topico = null;
-  const blocos = [];
-  for (const t of trechos) {
-    if (t.topico && t.topico !== topico) {
-      const min = minutosTopicosPalavra[t.topico];
-      blocos.push(el('h3', { class: 'palavra-topico' }, t.topico, min ? el('span', { class: 'palavra-topico-min' }, ` · ${min} min`) : null));
-    }
-    topico = t.topico;
-    const partes = [];
-    let pos = 0;
-    for (const r of t.referencias) {
-      partes.push(t.texto.slice(pos, r.inicio));
-      partes.push(el('mark', { class: 'palavra-ref ' + r.status, title: r.nome || 'Referência incompleta' }, t.texto.slice(r.inicio, r.fim)));
-      pos = r.fim;
-    }
-    partes.push(t.texto.slice(pos));
-    blocos.push(el('div', { class: 'palavra-trecho' }, el('span', { class: 'palavra-num' }, String(t.numero)),
-      el('div', {}, el('p', {}, partes),
-        (t.destaques || []).map((d) => el('p', { class: 'palavra-destaque' }, '“' + d + '”')),
-        (t.imagens || []).map(chipImagemNoTrecho))));
-  }
-  $('palavra-trechos').replaceChildren(...(blocos.length ? blocos
-    : [el('p', { class: 'dica' }, 'Escreva ou cole o texto: cada parágrafo vira um trecho.')]));
-
-  // Uma linha por referência (a mesma escrita em vários trechos aparece uma vez só).
-  const vistas = new Map();
-  for (const r of refs) if (!vistas.has(r.original)) vistas.set(r.original, r);
-  $('palavra-versiculos').replaceChildren(...(vistas.size ? [...vistas.values()].map(linhaVersiculo)
-    : [el('p', { class: 'dica' }, 'Nenhum versículo achado. Escreva as referências no texto, como "Jo 3.16" ou "1 Coríntios 13:4-7".')]));
+  editorPalavra.situacoes = new Map(refs.map((r) => [r.chave, r.status]));
+  editorPalavra.desenhar();
+  desenharPendenciasPalavra();
+  desenharTemposPalavra();
   desenharImagensPalavra();
 }
+
+/** Uma por referência (a mesma escrita em vários trechos aparece uma vez só). */
+function referenciasPalavra() {
+  const vistas = new Map();
+  for (const r of trechosPalavra.flatMap((t) => t.referencias)) {
+    const chave = folhaPalavra.chaveRef(r.original);
+    if (!vistas.has(chave)) vistas.set(chave, { ...r, chave });
+  }
+  return [...vistas.values()];
+}
+
+const faltaConferir = (r) => r.status === 'pendente' || r.status === 'incompleta';
+
+/** O quadro ao lado do texto: só o que impede de marcar como pronta. Embaixo, o que já foi conferido. */
+function desenharPendenciasPalavra() {
+  const caixa = $('palavra-falta');
+  // Uma análise que chega enquanto a pessoa corrige uma referência não apaga o que ela digitou.
+  const digitando = caixa.contains(document.activeElement) && document.activeElement.matches('input') ? document.activeElement : null;
+  const refs = referenciasPalavra();
+  const conferir = refs.filter(faltaConferir);
+  const outras = pendenciasPalavra().filter((p) => !/versículos|referências/.test(p));
+  const n = conferir.length + outras.length;
+  const pronta = palavraAtual && palavraAtual.pronta && !palavraAlterada;
+  caixa.classList.toggle('tem', n > 0);
+  caixa.replaceChildren(
+    el('h2', {}, n === 1 ? 'Falta 1 coisa' : n ? `Faltam ${n} coisas` : pronta ? 'Palavra pronta' : 'Tudo conferido'),
+    el('p', { class: 'dica' }, n ? 'Resolva para poder marcar como pronta.' : pronta ? 'Ela vai para o tablet no dia do culto.' : 'Já pode marcar como pronta.'),
+    ...outras.map((p) => el('div', { class: 'palavra-conferir' }, p)),
+    ...conferir.map(cartaoConferir));
+  const novo = digitando && [...caixa.querySelectorAll('input')].find((i) => i.dataset.ref === digitando.dataset.ref);
+  if (novo) {
+    novo.value = digitando.value;
+    novo.focus();
+  }
+  const feitas = refs.filter((r) => !faltaConferir(r));
+  $('palavra-conferidos').replaceChildren(...(feitas.length ? [
+    el('h2', {}, 'Versículos conferidos'),
+    ...feitas.map((r) => el('div', { class: 'palavra-linha' },
+      el('span', {}, r.nome || r.original, r.status === 'ignorada' ? el('span', { class: 'dica' }, ' · não projetar') : null),
+      botao('Desfazer', () => decidir(r.chave, null)))),
+  ] : []));
+}
+
+/** Cartão para conferir uma referência: confirmar, corrigir ou não projetar. */
+function cartaoConferir(r) {
+  const campo = el('input', { type: 'text', value: r.ref || r.original, autocomplete: 'off', 'data-ref': r.chave });
+  const erro = el('p', { class: 'erro', role: 'alert', hidden: true });
+  const confirmar = () => {
+    const valor = campo.value.trim();
+    if (!/\d+\s*[.:]\s*\d+/.test(valor)) {
+      erro.textContent = 'Escreva livro, capítulo e versículo, como "Sl 23.1-6".';
+      erro.hidden = false;
+      campo.focus();
+      return;
+    }
+    // Sem mudança, vale a referência achada no texto.
+    decidir(r.chave, 'confirmada', valor === r.ref ? undefined : valor);
+  };
+  campo.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); confirmar(); } });
+  return el('div', { class: 'palavra-conferir' },
+    el('strong', {}, r.nome || r.original),
+    el('p', { class: 'dica' }, {
+      pendente: `Escrito "${r.original}". É este mesmo?`,
+      incompleta: 'Falta dizer quais versículos vão ao telão.',
+      confirmada: `Confirmado. No texto: "${r.original}".`,
+      ignorada: 'Não vai ao telão.',
+    }[r.status]),
+    el('label', {}, 'Referência', campo), erro,
+    el('div', { class: 'palavra-conferir-acoes' },
+      botao('Confirmar', confirmar, 'pequeno'),
+      r.status === 'ignorada' ? null : botao('Não projetar', () => decidir(r.chave, 'ignorada')),
+      faltaConferir(r) ? null : botao('Conferir de novo', () => decidir(r.chave, null))));
+}
+
+function desenharTemposPalavra() {
+  const topicos = editorPalavra.blocos.filter((b) => b.tipo === 'topico');
+  const soma = topicos.reduce((s, b) => s + (b.min || 0), 0);
+  const previsto = Number($('palavra-campo-minutos').value) || 40;
+  const mudar = (b, d) => {
+    editorPalavra.ler();
+    mudarPalavra(editorPalavra.blocos.map((x) => (x.id === b.id ? { ...x, min: Math.max(0, (x.min || 0) + d) || null } : x)), 'min' + b.id);
+  };
+  const tempo = (b, d) => el('button', { type: 'button', class: 'botao secundario pequeno', 'aria-label': `${d < 0 ? 'Menos' : 'Mais'} tempo em ${b.titulo}`, 'data-tempo': b.id + d, onclick: () => mudar(b, d) }, d < 0 ? '−' : '+');
+  const foco = document.activeElement?.dataset?.tempo;
+  $('palavra-tempos').replaceChildren(...(topicos.length ? topicos.map((b) => el('div', { class: 'palavra-linha' },
+    el('span', {}, b.titulo || 'Sem nome'),
+    el('div', { class: 'palavra-minutos' }, tempo(b, -1), el('span', {}, b.min ? `${b.min} min` : 'sem tempo'), tempo(b, 1))))
+    : [el('p', { class: 'dica' }, 'Crie tópicos para dividir o tempo da pregação.')]),
+  ...(soma ? [el('p', { class: soma > previsto ? 'erro' : 'dica' }, `Os tópicos somam ${soma} de ${previsto} min${soma > previsto ? `: passou ${soma - previsto} min` : ''}`)] : []));
+  if (foco) $('palavra-tempos').querySelector(`[data-tempo="${foco}"]`)?.focus();
+}
+
+// ---------- Texto ----------
+
+const editorPalavra = new folhaPalavra.Editor($('palavra-texto'), {
+  gravar: (blocos, chave) => mudarPalavra(blocos, chave),
+  imagem: figuraNoTexto,
+  colarImagem: (arquivos) => enviarImagensPalavra(arquivos, { inserir: true }),
+});
+/** O texto como veio do servidor, enquanto ninguém mexe nele. */
+let textoOriginalPalavra = null;
+
+/** O texto no formato guardado, com o que acabou de ser digitado. */
+function textoPalavra() {
+  editorPalavra.ler();
+  return textoOriginalPalavra ?? editorPalavra.texto();
+}
+
+function abrirTextoPalavra(texto) {
+  cancelarAnalisePalavra();
+  desfazerPalavra = [];
+  refazerPalavra = [];
+  ultimaMudancaPalavra = { chave: '', em: 0 };
+  editorPalavra.situacoes = new Map();
+  editorPalavra.definir(folhaPalavra.lerTexto(texto));
+  textoOriginalPalavra = texto;
+  botoesDesfazerPalavra();
+}
+
+/** Toda mudança do texto ou das decisões passa por aqui (é o que o Desfazer percorre). */
+function mudarPalavra(blocos, chave = '', decisoes = decisoesPalavra) {
+  const agora = Date.now();
+  // Digitação seguida é um passo só.
+  if (!chave || chave !== ultimaMudancaPalavra.chave || agora - ultimaMudancaPalavra.em > 1500) {
+    desfazerPalavra.push(estadoPalavra());
+    if (desfazerPalavra.length > 200) desfazerPalavra.shift();
+  }
+  ultimaMudancaPalavra = { chave, em: agora };
+  refazerPalavra = [];
+  aplicarEstadoPalavra({ blocos, decisoes, original: blocos === editorPalavra.blocos ? textoOriginalPalavra : null }, chave === 'texto' ? 600 : 0);
+}
+
+const estadoPalavra = () => ({ blocos: editorPalavra.blocos, decisoes: decisoesPalavra, original: textoOriginalPalavra });
+
+function aplicarEstadoPalavra({ blocos, decisoes, original }, espera = 0) {
+  editorPalavra.blocos = blocos;
+  textoOriginalPalavra = original;
+  decisoesPalavra = decisoes;
+  editorPalavra.desenhar();
+  $('palavra-balao').hidden = true;
+  marcarPalavraAlterada();
+  botoesDesfazerPalavra();
+  desenharTemposPalavra();
+  agendarAnalisePalavra(espera);
+}
+
+function andarNoHistoricoPalavra(de, para) {
+  editorPalavra.ler();
+  if (!de.length) return;
+  para.push(estadoPalavra());
+  ultimaMudancaPalavra = { chave: '', em: 0 };
+  aplicarEstadoPalavra(de.pop());
+}
+
+function botoesDesfazerPalavra() {
+  $('palavra-desfazer').disabled = !desfazerPalavra.length;
+  $('palavra-refazer').disabled = !refazerPalavra.length;
+}
+
+$('palavra-desfazer').addEventListener('click', () => andarNoHistoricoPalavra(desfazerPalavra, refazerPalavra));
+$('palavra-refazer').addEventListener('click', () => andarNoHistoricoPalavra(refazerPalavra, desfazerPalavra));
+$('palavra-texto').addEventListener('keydown', (e) => {
+  const tecla = e.key.toLowerCase();
+  if (!(e.ctrlKey || e.metaKey) || (tecla !== 'z' && tecla !== 'y')) return;
+  e.preventDefault();
+  $(tecla === 'y' || e.shiftKey ? 'palavra-refazer' : 'palavra-desfazer').click();
+});
+$('palavra-editor').addEventListener('keydown', (e) => {
+  if (e.key === 'Escape') $('palavra-balao').hidden = true;
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') {
+    e.preventDefault();
+    $('palavra-salvar').click();
+  }
+});
+// Os botões da barra não tiram o cursor do texto.
+$('palavra-ferramentas').addEventListener('mousedown', (e) => { if (e.target.closest('button')) e.preventDefault(); });
+
+/** Tocar num versículo do texto abre o cartão dele ali mesmo. */
+document.addEventListener('click', (e) => {
+  const balao = $('palavra-balao');
+  const marca = e.target.closest('#palavra-texto mark');
+  const r = marca && referenciasPalavra().find((x) => x.chave === marca.dataset.ref);
+  if (!r) {
+    if (!e.target.closest('#palavra-balao')) balao.hidden = true;
+    return;
+  }
+  balao.replaceChildren(cartaoConferir(r));
+  balao.hidden = false;
+  const m = marca.getBoundingClientRect();
+  const pai = (balao.offsetParent || document.body).getBoundingClientRect();
+  balao.style.left = Math.max(12, Math.min(m.left, document.documentElement.clientWidth - balao.offsetWidth - 12)) - pai.left + 'px';
+  balao.style.top = m.bottom + 8 - pai.top + 'px';
+});
+
+// Inserir versículo: livro, capítulo e versículos, na posição do cursor e já confirmado.
+$('versiculo-livro').replaceChildren(el('option', { value: '' }, 'Escolha o livro'),
+  ...[['Antigo Testamento', 0, 39], ['Novo Testamento', 39, 66]].map(([nome, a, b]) => el('optgroup', { label: nome },
+    folhaPalavra.LIVROS.slice(a, b).map((l, i) => el('option', { value: String(a + i) }, l[0])))));
+
+function referenciaDaJanela() {
+  const livro = $('versiculo-livro').value;
+  return folhaPalavra.montarReferencia(livro === '' ? -1 : Number(livro), $('versiculo-capitulo').value, $('versiculo-de').value, $('versiculo-ate').value);
+}
+
+function previaVersiculo() {
+  $('versiculo-erro').hidden = true;
+  try {
+    $('versiculo-previa').textContent = `No texto: ${referenciaDaJanela()}`;
+  } catch {
+    $('versiculo-previa').textContent = 'Entra onde está o cursor e já fica confirmado para o telão.';
+  }
+}
+for (const id of ['versiculo-livro', 'versiculo-capitulo', 'versiculo-de', 'versiculo-ate']) $(id).addEventListener('input', previaVersiculo);
+
+$('versiculo-cancelar').addEventListener('click', () => $('dlg-versiculo').close());
+$('palavra-versiculo').addEventListener('click', () => {
+  editorPalavra.ler();
+  for (const id of ['versiculo-capitulo', 'versiculo-de', 'versiculo-ate']) $(id).value = '';
+  previaVersiculo();
+  abrirDialogo($('dlg-versiculo'), $('versiculo-erro'), async () => {
+    const ref = referenciaDaJanela();
+    const r = editorPalavra.comReferencia(ref);
+    mudarPalavra(r.blocos, '', { ...decisoesPalavra, [ref]: { status: 'confirmada' } });
+    // Depois que a janela fecha, a pessoa continua escrevendo dali.
+    setTimeout(() => editorPalavra.focar(r.id, { em: r.em }));
+  });
+  $('versiculo-livro').focus();
+});
 
 // ---------- Imagens ----------
 
@@ -244,15 +455,18 @@ function miniaturaPalavra(arquivo, alt) {
   return img;
 }
 
-/** A marca [Imagem: …] na prévia: miniatura e legenda, ou o aviso de que falta a imagem. */
-function chipImagemNoTrecho(marca) {
-  const imagem = marca.id && imagensPalavra.find((i) => i.id === marca.id);
-  if (!imagem) {
-    return el('div', { class: 'palavra-imagem-chip faltando' },
-      `Imagem não encontrada: "${marca.legenda}". Envie uma imagem com essa legenda ou corrija a marca.`);
-  }
-  return el('div', { class: 'palavra-imagem-chip' },
-    miniaturaPalavra(imagem.miniatura, ''), imagem.legenda, imagem.legendaNoTelao ? el('span', { class: 'dica' }, ' · com legenda') : null);
+/** A imagem no meio do texto, ou o aviso de que ela não foi enviada. */
+function figuraNoTexto(bloco) {
+  const imagem = imagensPalavra.find((i) => chaveLegenda(i.legenda) === chaveLegenda(bloco.legenda));
+  return el('figure', { class: imagem ? null : 'faltando' },
+    imagem ? miniaturaPalavra(imagem.miniatura, imagem.legenda) : null,
+    el('figcaption', {},
+      el('span', {}, imagem ? 'Imagem no telão: ' : 'Imagem não encontrada: ', el('strong', {}, bloco.legenda),
+        imagem ? null : '. Envie uma imagem com essa legenda.'),
+      botao('Tirar do texto', () => {
+        editorPalavra.ler();
+        mudarPalavra(editorPalavra.blocos.filter((b) => b.id !== bloco.id));
+      })));
 }
 
 async function avisarImagensSemHolyrics() {
@@ -273,6 +487,7 @@ function atualizarImagensPalavra(lista) {
   imagensPalavra = lista || [];
   palavraAtual.imagens = imagensPalavra;
   desenharImagensPalavra();
+  editorPalavra.desenhar();
   agendarAnalisePalavra(0);
 }
 
@@ -280,7 +495,7 @@ function desenharImagensPalavra() {
   const uso = usoDasImagens(trechosPalavra);
   $('palavra-imagens-contagem').textContent = imagensPalavra.length ? `${imagensPalavra.length} de 20` : '';
   $('palavra-imagens').replaceChildren(...(imagensPalavra.length ? imagensPalavra.map((i) => linhaImagemPalavra(i, uso.get(i.id) || []))
-    : [el('p', { class: 'dica' }, 'Mapas, fotos e ilustrações para o telão. Cada imagem entra no texto pela marca [Imagem: legenda] e vira um botão no tablet.')]));
+    : [el('p', { class: 'dica' }, 'Mapas, fotos e ilustrações para o telão. No tablet, cada imagem do texto vira um botão.')]));
 }
 
 function linhaImagemPalavra(imagem, trechos) {
@@ -295,13 +510,11 @@ function linhaImagemPalavra(imagem, trechos) {
     erroImagens('');
     try {
       const r = await api('PUT', caminho, { legenda: nova });
-      // As marcas da legenda antiga passam a usar a nova (o texto fica para salvar).
-      const t = $('palavra-texto');
-      const trocado = trocarLegendaNoTexto(t.value, imagem.legenda, nova);
-      if (trocado !== t.value) {
-        t.value = trocado;
-        marcarPalavraAlterada();
-      }
+      // A imagem no texto passa a usar a legenda nova (o texto fica para salvar).
+      const atual = textoPalavra();
+      const trocado = trocarLegendaNoTexto(atual, imagem.legenda, nova);
+      imagensPalavra = r.imagens;
+      if (trocado !== atual) mudarPalavra(folhaPalavra.lerTexto(trocado));
       atualizarImagensPalavra(r.imagens);
     } catch (err) {
       legenda.value = imagem.legenda;
@@ -327,9 +540,9 @@ function linhaImagemPalavra(imagem, trechos) {
       el('div', { class: 'palavra-imagem-acoes' },
         el('span', { class: 'palavra-imagem-uso' + (usada ? '' : ' nao-usada') },
           usada ? (usada === 1 ? `No trecho ${trechos[0]}` : `Nos trechos ${trechos.join(', ')}`) : 'Não usada'),
-        botao('Inserir no texto', () => inserirMarcaNoTexto(imagem.legenda)),
+        botao('Inserir no texto', () => editorPalavra.inserirImagem(imagem.legenda)),
         botao('Excluir', async () => {
-          const aviso = usada ? ' A marca no texto vai ficar sem imagem.' : '';
+          const aviso = usada ? ' No texto, vai aparecer que ela falta.' : '';
           if (!confirm(`Excluir a imagem "${imagem.legenda}"?${aviso}`)) return;
           erroImagens('');
           try {
@@ -340,18 +553,7 @@ function linhaImagemPalavra(imagem, trechos) {
         }, 'perigo pequeno'))));
 }
 
-/** Escreve [Imagem: legenda] onde está o cursor do texto. */
-function inserirMarcaNoTexto(legenda) {
-  const t = $('palavra-texto');
-  const r = inserirMarcaImagem(t.value, t.selectionStart ?? t.value.length, legenda);
-  t.value = r.texto;
-  t.focus();
-  t.setSelectionRange(r.cursor, r.cursor);
-  marcarPalavraAlterada();
-  agendarAnalisePalavra(0);
-}
-
-/** Envia as imagens (a Palavra nova é salva antes como rascunho). Com [inserir], põe a marca no texto. */
+/** Envia as imagens (a Palavra nova é salva antes como rascunho). Com [inserir], põe onde está o cursor. */
 async function enviarImagensPalavra(arquivos, { inserir = false } = {}) {
   erroImagens('');
   const lista = [...arquivos];
@@ -379,7 +581,7 @@ async function enviarImagensPalavra(arquivos, { inserir = false } = {}) {
         r = await enviar('');
       }
       atualizarImagensPalavra(r.imagens);
-      if (inserir) inserirMarcaNoTexto(r.imagens[r.imagens.length - 1].legenda);
+      if (inserir) editorPalavra.inserirImagem(r.imagens[r.imagens.length - 1].legenda);
     } catch (err) {
       erroImagens(err.message);
       return;
@@ -409,65 +611,21 @@ $('palavra-imagem-arquivo').addEventListener('change', (e) => {
     zona.classList.remove('arrastando');
     enviarImagensPalavra(e.dataTransfer.files);
   });
-  // Imagem colada: no texto, entra com a marca onde está o cursor; na área de imagens, só é enviada.
-  const colar = (inserir) => (e) => {
+  // Imagem colada na área de imagens é só enviada (colada no texto, entra onde está o cursor).
+  zona.addEventListener('paste', (e) => {
     const arquivos = [...(e.clipboardData?.files || [])].filter((f) => f.type.startsWith('image/'));
     if (!arquivos.length) return;
     e.preventDefault();
-    enviarImagensPalavra(arquivos, { inserir });
-  };
-  $('palavra-texto').addEventListener('paste', colar(true));
-  zona.addEventListener('paste', colar(false));
+    enviarImagensPalavra(arquivos);
+  });
 }
 
-function decidir(original, status, ajuste) {
-  if (status) decisoesPalavra[original] = ajuste ? { status, ajuste } : { status };
-  else delete decisoesPalavra[original];
-  marcarPalavraAlterada();
-  agendarAnalisePalavra(0);
-}
-
-function linhaVersiculo(r) {
-  const acoes = [];
-  if (r.status === 'pendente') {
-    acoes.push(botao('Confirmar', () => decidir(r.original, 'confirmada'), 'pequeno'));
-    acoes.push(botao('Ajustar', () => abrirAjuste(linha, r)));
-    acoes.push(botao('Ignorar', () => decidir(r.original, 'ignorada')));
-  } else if (r.status === 'incompleta') {
-    acoes.push(botao('Ajustar', () => abrirAjuste(linha, r), 'pequeno'));
-    acoes.push(botao('Ignorar', () => decidir(r.original, 'ignorada')));
-  } else {
-    acoes.push(botao('Desfazer', () => decidir(r.original, null)));
-  }
-  const linha = el('div', { class: 'palavra-versiculo ' + r.status },
-    el('div', { class: 'palavra-versiculo-texto' },
-      el('strong', {}, r.nome || r.original),
-      el('div', { class: 'dica' }, [
-        ROTULO_STATUS[r.status],
-        r.nome && r.nome !== r.original ? `escrito "${r.original}"` : null,
-        r.status === 'incompleta' ? 'falta o versículo' : null,
-      ].filter(Boolean).join(' · '))),
-    el('div', { class: 'palavra-versiculo-acoes' }, acoes));
-  return linha;
-}
-
-/** Campo para digitar a referência certa no lugar da achada. */
-function abrirAjuste(linha, r) {
-  const campo = el('input', { type: 'text', value: r.ref || r.original, 'aria-label': 'Referência certa, ex.: Jo 3.16' });
-  const erro = el('p', { class: 'erro', hidden: true });
-  const confirmar = () => {
-    if (!/\d+\s*[.:]\s*\d+/.test(campo.value)) {
-      erro.textContent = 'Escreva livro, capítulo e versículo, como "Sl 23.1-6".';
-      erro.hidden = false;
-      return;
-    }
-    decidir(r.original, 'confirmada', campo.value.trim());
-  };
-  campo.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); confirmar(); } });
-  linha.querySelector('.palavra-versiculo-acoes').replaceChildren(campo, botao('OK', confirmar, 'pequeno'), botao('Cancelar', () => desenharAnalisePalavra(trechosPalavra)));
-  linha.append(erro);
-  campo.focus();
-  campo.select();
+function decidir(chave, status, ajuste) {
+  editorPalavra.ler();
+  const decisoes = { ...decisoesPalavra };
+  if (status) decisoes[chave] = ajuste ? { status, ajuste } : { status };
+  else delete decisoes[chave];
+  mudarPalavra(editorPalavra.blocos, '', decisoes);
 }
 
 function desenharVersoesPalavra() {
@@ -478,9 +636,8 @@ function desenharVersoesPalavra() {
       botao('Restaurar', () => {
         if (palavraAlterada && !confirm('Trocar o texto atual, que tem alterações não salvas, por esta versão?')) return;
         $('palavra-campo-titulo').value = v.titulo;
-        $('palavra-texto').value = v.texto;
-        marcarPalavraAlterada();
-        agendarAnalisePalavra(0);
+        editorPalavra.ler();
+        mudarPalavra(folhaPalavra.lerTexto(v.texto));
       })))
     : [el('p', { class: 'dica' }, 'Cada vez que você salva, o texto anterior fica guardado aqui.')]));
 }
@@ -499,15 +656,16 @@ function pendenciasPalavra() {
 }
 
 async function salvarPalavra(pronta) {
+  editorPalavra.ler();
   const erro = $('palavra-erro');
   erro.hidden = true;
-  clearTimeout(analiseAgendada);
+  cancelarAnalisePalavra();
   const corpo = {
     titulo: $('palavra-campo-titulo').value.trim(),
     data: $('palavra-campo-data').value,
     serie: $('palavra-campo-serie').value.trim(),
     minutos: Number($('palavra-campo-minutos').value) || 40,
-    texto: $('palavra-texto').value,
+    texto: textoPalavra(),
     decisoes: decisoesPalavra,
     pronta,
   };
@@ -517,7 +675,6 @@ async function salvarPalavra(pronta) {
       : await api('POST', '/api/palavras', corpo);
     decisoesPalavra = { ...palavraAtual.decisoes };
     imagensPalavra = palavraAtual.imagens || [];
-    $('palavra-titulo-tela').textContent = palavraAtual.titulo || 'Palavra';
     $('palavra-excluir').hidden = false;
     marcarPalavraAlterada(false);
     desenharAnalisePalavra(palavraAtual.trechos, palavraAtual.minutosTopicos);
@@ -530,6 +687,7 @@ async function salvarPalavra(pronta) {
 
 $('palavra-nova').addEventListener('click', () => abrirPalavra(null));
 $('palavra-voltar').addEventListener('click', () => {
+  editorPalavra.ler();
   if (palavraAlterada && !confirm('Sair sem salvar as alterações?')) return;
   carregarPalavras();
 });
@@ -565,43 +723,23 @@ $('palavra-excluir').addEventListener('click', async () => {
 });
 
 for (const id of ['palavra-campo-titulo', 'palavra-campo-data', 'palavra-campo-serie', 'palavra-campo-minutos']) {
-  $(id).addEventListener('input', () => marcarPalavraAlterada());
+  $(id).addEventListener('input', () => {
+    marcarPalavraAlterada();
+    desenharPendenciasPalavra();
+    desenharTemposPalavra();
+  });
 }
-$('palavra-texto').addEventListener('input', () => {
-  marcarPalavraAlterada();
-  agendarAnalisePalavra();
-});
+// Mostra "Alterações não salvas" já na primeira letra, sem esperar a leitura do texto.
+$('palavra-texto').addEventListener('input', () => marcarPalavraAlterada());
 
-// Destacar: envolve o trecho selecionado em **…** (vira uma frase para projetar no telão).
+// Destacar: a frase selecionada (ou a do cursor) vira um slide para projetar no telão.
 $('palavra-destacar').addEventListener('click', () => {
-  const t = $('palavra-texto');
-  const [ini, fim] = [t.selectionStart, t.selectionEnd];
-  const selecionado = t.value.slice(ini, fim).trim();
-  if (!selecionado) {
-    $('palavra-importar-erro').textContent = 'Selecione no texto a frase que vai para o telão e toque em Destacar.';
-    $('palavra-importar-erro').hidden = false;
-    return;
-  }
-  $('palavra-importar-erro').hidden = true;
-  t.value = t.value.slice(0, ini) + '**' + selecionado + '**' + t.value.slice(fim);
-  t.focus();
-  t.setSelectionRange(ini, ini + selecionado.length + 4);
-  marcarPalavraAlterada();
-  agendarAnalisePalavra(0);
+  const achou = editorPalavra.destacar();
+  $('palavra-importar-erro').hidden = achou;
+  if (!achou) $('palavra-importar-erro').textContent = 'Selecione a frase que vai para o telão, ou deixe o cursor nela, e toque em Destacar frase.';
 });
 
-$('palavra-topico').addEventListener('click', () => {
-  const t = $('palavra-texto');
-  const antes = t.value.slice(0, t.selectionStart).replace(/\s*$/, '');
-  const depois = t.value.slice(t.selectionEnd).replace(/^\s*/, '');
-  const marca = '# Novo tópico (5 min)';
-  t.value = (antes ? antes + '\n\n' : '') + marca + '\n' + depois;
-  const inicio = (antes ? antes.length + 2 : 0) + 2;
-  t.focus();
-  t.setSelectionRange(inicio, inicio + 'Novo tópico'.length);
-  marcarPalavraAlterada();
-  agendarAnalisePalavra();
-});
+$('palavra-topico').addEventListener('click', () => editorPalavra.inserirTopico());
 
 $('palavra-arquivo').addEventListener('change', async (e) => {
   const arquivo = e.target.files[0];
@@ -609,7 +747,7 @@ $('palavra-arquivo').addEventListener('change', async (e) => {
   if (!arquivo) return;
   const erro = $('palavra-importar-erro');
   erro.hidden = true;
-  if ($('palavra-texto').value.trim() && !confirm(`Trocar o texto atual pelo de "${arquivo.name}"?`)) return;
+  if (textoPalavra().trim() && !confirm(`Trocar o texto atual pelo de "${arquivo.name}"?`)) return;
   try {
     // PDF é lido aqui no navegador; Word e TXT, pelo servidor.
     const texto = /\.pdf$/i.test(arquivo.name) ? await textoDoPdf(arquivo)
@@ -624,10 +762,9 @@ $('palavra-arquivo').addEventListener('change', async (e) => {
 
 /** Põe no editor o texto vindo de um arquivo ou do Google Docs (e o título, se ainda não houver). */
 function usarTextoImportado(texto, titulo) {
-  $('palavra-texto').value = texto;
+  editorPalavra.ler();
   if (titulo && !$('palavra-campo-titulo').value.trim()) $('palavra-campo-titulo').value = titulo;
-  marcarPalavraAlterada();
-  agendarAnalisePalavra(0);
+  mudarPalavra(folhaPalavra.lerTexto(texto));
 }
 
 $('palavra-google').addEventListener('click', () => {
@@ -643,7 +780,7 @@ async function importarGoogleDocs() {
   erro.hidden = true;
   const link = $('palavra-google-link').value.trim();
   if (!link) return;
-  if ($('palavra-texto').value.trim() && !confirm('Trocar o texto atual pelo do documento do Google Docs?')) return;
+  if (textoPalavra().trim() && !confirm('Trocar o texto atual pelo do documento do Google Docs?')) return;
   const botaoImportar = $('palavra-google-importar');
   botaoImportar.disabled = true;
   try {

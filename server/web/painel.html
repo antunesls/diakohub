@@ -768,32 +768,58 @@
   .palavra-situacao.pronta { background: #dcf0dd; color: #22592b; }
   .palavra-situacao.pregada { background: #dbeafb; color: #1c4f86; }
   .palavra-campos { display: grid; grid-template-columns: 2fr 1fr 1.4fr 1fr; gap: 0 14px; }
-  .palavra-grade { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 20px; align-items: start; }
-  .palavra-escrever textarea { min-height: 560px; font-family: Georgia, "Times New Roman", serif; font-size: 17px; line-height: 1.6; }
-  .palavra-lado { background: var(--superficie); border: 1px solid var(--linha); border-radius: var(--raio); padding: 16px; position: sticky; top: 12px; max-height: calc(100vh - 24px); overflow: auto; }
-  .palavra-lado h2 { font-size: 18px; margin-top: 18px; }
-  .palavra-lado h2:first-child { margin-top: 0; }
-  .palavra-trechos { max-height: 340px; overflow: auto; border: 1px solid var(--linha); border-radius: 12px; padding: 8px 12px; background: var(--campo); }
-  .palavra-topico { font: 600 12px var(--fonte); letter-spacing: .1em; text-transform: uppercase; color: var(--primaria); margin: 12px 0 4px; }
-  .palavra-trecho { display: grid; grid-template-columns: 26px 1fr; gap: 8px; padding: 6px 0; border-bottom: 1px dashed var(--linha); }
-  .palavra-trecho:last-child { border-bottom: 0; }
-  .palavra-trecho p { margin: 0; font-family: Georgia, "Times New Roman", serif; font-size: 15px; }
+  .palavra-topo { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 14px; }
+  .palavra-topo #palavra-salvo { flex: 1 1 150px; }
+  .palavra-colunas { display: flex; flex-wrap: wrap; gap: 24px; align-items: flex-start; }
+  .palavra-folha { flex: 999 1 480px; min-width: 0; background: var(--superficie); border: 1px solid var(--linha); border-radius: 20px; padding: clamp(16px, 3.5vw, 44px); }
+  .palavra-folha .roteiro-campos { grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); }
+  #palavra-campo-titulo { font: 600 clamp(26px, 3.4vw, 36px)/1.2 var(--fonte-titulo); border-color: transparent; background: none; padding: 4px 0; margin-bottom: 10px; border-radius: 6px; }
+  .palavra-ferramentas { position: sticky; top: 0; z-index: 2; display: flex; flex-wrap: wrap; gap: 8px; background: var(--superficie); border-block: 1px solid var(--linha); padding: 10px 0; margin: 4px 0 20px; }
+  .palavra-ferramentas .botao { padding: 0 14px; }
+  .palavra-texto { max-width: 700px; min-height: 340px; outline: none; font: 18px/1.7 Georgia, "Times New Roman", serif; white-space: pre-wrap; overflow-wrap: break-word; }
+  .palavra-texto > * { margin: 0 0 16px; }
+  .palavra-texto h2 { font-size: 24px; line-height: 1.25; margin-top: 28px; }
+  .palavra-texto > h2:first-child { margin-top: 0; }
+  .palavra-texto h2[data-min]::after { content: attr(data-min) " min"; margin-left: 10px; font: 500 14px var(--fonte); color: var(--suave); }
+  .palavra-texto p.vazio:only-child::before { content: "Escreva ou cole aqui. Cada parágrafo vira um trecho na TV do palco."; position: absolute; color: var(--suave); pointer-events: none; }
+  .palavra-texto b { font-weight: inherit; font-style: italic; background: #efeaf9; color: #4b3388; border-radius: 5px; padding: 2px 4px; -webkit-box-decoration-break: clone; box-decoration-break: clone; }
+  .palavra-texto mark { cursor: pointer; }
+  .palavra-texto figure { border: 1px solid var(--linha); border-radius: 14px; overflow: hidden; background: var(--campo); font: 14px/1.4 var(--fonte); white-space: normal; }
+  .palavra-texto figure img { display: block; width: 100%; max-height: 320px; object-fit: contain; background: var(--neutro); }
+  .palavra-texto figcaption { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 8px 12px; }
+  .palavra-texto figcaption span { flex: 1 1 160px; }
+  .palavra-texto figure.faltando { background: #fbe7cf; border: 2px dashed #d98a2b; color: #7a4310; }
+  .palavra-lado { flex: 1 1 300px; min-width: 0; display: flex; flex-direction: column; gap: 24px; }
+  .palavra-lado h2 { font-size: 19px; margin: 0 0 6px; }
+  .palavra-falta { background: var(--primaria-suave); border-radius: 18px; padding: 16px; }
+  .palavra-falta.tem { background: #fbe7cf; }
+  .palavra-falta p { margin: 0; }
+  .palavra-conferir { background: var(--superficie); border-radius: 14px; padding: 14px; margin-top: 10px; }
+  .palavra-conferir label { font-size: 13px; color: var(--suave); margin: 6px 0; }
+  .palavra-conferir input { font-weight: 400; font-size: 16px; color: var(--texto); }
+  .palavra-conferir .erro { font-size: 14px; }
+  .palavra-conferir-acoes { display: flex; flex-wrap: wrap; gap: 8px; }
+  .palavra-linha { display: flex; align-items: center; gap: 8px; padding: 5px 0; border-bottom: 1px solid var(--linha); }
+  .palavra-linha > :first-child { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+  .palavra-minutos { display: flex; align-items: center; gap: 4px; }
+  .palavra-minutos .botao { width: 40px; padding: 0; }
+  .palavra-minutos span { min-width: 62px; text-align: center; font-size: 14px; font-variant-numeric: tabular-nums; }
+  #palavra-balao { position: absolute; z-index: 30; width: min(320px, calc(100vw - 24px)); background: var(--superficie); border: 1px solid var(--borda); border-radius: 18px; box-shadow: 0 10px 30px #0003; }
+  #palavra-balao .palavra-conferir { margin: 0; }
+  dialog.dlg-versiculo { width: min(460px, 94vw); border: 0; border-radius: var(--raio); padding: 22px; }
+  .versiculo-numeros { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0 12px; }
   .palavra-imagens-zona { display: flex; flex-direction: column; align-items: center; gap: 2px; text-align: center; border: 2px dashed var(--borda); border-radius: 12px; padding: 14px; background: var(--campo); cursor: pointer; margin-bottom: 10px; }
   .palavra-imagens-zona.arrastando, .palavra-imagens-zona:focus-within { border-color: var(--primaria); background: var(--primaria-suave); }
   .palavra-imagem { display: grid; grid-template-columns: 112px minmax(0, 1fr); gap: 10px; padding: 10px 0; border-bottom: 1px solid var(--linha); }
   .palavra-imagem:last-child { border-bottom: 0; }
-  .palavra-imagem img, .palavra-imagem-chip img { width: 112px; height: 70px; object-fit: cover; border-radius: 8px; background: var(--neutro); display: block; }
+  .palavra-imagem img { width: 112px; height: 70px; object-fit: cover; border-radius: 8px; background: var(--neutro); display: block; }
   .palavra-imagem label { font-size: 12px; font-weight: 600; color: var(--suave); }
   .palavra-imagem input[type=text] { width: 100%; box-sizing: border-box; margin-top: 2px; }
   .palavra-imagem .marcar { font-weight: 400; color: var(--texto); font-size: 13px; display: flex; align-items: center; gap: 6px; margin: 6px 0; }
   .palavra-imagem-acoes { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
   .palavra-imagem-uso { font-size: 11px; font-weight: 600; border-radius: 99px; padding: 3px 8px; background: #dcf0dd; color: #22592b; }
   .palavra-imagem-uso.nao-usada { background: var(--neutro); color: var(--suave); }
-  .palavra-imagem-chip { display: inline-flex; align-items: center; gap: 8px; margin: 6px 6px 0 0; padding: 4px 10px 4px 4px; border-radius: 10px; background: #eef3fa; border: 1px solid #c9d8ea; font: 600 13px var(--fonte); color: #1d3a5c; }
-  .palavra-imagem-chip img { width: 56px; height: 35px; border-radius: 6px; }
-  .palavra-imagem-chip.faltando { background: #fbe7cf; border: 2px dashed #d98a2b; color: #7a4310; padding: 6px 10px; }
   .aviso-imagens { font-size: 13px; background: #fbe7cf; color: #7a4310; border-radius: 10px; padding: 8px 10px; }
-  .palavra-destaque { margin: 4px 0 0; font: italic 600 14px var(--fonte); color: #5b3fa0; }
   dialog.resumo-palavra { width: min(620px, 94vw); border: 0; border-radius: var(--raio); padding: 22px; }
   dialog.resumo-palavra textarea { font-family: var(--fonte); }
   /* Ensaio da Palavra (tela cheia, nada é projetado) */
@@ -815,18 +841,10 @@
   .ensaio-tabela { width: 100%; border-collapse: collapse; margin-bottom: 18px; font-variant-numeric: tabular-nums; }
   .ensaio-tabela th, .ensaio-tabela td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--linha); }
   .ensaio-tabela tr.passou td { color: var(--perigo); }
-  .palavra-topico-min { color: var(--suave); font-weight: 500; letter-spacing: 0; text-transform: none; }
-  .palavra-num { font-size: 12px; color: var(--suave); padding-top: 3px; font-variant-numeric: tabular-nums; }
-  .palavra-ref { border-radius: 4px; padding: 0 3px; font: 600 14px var(--fonte); }
+  .palavra-ref { border-radius: 4px; padding: 0 3px; font: 600 .84em var(--fonte); }
   .palavra-ref.confirmada { background: #dcf0dd; color: #22592b; }
-  .palavra-ref.pendente, .palavra-ref.incompleta { background: #fbe7cf; color: #7a4310; outline: 2px dashed #d98a2b; }
+  .palavra-ref.pendente, .palavra-ref.incompleta { background: #fbe7cf; color: #7a4310; box-shadow: inset 0 -2px #b86f18; }
   .palavra-ref.ignorada { background: none; color: var(--suave); text-decoration: line-through; font-weight: 400; }
-  .palavra-versiculo { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; border: 1px solid var(--linha); border-radius: 12px; padding: 8px 10px; margin-bottom: 6px; }
-  .palavra-versiculo.pendente, .palavra-versiculo.incompleta { background: #fffaf2; border-color: #f1d2a8; }
-  .palavra-versiculo-texto { flex: 1; min-width: 140px; }
-  .palavra-versiculo-acoes { display: flex; gap: 6px; align-items: center; }
-  .palavra-versiculo-acoes input { width: 150px; padding: 6px 10px; }
-  .palavra-versiculo .erro { flex-basis: 100%; margin: 0; }
   .palavra-versao { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 6px 0; border-bottom: 1px solid var(--linha); font-size: 14px; }
   .palavra-acoes { margin-top: 16px; }
   .palavra-importar { cursor: pointer; margin: 0; }
@@ -848,9 +866,8 @@
   .palavra-google .barra { margin: 0; flex-wrap: nowrap; }
   .palavra-google input { flex: 1; }
   @media (max-width: 900px) {
-    .palavra-campos, .palavra-grade { grid-template-columns: 1fr; }
-    .palavra-lado { position: static; max-height: none; }
-    .palavra-escrever textarea { min-height: 360px; }
+    .palavra-campos { grid-template-columns: 1fr; }
+    .palavra-ferramentas { position: static; }
   }
 </style>
 </head>
@@ -1029,26 +1046,32 @@
         <div id="palavras-lista"></div>
       </div>
       <div id="palavra-editor" hidden>
-        <div class="barra">
+        <div class="palavra-topo">
           <button type="button" class="botao secundario pequeno" id="palavra-voltar">&larr; Palavras</button>
-          <h1 id="palavra-titulo-tela">Nova Palavra</h1><span class="espaco"></span>
           <span id="palavra-salvo" class="dica" role="status"></span>
+          <button type="button" class="botao secundario pequeno" id="palavra-resumo">Resumo para o WhatsApp</button>
+          <button type="button" class="botao secundario pequeno" id="palavra-ensaiar">Ensaiar</button>
+          <button type="button" class="botao secundario pequeno" id="palavra-salvar">Salvar</button>
+          <button type="button" class="botao pequeno" id="palavra-pronta">Marcar como pronta</button>
         </div>
-        <div class="palavra-campos">
-          <div class="campo"><label for="palavra-campo-titulo">Título</label><input id="palavra-campo-titulo" maxlength="120" autocomplete="off"></div>
-          <div class="campo"><label for="palavra-campo-data">Data do culto</label><input id="palavra-campo-data" type="date"></div>
-          <div class="campo"><label for="palavra-campo-serie">Série (opcional)</label><input id="palavra-campo-serie" maxlength="80" autocomplete="off" list="palavra-series-lista"><datalist id="palavra-series-lista"></datalist></div>
-          <div class="campo"><label for="palavra-campo-minutos">Tempo previsto (min)</label><input id="palavra-campo-minutos" type="number" min="5" max="180" step="5"></div>
-        </div>
-        <div class="palavra-grade">
-          <div class="palavra-escrever">
-            <div class="barra">
+        <p id="palavra-erro" class="erro" role="alert" hidden></p>
+        <div class="palavra-colunas">
+          <div class="palavra-folha">
+            <input id="palavra-campo-titulo" maxlength="120" autocomplete="off" aria-label="Título da Palavra" placeholder="Título da Palavra">
+            <div class="palavra-campos roteiro-campos">
+              <div class="campo"><label for="palavra-campo-data">Data do culto</label><input id="palavra-campo-data" type="date"></div>
+              <div class="campo"><label for="palavra-campo-serie">Série (opcional)</label><input id="palavra-campo-serie" maxlength="80" autocomplete="off" list="palavra-series-lista"><datalist id="palavra-series-lista"></datalist></div>
+              <div class="campo"><label for="palavra-campo-minutos">Tempo previsto (min)</label><input id="palavra-campo-minutos" type="number" min="5" max="180" step="5"></div>
+            </div>
+            <div class="palavra-ferramentas" id="palavra-ferramentas">
+              <button type="button" class="botao secundario pequeno" id="palavra-topico">+ Tópico</button>
+              <button type="button" class="botao secundario pequeno" id="palavra-versiculo">Inserir versículo</button>
+              <button type="button" class="botao secundario pequeno" id="palavra-destacar" title="Selecione uma frase, ou deixe o cursor nela: ela vira um slide para o telão">Destacar frase</button>
+              <label class="botao secundario pequeno palavra-importar" title="Envia uma imagem e põe onde está o cursor">Inserir imagem<input type="file" id="palavra-imagem-arquivo" accept="image/jpeg,image/png" class="escondido"></label>
+              <button type="button" class="botao secundario pequeno" id="palavra-desfazer" disabled>Desfazer</button>
+              <button type="button" class="botao secundario pequeno" id="palavra-refazer" disabled>Refazer</button>
               <label class="botao secundario pequeno palavra-importar">Importar Word, PDF ou TXT<input type="file" id="palavra-arquivo" accept=".docx,.pdf,.txt" class="escondido"></label>
               <button type="button" class="botao secundario pequeno" id="palavra-google">Google Docs</button>
-              <button type="button" class="botao secundario pequeno" id="palavra-topico">+ Tópico</button>
-              <button type="button" class="botao secundario pequeno" id="palavra-destacar" title="Selecione uma frase e toque aqui: ela vira um slide para o telão">Destacar frase</button>
-              <label class="botao secundario pequeno palavra-importar" title="Envia uma imagem e põe a marca dela onde está o cursor">Inserir imagem<input type="file" id="palavra-imagem-arquivo" accept="image/jpeg,image/png" class="escondido"></label>
-              <span class="dica">Linha em branco separa os trechos. Linha com # é um tópico; o tempo vai no fim, como <code># A mesa (10 min)</code>. Frase entre <code>**</code> vira slide para o telão. <code>[Imagem: legenda]</code> vira um botão que projeta a imagem.</span>
             </div>
             <p id="palavra-importar-erro" class="erro" role="alert" hidden></p>
             <div class="palavra-google" id="palavra-google-linha" hidden>
@@ -1060,39 +1083,57 @@
               </div>
               <p class="dica">Antes, no Google Docs, toque em <em>Compartilhar</em> e adicione como leitor o e-mail da conta de serviço do Google (o mesmo da agenda, em Administração › Agenda).</p>
             </div>
-            <label for="palavra-texto" class="escondido">Texto da Palavra</label>
-            <textarea id="palavra-texto" rows="26" placeholder="# Introdução&#10;Primeiro parágrafo da pregação...&#10;&#10;Segundo parágrafo, com um versículo: Jo 3.16."></textarea>
+            <article id="palavra-texto" class="palavra-texto" role="textbox" aria-multiline="true" aria-label="Texto da Palavra"></article>
           </div>
           <aside class="palavra-lado">
-            <h2>Como vai para a TV do palco <small id="palavra-contagem" class="dica"></small></h2>
-            <div id="palavra-trechos" class="palavra-trechos"></div>
-            <h2>Versículos</h2>
-            <div id="palavra-versiculos"></div>
-            <h2>Imagens <small id="palavra-imagens-contagem" class="dica"></small></h2>
-            <p id="palavra-imagens-aviso" class="aviso-imagens" role="status" hidden>As imagens ficam guardadas, mas só vão ao telão com a pasta de imagens do Holyrics configurada ou o agente do PC da igreja conectado.</p>
-            <label class="palavra-imagens-zona" id="palavra-imagens-zona">
-              <strong>Arraste imagens aqui</strong>
-              <span class="dica">ou cole com Ctrl+V, ou toque para escolher · JPG ou PNG, até 10 MB, no máximo 20</span>
-              <input type="file" id="palavra-imagens-arquivos" accept="image/jpeg,image/png" multiple class="escondido">
-            </label>
-            <p id="palavra-imagens-erro" class="erro" role="alert" hidden></p>
-            <div id="palavra-imagens"></div>
-            <h2>Versões anteriores</h2>
-            <div id="palavra-versoes"></div>
+            <div id="palavra-falta" class="palavra-falta"></div>
+            <div id="palavra-conferidos"></div>
+            <div>
+              <h2>Tempo por tópico</h2>
+              <div id="palavra-tempos"></div>
+              <p id="palavra-contagem" class="dica"></p>
+              <p id="palavra-ensaio-info" class="dica"></p>
+            </div>
+            <div>
+              <h2>Imagens <small id="palavra-imagens-contagem" class="dica"></small></h2>
+              <p id="palavra-imagens-aviso" class="aviso-imagens" role="status" hidden>As imagens ficam guardadas, mas só vão ao telão com a pasta de imagens do Holyrics configurada ou o agente do PC da igreja conectado.</p>
+              <label class="palavra-imagens-zona" id="palavra-imagens-zona">
+                <strong>Arraste imagens aqui</strong>
+                <span class="dica">ou cole com Ctrl+V, ou toque para escolher · JPG ou PNG, até 10 MB, no máximo 20</span>
+                <input type="file" id="palavra-imagens-arquivos" accept="image/jpeg,image/png" multiple class="escondido">
+              </label>
+              <p id="palavra-imagens-erro" class="erro" role="alert" hidden></p>
+              <div id="palavra-imagens"></div>
+            </div>
+            <div>
+              <h2>Versões anteriores</h2>
+              <div id="palavra-versoes"></div>
+              <p class="palavra-acoes"><button type="button" class="botao perigo pequeno" id="palavra-excluir">Excluir Palavra</button></p>
+            </div>
           </aside>
         </div>
-        <p id="palavra-erro" class="erro" role="alert" hidden></p>
-        <div class="barra palavra-acoes">
-          <button type="button" class="botao perigo pequeno" id="palavra-excluir">Excluir</button>
-          <span class="espaco"></span>
-          <span id="palavra-ensaio-info" class="dica"></span>
-          <button type="button" class="botao secundario" id="palavra-resumo">Resumo para o WhatsApp</button>
-          <button type="button" class="botao secundario" id="palavra-ensaiar">Ensaiar</button>
-          <button type="button" class="botao secundario" id="palavra-salvar">Salvar</button>
-          <button type="button" class="botao" id="palavra-pronta">Marcar como pronta</button>
-        </div>
+        <div id="palavra-balao" role="dialog" aria-label="Conferir versículo" hidden></div>
       </div>
     </section>
+
+    <dialog id="dlg-versiculo" class="dlg-versiculo" aria-labelledby="titulo-versiculo">
+      <form method="dialog">
+        <h2 id="titulo-versiculo">Inserir versículo</h2>
+        <div class="campo"><label for="versiculo-livro">Livro</label><select id="versiculo-livro"></select></div>
+        <div class="versiculo-numeros">
+          <div class="campo"><label for="versiculo-capitulo">Capítulo</label><input id="versiculo-capitulo" inputmode="numeric" maxlength="3" autocomplete="off"></div>
+          <div class="campo"><label for="versiculo-de">Versículo</label><input id="versiculo-de" inputmode="numeric" maxlength="3" autocomplete="off"></div>
+          <div class="campo"><label for="versiculo-ate">Até (opcional)</label><input id="versiculo-ate" inputmode="numeric" maxlength="3" autocomplete="off"></div>
+        </div>
+        <p id="versiculo-previa" class="dica" role="status"></p>
+        <p id="versiculo-erro" class="erro" role="alert" hidden></p>
+        <div class="barra">
+          <span class="espaco"></span>
+          <button type="button" class="botao secundario" id="versiculo-cancelar">Cancelar</button>
+          <button type="submit" class="botao" id="versiculo-inserir">Inserir no texto</button>
+        </div>
+      </form>
+    </dialog>
 
     <dialog id="dlg-resumo-palavra" class="resumo-palavra" aria-labelledby="titulo-resumo-palavra">
       <h2 id="titulo-resumo-palavra">Resumo para o WhatsApp</h2>
@@ -2477,8 +2518,9 @@
 <script src="/roteiros.js?v=1"></script>
 <script src="/palavras-pdf.js?v=1"></script>
 <script src="/palavras-ensaio.js?v=1"></script>
-<script src="/palavras-imagens.js?v=1"></script>
-<script src="/palavras.js?v=8"></script>
+<script src="/palavras-imagens.js?v=2"></script>
+<script src="/palavras-editor.js?v=1"></script>
+<script src="/palavras.js?v=9"></script>
 <script src="/palavras-ensaio-tela.js?v=2"></script>
 <script src="/escala-impressao.js?v=3"></script>
 <script src="/escala-imagem.js?v=5"></script>
